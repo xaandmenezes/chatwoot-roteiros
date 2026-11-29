@@ -434,4 +434,90 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
 
     expect(response).to have_http_status(:conflict)
   end
+
+  context 'when PSR lead attribution is evaluated' do
+    let(:ad_source_id) { 'ryze-ad-msg-90' }
+    let(:ad_payload) do
+      {
+        event: 'message.exchange',
+        instanceData: { instance: instance_name },
+        data: {
+          id: ad_source_id,
+          direction: 'incoming',
+          timestamp: '2026-11-29T19:00:00Z',
+          chat: { jid: jid, lid: lid, type: 'private' },
+          message: {
+            type: 'text',
+            content: 'Quero cotar seguro',
+            adOrigin: {
+              sourceId: 'ad-99',
+              sourceApp: 'instagram',
+              sourceUrl: 'https://instagram.com/p/psr90',
+              ctwaClid: 'ctwa-99',
+              title: 'Campanha Europa'
+            }
+          }
+        }
+      }
+    end
+
+    after do
+      Redis::Alfred.delete("PSR_RYZE_AD_ORIGIN:#{Digest::SHA256.hexdigest(ad_source_id)}")
+      Redis::Alfred.delete("PSR_ATTRIBUTION_DEFS:#{account.id}:v1")
+    end
+
+    it 'does zero Redis/job work when PSR_ATTRIBUTION_ENABLED is disabled' do
+      allow(Redis::Alfred).to receive(:set)
+
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'false') do
+        expect { post_event(ad_payload) }.not_to have_enqueued_job(Ryze::ApplyAdOriginJob)
+      end
+
+      expect(response).to have_http_status(:ok)
+      expect(Redis::Alfred).not_to have_received(:set)
+    end
+
+    it 'enqueues Ryze::ApplyAdOriginJob once on replay and attributes contact, conversation, and message' do
+      conversation = create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
+      message = create(:message, account: account, inbox: inbox, conversation: conversation,
+                                 message_type: :incoming, source_id: ad_source_id)
+
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+        expect do
+          perform_enqueued_jobs(only: Ryze::ApplyAdOriginJob) do
+            post_event(ad_payload)
+            post_event(ad_payload)
+          end
+        end.to change(CustomAttributeDefinition, :count).by(18)
+      end
+
+      expect(response).to have_http_status(:ok)
+      expect(conversation.contact.reload.custom_attributes).to include('lead_origin_channel' => 'meta_ads', 'lead_ad_id' => 'ad-99')
+      expect(conversation.reload.additional_attributes['referral']).to include('source_url' => 'https://instagram.com/p/psr90')
+      expect(message.reload.content_attributes['referral']).to include('ctwa_clid' => 'ctwa-99')
+    end
+
+    it 'does not enqueue for organic entryPointSource-only payloads' do
+      organic_payload = ad_payload.deep_dup
+      organic_payload[:data][:message][:adOrigin] = { entryPointSource: 'qr_code', entryPointDelaySeconds: 5 }
+
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+        expect { post_event(organic_payload) }.not_to have_enqueued_job(Ryze::ApplyAdOriginJob)
+      end
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it 'still returns 200 OK when Redis fails during attribution dedup' do
+      allow(Redis::Alfred).to receive(:set).and_raise(Redis::CannotConnectError)
+      allow(Rails.logger).to receive(:warn)
+
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+        post_event(ad_payload)
+      end
+
+      expect(response).to have_http_status(:ok)
+      expect(Rails.logger).to have_received(:warn).with(/Ryze ad origin attribution could not be queued/)
+    end
+  end
 end

@@ -221,16 +221,18 @@ export const mutations = {
 
   [types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES](
     _state,
-    { conversationId, customAttributes }
+    { conversationId, customAttributes, replace = false }
   ) {
     const conversation = _state.allConversations.find(
       c => c.id === conversationId
     );
     if (conversation) {
-      conversation.custom_attributes = {
-        ...conversation.custom_attributes,
-        ...customAttributes,
-      };
+      conversation.custom_attributes = replace
+        ? { ...customAttributes }
+        : {
+            ...conversation.custom_attributes,
+            ...customAttributes,
+          };
     }
   },
 

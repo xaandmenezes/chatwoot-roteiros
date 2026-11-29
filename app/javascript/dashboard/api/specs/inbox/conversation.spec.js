@@ -224,6 +224,34 @@ describe('#ConversationAPI', () => {
       );
     });
 
+    it('#updateCustomAttributes with merge', () => {
+      conversationAPI.updateCustomAttributes({
+        conversationId: 45,
+        customAttributes: { order_d: '1001' },
+        merge: true,
+      });
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/45/custom_attributes',
+        {
+          custom_attributes: { order_d: '1001' },
+          merge: true,
+        }
+      );
+    });
+
+    it('#deleteCustomAttributes', () => {
+      conversationAPI.deleteCustomAttributes({
+        conversationId: 45,
+        customAttributes: ['order_d'],
+      });
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/45/destroy_custom_attributes',
+        {
+          custom_attributes: ['order_d'],
+        }
+      );
+    });
+
     it('#filter', () => {
       const payload = {
         page: 1,

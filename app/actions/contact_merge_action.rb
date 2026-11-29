@@ -2,6 +2,10 @@ class ContactMergeAction
   include Events::Types
   pattr_initialize [:account!, :base_contact!, :mergee_contact!]
 
+  MERGABLE_ATTRIBUTE_KEYS = %w[identifier name email phone_number additional_attributes custom_attributes].freeze
+  NESTED_HASH_ATTRIBUTE_KEYS = %w[additional_attributes custom_attributes].freeze
+  LEAD_ATTRIBUTE_PREFIX = 'lead_'.freeze
+
   def perform
     # This case happens when an agent updates a contact email in dashboard,
     # while the contact also update his email via email collect box
@@ -52,17 +56,68 @@ class ContactMergeAction
   end
 
   def merge_and_remove_mergee_contact
-    mergable_attribute_keys = %w[identifier name email phone_number additional_attributes custom_attributes]
-    base_contact_attributes = base_contact.attributes.slice(*mergable_attribute_keys).compact_blank
-    mergee_contact_attributes = mergee_contact.attributes.slice(*mergable_attribute_keys).compact_blank
+    mergee_labels = @mergee_contact.reload.label_list
+    merged_attributes = build_merged_attributes
 
-    # attributes in base contact are given preference
-    merged_attributes = mergee_contact_attributes.deep_merge(base_contact_attributes)
-    merged_attributes['contact_type'] = higher_contact_type
-
-    @mergee_contact.reload.destroy!
+    @mergee_contact.destroy!
     Rails.configuration.dispatcher.dispatch(CONTACT_MERGED, Time.zone.now, contact: @base_contact)
     @base_contact.update!(merged_attributes)
+    preserve_mergee_labels(mergee_labels)
+  end
+
+  def build_merged_attributes
+    base_attributes = mergable_attributes(base_contact)
+    mergee_attributes = mergable_attributes(mergee_contact)
+
+    # attributes in base contact are given preference
+    merged_attributes = mergee_attributes.deep_merge(base_attributes)
+    merged_custom = merged_custom_attributes(
+      base_attributes['custom_attributes'],
+      mergee_attributes['custom_attributes']
+    )
+    if base_contact.custom_attributes.present? || merged_custom.present?
+      merged_attributes['custom_attributes'] = merged_custom
+    else
+      merged_attributes.delete('custom_attributes')
+    end
+    merged_attributes['contact_type'] = higher_contact_type
+    merged_attributes
+  end
+
+  def mergable_attributes(contact)
+    attributes = contact.attributes.slice(*MERGABLE_ATTRIBUTE_KEYS)
+    NESTED_HASH_ATTRIBUTE_KEYS.each do |key|
+      attributes[key] = clean_blank_values(attributes[key]) if attributes[key].is_a?(Hash)
+    end
+    attributes.compact_blank
+  end
+
+  def clean_blank_values(hash)
+    hash.each_with_object({}) do |(key, value), cleaned|
+      cleaned_value = value.is_a?(Hash) ? clean_blank_values(value) : value
+      cleaned[key] = cleaned_value unless cleaned_value != false && cleaned_value.blank?
+    end
+  end
+
+  def merged_custom_attributes(base_custom, mergee_custom)
+    base_attrs = base_custom || {}
+    mergee_attrs = mergee_custom || {}
+
+    if base_attrs['lead_origin_channel'].present?
+      mergee_attrs = mergee_attrs.reject { |key, _| key.to_s.start_with?(LEAD_ATTRIBUTE_PREFIX) }
+    elsif mergee_attrs['lead_origin_channel'].present?
+      base_attrs = base_attrs.reject { |key, _| key.to_s.start_with?(LEAD_ATTRIBUTE_PREFIX) }
+    end
+
+    mergee_attrs.deep_merge(base_attrs)
+  end
+
+  def preserve_mergee_labels(mergee_labels)
+    return if mergee_labels.blank?
+
+    @base_contact.reload
+    missing_labels = mergee_labels - @base_contact.label_list
+    @base_contact.add_labels(missing_labels) if missing_labels.any?
   end
 
   def higher_contact_type
