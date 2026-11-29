@@ -3,6 +3,8 @@ class Messages::MessageBuilder
   include ::EmailHelper
   include ::DataHelper
 
+  REF_CODE_PATTERN = /(?:\(|\[)\s*ref\s*:\s*([A-Z0-9]{4,12})\s*(?:\)|\])/i
+
   attr_reader :message
 
   def initialize(user, conversation, params, api_token_request: nil)
@@ -24,6 +26,14 @@ class Messages::MessageBuilder
   end
 
   def perform(replay_incoming_attachments: false)
+    deliver_message(replay_incoming_attachments)
+    enqueue_psr_ref_code_attribution
+    @message
+  end
+
+  private
+
+  def deliver_message(replay_incoming_attachments)
     return receive_native_mirror if native_mirror?
     return create_message unless replayable_incoming_delivery?
     return replay_incoming_attachments ? receive_incoming_attachments : create_message if @attachments.present?
@@ -35,7 +45,28 @@ class Messages::MessageBuilder
     end
   end
 
-  private
+  def enqueue_psr_ref_code_attribution
+    code = extract_single_psr_ref_code
+    return unless code && @conversation.inbox.api?
+
+    dedup_key = "PSR_REF_CODE_MSG:#{@message.id}"
+    return unless Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
+
+    Psr::ApplyRefCodeAttributionJob.perform_later(@message.id, code)
+  rescue Redis::BaseError, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
+    Rails.logger.warn("PSR ref code attribution could not be queued (#{e.class})")
+  end
+
+  def extract_single_psr_ref_code
+    return unless eligible_for_psr_ref_code?
+
+    codes = @message.content.to_s.scan(REF_CODE_PATTERN).flatten.map(&:upcase).uniq
+    codes.first if codes.one?
+  end
+
+  def eligible_for_psr_ref_code?
+    ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && !@private && @message_type == 'incoming' && @message&.persisted?
+  end
 
   def native_mirror?
     @api_token_request == true && plain_outgoing_text? && Ryze::OutboundDelivery.provider_id?(@params[:source_id]) &&

@@ -380,6 +380,25 @@ describe('#mutations', () => {
           custom_attributes
         );
       });
+
+      it('replaces conversation custom attributes when replace is true', () => {
+        const state = {
+          allConversations: [
+            {
+              id: 1,
+              custom_attributes: { order_id: 1001, session_id: 'abc' },
+            },
+          ],
+        };
+        mutations[types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES](state, {
+          conversationId: 1,
+          customAttributes: { session_id: 'abc' },
+          replace: true,
+        });
+        expect(state.allConversations[0].custom_attributes).toEqual({
+          session_id: 'abc',
+        });
+      });
     });
   });
 

@@ -10,11 +10,32 @@ class Webhooks::RyzeController < ActionController::API
     return head :ok unless event.instance_name == ENV.fetch('RYZE_INSTANCE_NAME') && event.message_exchange?
 
     Ryze::PayloadSchemaLogger.log_if_enabled(params)
+    enqueue_ad_origin_attribution(event)
     log_pilot_event(event)
     dispatch_event(event)
   end
 
   private
+
+  def enqueue_ad_origin_attribution(event)
+    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && event.incoming_private?
+
+    extracted = Ryze::AdOriginExtractor.extract(event.ad_origin, timestamp: event.timestamp_iso)
+    return unless extracted
+
+    inbox_id = Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
+    return unless inbox_id
+
+    dedup_key = "PSR_RYZE_AD_ORIGIN:#{Digest::SHA256.hexdigest(event.source_id)}"
+    return unless Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
+
+    Ryze::ApplyAdOriginJob.perform_later(
+      inbox_id, event.chat_ids, event.source_id,
+      extracted.attribution_attributes.stringify_keys, extracted.referral_attributes
+    )
+  rescue Redis::BaseError, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
+    Rails.logger.warn("Ryze ad origin attribution could not be queued (#{e.class})")
+  end
 
   def dispatch_event(event)
     reaction = event.reaction if Ryze::MessageReactions.enabled?

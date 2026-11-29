@@ -883,10 +883,30 @@ const actions = {
 
   updateCustomAttributes: async (
     { commit },
-    { conversationId, customAttributes }
+    { conversationId, customAttributes, merge = false }
   ) => {
     try {
       const response = await ConversationApi.updateCustomAttributes({
+        conversationId,
+        customAttributes,
+        merge,
+      });
+      const { custom_attributes } = response.data;
+      commit(types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES, {
+        conversationId,
+        customAttributes: custom_attributes,
+      });
+    } catch (error) {
+      throw new Error(error);
+    }
+  },
+
+  deleteCustomAttributes: async (
+    { commit },
+    { conversationId, customAttributes }
+  ) => {
+    try {
+      const response = await ConversationApi.deleteCustomAttributes({
         conversationId,
         customAttributes,
       });
@@ -894,6 +914,7 @@ const actions = {
       commit(types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES, {
         conversationId,
         customAttributes: custom_attributes,
+        replace: true,
       });
     } catch (error) {
       throw new Error(error);

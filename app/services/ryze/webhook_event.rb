@@ -34,10 +34,29 @@ class Ryze::WebhookEvent
     @params[:event] == 'message.exchange' && @message.is_a?(ActionController::Parameters)
   end
 
-  def incoming_private_text?
-    message_exchange? && @data[:direction] == 'incoming' && @message[:type] == 'text' &&
+  def incoming_private?
+    message_exchange? && @data[:direction] == 'incoming' &&
       @data[:chat].is_a?(ActionController::Parameters) && @data[:chat][:type] == 'private' &&
       source_id.is_a?(String) && source_id.present?
+  end
+
+  def incoming_private_text?
+    incoming_private? && @message[:type] == 'text'
+  end
+
+  def ad_origin
+    return unless @message.is_a?(ActionController::Parameters)
+
+    raw = @message[:adOrigin]
+    return raw.to_unsafe_h if raw.is_a?(ActionController::Parameters)
+
+    raw if raw.is_a?(Hash)
+  end
+
+  def timestamp_iso
+    return unless @data.is_a?(ActionController::Parameters)
+
+    parse_timestamp(@data[:timestamp])&.utc&.iso8601
   end
 
   def reaction

@@ -36,8 +36,117 @@ describe ContactMergeAction do
       expect(base_contact.phone_number).to eq('+12212345')
       expect(base_contact.custom_attributes['val_test']).to eq('old')
       expect(base_contact.custom_attributes['val_new']).to eq('new')
-      expect(base_contact.custom_attributes['val_empty_old']).to eq('')
-      expect(base_contact.custom_attributes['val_empty_new']).to eq('')
+      expect(base_contact.custom_attributes['val_empty_old']).to be_nil
+      expect(base_contact.custom_attributes['val_empty_new']).to be_nil
+    end
+
+    context 'when base_contact has blank custom or additional attributes' do
+      let!(:base_contact) do
+        create(
+          :contact,
+          account: account,
+          additional_attributes: { city: '', social_profiles: { twitter: '' }, opted_in: false },
+          custom_attributes: { lead_origin_channel: '', val_bool: false }
+        )
+      end
+      let(:mergee_contact) do
+        create(
+          :contact,
+          account: account,
+          additional_attributes: { city: 'Sao Paulo', social_profiles: { twitter: 'psr' } },
+          custom_attributes: { lead_origin_channel: 'meta_ads', lead_ad_id: 'ad-123' }
+        )
+      end
+
+      it 'does not clobber non-blank mergee values and preserves boolean false' do
+        contact_merge
+        base_contact.reload
+
+        expect(base_contact.additional_attributes['city']).to eq('Sao Paulo')
+        expect(base_contact.additional_attributes.dig('social_profiles', 'twitter')).to eq('psr')
+        expect(base_contact.additional_attributes['opted_in']).to be(false)
+        expect(base_contact.custom_attributes['val_bool']).to be(false)
+        expect(base_contact.custom_attributes['lead_origin_channel']).to eq('meta_ads')
+        expect(base_contact.custom_attributes['lead_ad_id']).to eq('ad-123')
+      end
+    end
+
+    context 'when inheriting first-touch lead attribution' do
+      context 'when base_contact has no lead_origin_channel' do
+        let!(:base_contact) do
+          create(:contact, account: account, custom_attributes: { note: 'existing' })
+        end
+        let(:mergee_contact) do
+          create(
+            :contact,
+            account: account,
+            custom_attributes: {
+              lead_origin_channel: 'lp_utm',
+              lead_utm_source: 'google',
+              lead_utm_campaign: 'verao'
+            }
+          )
+        end
+
+        it 'inherits all lead_* keys from mergee_contact while keeping base non-lead attributes' do
+          contact_merge
+          base_contact.reload
+
+          expect(base_contact.custom_attributes['note']).to eq('existing')
+          expect(base_contact.custom_attributes['lead_origin_channel']).to eq('lp_utm')
+          expect(base_contact.custom_attributes['lead_utm_source']).to eq('google')
+          expect(base_contact.custom_attributes['lead_utm_campaign']).to eq('verao')
+        end
+      end
+
+      context 'when both contacts have lead_origin_channel' do
+        let!(:base_contact) do
+          create(
+            :contact,
+            account: account,
+            custom_attributes: {
+              lead_origin_channel: 'meta_ads',
+              lead_ad_id: 'base-ad',
+              shared_attr: 'base'
+            }
+          )
+        end
+        let(:mergee_contact) do
+          create(
+            :contact,
+            account: account,
+            custom_attributes: {
+              lead_origin_channel: 'lp_utm',
+              lead_ad_id: 'mergee-ad',
+              lead_utm_source: 'google',
+              mergee_only_attr: 'kept'
+            }
+          )
+        end
+
+        it 'keeps base_contact first-touch lead_* keys and ignores mergee lead_* keys' do
+          contact_merge
+          base_contact.reload
+
+          expect(base_contact.custom_attributes['lead_origin_channel']).to eq('meta_ads')
+          expect(base_contact.custom_attributes['lead_ad_id']).to eq('base-ad')
+          expect(base_contact.custom_attributes).not_to have_key('lead_utm_source')
+          expect(base_contact.custom_attributes['shared_attr']).to eq('base')
+          expect(base_contact.custom_attributes['mergee_only_attr']).to eq('kept')
+        end
+      end
+    end
+
+    context 'when mergee_contact has labels' do
+      before do
+        base_contact.add_labels(%w[vip existing_label])
+        mergee_contact.add_labels(%w[vip lead_meta_ads])
+      end
+
+      it 'preserves mergee_contact labels alongside base_contact labels' do
+        contact_merge
+        expect(base_contact.reload.label_list).to match_array(%w[vip existing_label lead_meta_ads])
+      end
     end
 
     context 'when base contact and merge contact are same' do
