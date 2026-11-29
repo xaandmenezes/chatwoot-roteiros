@@ -1,0 +1,176 @@
+require 'rails_helper'
+
+RSpec.describe Psr::EnrichRefCodeJob do
+  let(:channel) { create(:channel_api) }
+  let(:inbox) { channel.reload.inbox }
+  let(:account) { inbox.account }
+  let(:contact) do
+    create(
+      :contact,
+      account: account,
+      custom_attributes: { 'lead_origin_channel' => 'tracked_link', 'lead_ref_code' => 'ABCD12' }
+    )
+  end
+  let(:contact_inbox) { create(:contact_inbox, contact: contact, inbox: inbox, source_id: '5511999999999@s.whatsapp.net') }
+  let(:conversation) do
+    create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      contact: contact,
+      contact_inbox: contact_inbox,
+      custom_attributes: { 'session_origin_channel' => 'tracked_link', 'session_ref_code' => 'ABCD12' }
+    )
+  end
+  let(:response) do
+    {
+      'found' => true,
+      'ref_code' => 'ABCD12',
+      'clicked_at' => '2026-11-01T10:00:00Z',
+      'utm_source' => 'instagram',
+      'utm_medium' => 'cpc',
+      'utm_campaign' => 'Seguro Viagem',
+      'utm_content' => 'post-123',
+      'passeio' => 'ilha-grande',
+      'source' => 'instagram',
+      'medium' => 'cpc',
+      'route' => { 'id' => 7, 'name' => 'Ilha Grande', 'slug' => 'ilha-grande' },
+      'first_touch' => { 'utm_source' => 'instagram', 'utm_medium' => 'cpc', 'utm_campaign' => 'Seguro Viagem',
+                         'referrer' => 'https://instagram.com', 'landing_path' => '/ilha-grande', 'at' => '2026-11-01T10:00:00Z' }
+    }
+  end
+
+  before do
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: response))
+  end
+
+  def run_for(contact, conversation, ref_code = 'ABCD12')
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(contact.id, conversation.id, ref_code)
+    end
+  end
+
+  it 'is a no-op when PSR_ATTRIBUTION_ENABLED is not true' do
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'false') do
+      described_class.perform_now(contact.id, conversation.id, 'ABCD12')
+    end
+
+    expect(Psr::TrackClient).not_to have_received(:new)
+  end
+
+  it 'fills blank lead and session fields from the real phase 1 payload' do
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes).to include(
+      'lead_origin_source' => 'instagram',
+      'lead_origin_medium' => 'cpc',
+      'lead_origin_campaign' => 'Seguro Viagem',
+      'lead_origin_content' => 'post-123',
+      'lead_first_touch_at' => '2026-11-01T10:00:00Z'
+    )
+    expect(conversation.reload.custom_attributes).to include(
+      'session_origin_source' => 'instagram',
+      'session_origin_medium' => 'cpc',
+      'session_origin_campaign' => 'Seguro Viagem',
+      'session_origin_content' => 'post-123'
+    )
+  end
+
+  it 'never overwrites values that are already present' do
+    contact.update!(custom_attributes: contact.custom_attributes.merge('lead_origin_source' => 'facebook'))
+    conversation.update!(custom_attributes: conversation.custom_attributes.merge('session_origin_campaign' => 'Manual'))
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes['lead_origin_source']).to eq('facebook')
+    expect(contact.custom_attributes['lead_origin_campaign']).to eq('Seguro Viagem')
+    expect(conversation.reload.custom_attributes['session_origin_campaign']).to eq('Manual')
+    expect(conversation.custom_attributes['session_origin_source']).to eq('instagram')
+  end
+
+  it 'enriches the tracked session even when the lead first touch is another channel' do
+    contact.update!(
+      custom_attributes: { 'lead_origin_channel' => 'meta_ads', 'lead_ref_code' => nil, 'lead_origin_campaign' => 'Ad Title' }
+    )
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes).to eq(
+      'lead_origin_channel' => 'meta_ads', 'lead_ref_code' => nil, 'lead_origin_campaign' => 'Ad Title'
+    )
+    expect(conversation.reload.custom_attributes).to include(
+      'session_origin_source' => 'instagram', 'session_origin_campaign' => 'Seguro Viagem'
+    )
+  end
+
+  it 'enriches the lead even when the current session belongs to another channel' do
+    conversation.update!(custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_ref_code' => nil })
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes).to include('lead_origin_campaign' => 'Seguro Viagem')
+    expect(conversation.reload.custom_attributes).to eq(
+      'session_origin_channel' => 'meta_ads', 'session_ref_code' => nil
+    )
+  end
+
+  it 'does not enrich a lead whose stored ref code differs from this job' do
+    contact.update!(custom_attributes: contact.custom_attributes.merge('lead_ref_code' => 'CODE01'))
+
+    run_for(contact, conversation, 'CODE02')
+
+    expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
+  end
+
+  it 'does not enrich a session that already moved to another ref code' do
+    conversation.update!(custom_attributes: conversation.custom_attributes.merge('session_ref_code' => 'CODE02'))
+
+    run_for(contact, conversation, 'CODE01')
+
+    expect(conversation.reload.custom_attributes['session_origin_campaign']).to be_nil
+  end
+
+  it 'does nothing when the ref code is not found' do
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: { 'found' => false }))
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
+    expect(conversation.reload.custom_attributes['session_origin_campaign']).to be_nil
+  end
+
+  it 'does nothing when the client is disabled and returns nil' do
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: nil))
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
+  end
+
+  it 'survives a record removed between enqueue and execution' do
+    contact_id = contact.id
+    conversation_id = conversation.id
+    contact.destroy!
+    conversation.destroy!
+
+    expect do
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+        described_class.perform_now(contact_id, conversation_id, 'ABCD12')
+      end
+    end.not_to raise_error
+  end
+
+  it 'swallows a ConnectionError once retries are exhausted' do
+    allow(Psr::TrackClient).to receive(:new)
+      .and_return(instance_double(Psr::TrackClient).tap { |client| allow(client).to receive(:ref_code).and_raise(Psr::TrackClient::ConnectionError) })
+    allow(Rails.logger).to receive(:warn)
+
+    job = described_class.new(contact.id, conversation.id, 'ABCD12')
+    job.exception_executions = { '[Psr::TrackClient::ConnectionError]' => 2 }
+
+    expect do
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') { job.perform_now }
+    end.not_to raise_error
+    expect(Rails.logger).to have_received(:warn).with(/gave up/)
+  end
+end
