@@ -152,6 +152,12 @@ RSpec.describe Message do
     it 'returns push event payload' do
       expect(push_event_data).to eq(expected_data)
     end
+
+    it 'excludes internal Ryze audio delivery status from additional_attributes' do
+      message.update!(additional_attributes: { 'campaign_id' => 1, Ryze::AudioDelivery::STATUS_KEY => 'sent' })
+
+      expect(push_event_data[:additional_attributes]).to eq({ 'campaign_id' => 1 })
+    end
   end
 
   describe '#widget_sender_data' do
@@ -463,6 +469,12 @@ RSpec.describe Message do
       message = create(:message, conversation: conversation, content_type: 'input_csat', content: 'Rate your experience')
 
       expect(message.webhook_data[:content]).to include('survey/responses/')
+    end
+
+    it 'excludes internal Ryze audio delivery status from additional_attributes' do
+      message = create(:message, additional_attributes: { 'campaign_id' => 1, Ryze::AudioDelivery::STATUS_KEY => 'sent' })
+
+      expect(message.webhook_data[:additional_attributes]).to eq({ 'campaign_id' => 1 })
     end
   end
 

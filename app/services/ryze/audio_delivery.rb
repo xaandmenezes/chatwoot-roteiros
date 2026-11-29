@@ -1,6 +1,10 @@
 class Ryze::AudioDelivery
   UNKNOWN_ERROR = 'ryze_delivery_unknown'.freeze
   STATUS_KEY = 'ryze_audio_bridge_status'.freeze
+  # A bad gateway or unavailable proxy refused the request before the bridge saw it, so resend stays safe.
+  # A 504 is deliberately absent: the upstream did receive the request and may still deliver it.
+  UNREACHABLE_CODES = %w[502 503].freeze
+  UNCERTAIN_CAUSES = [Net::ReadTimeout, EOFError, Errno::EPIPE, Errno::ECONNRESET, Errno::ECONNABORTED].freeze
 
   def self.applies?(message)
     return false unless message.inbox_id.to_s == ENV['RYZE_INBOX_ID'] && message.outgoing? && !message.private?
@@ -12,10 +16,13 @@ class Ryze::AudioDelivery
   end
 
   def self.uncertain_transport?(error)
-    return error.message.match?(/\A5\d{2}\b/) if error.is_a?(SafeFetch::HttpError)
+    if error.is_a?(SafeFetch::HttpError)
+      code = error.message.to_s[/\A(5\d{2})\b/, 1]
+      return code.present? && UNREACHABLE_CODES.exclude?(code)
+    end
     return false unless error.is_a?(SafeFetch::FetchError)
 
-    [Net::ReadTimeout, EOFError, Errno::EPIPE, Errno::ECONNRESET, Errno::ECONNABORTED].any? { |type| error.cause.is_a?(type) }
+    UNCERTAIN_CAUSES.any? { |type| error.cause.is_a?(type) }
   end
 
   # Called under the message row lock. A locally initialized "sent" is not a receipt.
@@ -32,6 +39,10 @@ class Ryze::AudioDelivery
       return record_callback(message, status, attributes)
     when :agent_retry
       message.additional_attributes = message.additional_attributes&.except(STATUS_KEY)
+    else
+      # Unattributed updates (e.g. non-bridge actors) still obey receipt guards without recording a bridge receipt.
+      # Callbacks still lack an attempt_id, so concurrent callbacks across attempts remain a documented limitation.
+      return !stale_callback?(message, attributes[STATUS_KEY], status)
     end
     true
   end

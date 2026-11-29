@@ -349,16 +349,16 @@ class Message < ApplicationRecord
   end
 
   def public_additional_attributes
-    attributes_without_reaction_state(additional_attributes)
+    attributes_without_keys(additional_attributes, [Ryze::MessageReactions::KEY, Ryze::AudioDelivery::STATUS_KEY])
   end
   private :public_additional_attributes
 
-  def attributes_without_reaction_state(attributes)
-    return attributes unless attributes&.key?(Ryze::MessageReactions::KEY)
+  def attributes_without_keys(attributes, keys)
+    return attributes unless attributes&.keys&.intersect?(keys)
 
-    attributes.except(Ryze::MessageReactions::KEY)
+    attributes.except(*keys)
   end
-  private :attributes_without_reaction_state
+  private :attributes_without_keys
 
   # Method to get content with survey URL for outgoing channel delivery
   def outgoing_content
@@ -421,7 +421,9 @@ class Message < ApplicationRecord
     attributes = changes['additional_attributes']
     return changes unless attributes
 
-    changes.merge('additional_attributes' => attributes.map { |value| attributes_without_reaction_state(value) })
+    # Option (a): keep Ryze::AudioDelivery::STATUS_KEY in previous_changes because
+    # WebhookListener#suppress_audio_metadata_echo? reads it here to suppress bridge echo webhooks.
+    changes.merge('additional_attributes' => attributes.map { |value| attributes_without_keys(value, [Ryze::MessageReactions::KEY]) })
   end
   private :public_previous_changes
 
