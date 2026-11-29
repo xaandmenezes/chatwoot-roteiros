@@ -23,10 +23,14 @@ RSpec.describe 'Delivery callbacks for outgoing Ryze audio', type: :request do
     expect(response).to have_http_status(:success)
   end
 
+  def fetch_error(cause_class, message = cause_class.name)
+    raise cause_class
+  rescue cause_class
+    raise SafeFetch::FetchError, message
+  end
+
   def read_timeout
-    raise Net::ReadTimeout
-  rescue Net::ReadTimeout
-    raise SafeFetch::FetchError, 'read timed out'
+    fetch_error(Net::ReadTimeout, 'read timed out')
   end
 
   def submit_webhook
@@ -56,6 +60,32 @@ RSpec.describe 'Delivery callbacks for outgoing Ryze audio', type: :request do
     allow(SafeFetch).to receive(:fetch).and_raise(SafeFetch::HttpError, '504 Gateway Timeout')
     submit_webhook
     expect(audio.reload.external_error).to eq('ryze_delivery_unknown')
+  end
+
+  it 'keeps an internal server error unconfirmed rather than treating it as a rejection' do
+    allow(SafeFetch).to receive(:fetch).and_raise(SafeFetch::HttpError, '500 Internal Server Error')
+    submit_webhook
+    expect(audio.reload.external_error).to eq('ryze_delivery_unknown')
+  end
+
+  ['502 Bad Gateway', '503 Service Unavailable'].each do |http_error|
+    it "keeps #{http_error} retryable without locking the audio" do
+      allow(SafeFetch).to receive(:fetch).and_raise(SafeFetch::HttpError, http_error)
+      submit_webhook
+      expect(audio.reload).to have_attributes(status: 'failed', external_error: http_error)
+      expect { post "#{path}/retry", headers: bridge.create_new_auth_token }.to have_enqueued_job(SendReplyJob).with(audio.id)
+      expect(response).to have_http_status(:success)
+    end
+  end
+
+  [Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH, SocketError].each do |cause_class|
+    it "keeps #{cause_class} retryable without locking the audio" do
+      allow(SafeFetch).to receive(:fetch) { fetch_error(cause_class, 'connection failed') }
+      submit_webhook
+      expect(audio.reload).to have_attributes(status: 'failed', external_error: 'connection failed')
+      expect { post "#{path}/retry", headers: bridge.create_new_auth_token }.to have_enqueued_job(SendReplyJob).with(audio.id)
+      expect(response).to have_http_status(:success)
+    end
   end
 
   it 'makes a definite rejection retryable even if the provider omits a diagnostic' do
@@ -118,5 +148,23 @@ RSpec.describe 'Delivery callbacks for outgoing Ryze audio', type: :request do
     allow(SafeFetch).to receive(:fetch).and_raise(SafeFetch::FetchError, 'retry timed out')
     submit_webhook
     expect(audio.reload).to have_attributes(status: 'failed', external_error: 'retry timed out')
+  end
+
+  it 'enforces delivery guards on unattributed updates without recording a bridge receipt' do
+    callback('delivered')
+    callback('failed', provider_error, headers: bridge.create_new_auth_token)
+    expect(audio.reload).to have_attributes(status: 'delivered', external_error: nil)
+  end
+
+  it 'ignores a stale unattributed sent update after a bridge failure' do
+    callback('failed', provider_error)
+    callback('sent', headers: bridge.create_new_auth_token)
+    expect(audio.reload).to have_attributes(status: 'failed', external_error: provider_error)
+  end
+
+  it 'preserves the previous failure reason when the bridge sends an empty external_error' do
+    callback('failed', provider_error)
+    callback('failed', '')
+    expect(audio.reload).to have_attributes(status: 'failed', external_error: provider_error)
   end
 end

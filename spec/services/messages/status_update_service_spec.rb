@@ -86,6 +86,13 @@ describe Messages::StatusUpdateService do
         expect(message.reload.external_error).to eq('original error')
       end
 
+      it 'preserves existing external_error when new error is blank' do
+        message.update!(status: 'failed', external_error: 'original error')
+        service = described_class.new(message, 'failed', '')
+        service.perform
+        expect(message.reload.external_error).to eq('original error')
+      end
+
       it 'overwrites external_error when new error is provided' do
         message.update!(status: 'failed', external_error: 'original error')
         service = described_class.new(message, 'failed', 'new error')

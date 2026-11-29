@@ -13,7 +13,7 @@ class Messages::StatusUpdateService
     # webhook workers can't race past the forward-only guard.
     message.with_lock do
       next false unless valid_status_transition?
-      next false if @source && !Ryze::AudioDelivery.apply_source(message, status, @source)
+      next false unless Ryze::AudioDelivery.apply_source(message, status, @source)
 
       update_message_status
     end
@@ -32,7 +32,7 @@ class Messages::StatusUpdateService
     return nil unless status == 'failed'
 
     # Preserve existing error if no new error provided
-    external_error || message.external_error
+    external_error.presence || message.external_error
   end
 
   def valid_status_transition?
