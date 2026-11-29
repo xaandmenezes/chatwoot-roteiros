@@ -144,6 +144,80 @@ class ReportsAPI extends ApiClient {
       },
     });
   }
+
+  getAttributionReport({
+    from,
+    to,
+    groupBy,
+    attributionScope,
+    originChannel,
+    inboxIds,
+    assigneeId,
+    label,
+    sortBy,
+    sortOrder,
+    page,
+    perPage,
+    signal,
+  } = {}) {
+    const requestConfig = {
+      params: {
+        since: from,
+        until: to,
+        group_by: groupBy,
+        attribution_scope: attributionScope,
+        origin_channel: originChannel,
+        inbox_ids: inboxIds,
+        assignee_id: assigneeId,
+        label,
+        sort_by: sortBy,
+        sort_order: sortOrder,
+        page,
+        per_page: perPage,
+        timezone_offset: getTimeOffset(),
+      },
+    };
+
+    if (signal) {
+      requestConfig.signal = signal;
+    }
+
+    return axios.get(`${this.url}/attribution`, requestConfig);
+  }
+
+  downloadAttributionReport({
+    from,
+    to,
+    attributionScope,
+    originChannel,
+    inboxIds,
+    assigneeId,
+    label,
+    sortBy,
+    sortOrder,
+    signal,
+  } = {}) {
+    const requestConfig = {
+      params: {
+        since: from,
+        until: to,
+        attribution_scope: attributionScope,
+        origin_channel: originChannel,
+        inbox_ids: inboxIds,
+        assignee_id: assigneeId,
+        label,
+        sort_by: sortBy,
+        sort_order: sortOrder,
+        timezone_offset: getTimeOffset(),
+      },
+    };
+
+    if (signal) {
+      requestConfig.signal = signal;
+    }
+
+    return axios.get(`${this.url}/attribution_export`, requestConfig);
+  }
 }
 
 export default new ReportsAPI();

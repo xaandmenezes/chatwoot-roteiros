@@ -90,4 +90,16 @@ module Api::V2::Accounts::ReportsHelper
       Reports::TimeFormatPresenter.new(summary[:reply_time]).format
     ]
   end
+
+  def inbox_label_matrix_params
+    { since: params[:since], until: params[:until], inbox_ids: params[:inbox_ids], label_ids: params[:label_ids] }
+  end
+
+  def first_response_time_distribution_params
+    { since: params[:since], until: params[:until] }
+  end
+
+  def outgoing_messages_count_params
+    { group_by: params[:group_by], since: params[:since], until: params[:until] }
+  end
 end

@@ -406,6 +406,13 @@ const GO_TO_COMMANDS = [
     routeName: 'sla_reports',
   },
   {
+    id: 'open_attribution_reports',
+    title: 'COMMAND_BAR.COMMANDS.GO_TO_ATTRIBUTION_REPORTS',
+    section: SECTION_REPORTS,
+    icon: 'i-lucide-chart-column',
+    routeName: 'attribution_reports',
+  },
+  {
     id: 'open_monitor_reports',
     title: 'COMMAND_BAR.COMMANDS.GO_TO_MONITOR_REPORTS',
     section: SECTION_REPORTS,

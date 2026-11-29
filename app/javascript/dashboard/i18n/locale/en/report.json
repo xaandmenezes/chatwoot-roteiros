@@ -850,5 +850,97 @@
     "AVG_REPLY_TIME": "Avg. Customer Waiting Time",
     "RESOLUTION_COUNT": "Resolution Count",
     "CONVERSATIONS": "No. of conversations"
+  },
+  "ATTRIBUTION_REPORTS": {
+    "HEADER": "Lead Attribution & Campaigns",
+    "DESCRIPTION": "Track where conversations and leads originate across Meta Ads, tracked links, and direct channels.",
+    "DOWNLOAD_CSV": "Download CSV",
+    "FILTERS": {
+      "SCOPE_LABEL": "Attribution scope",
+      "SCOPES": {
+        "SESSION": "Session (per conversation)",
+        "FIRST_TOUCH": "First touch (contact)"
+      },
+      "GROUP_BY_LABEL": "Group by",
+      "GROUP_BY": {
+        "DAY": "Day",
+        "WEEK": "Week",
+        "MONTH": "Month"
+      },
+      "CHANNEL_LABEL": "Channel",
+      "CHANNELS": {
+        "ALL": "All channels",
+        "META_ADS": "Meta Ads",
+        "TRACKED_LINK": "Tracked Link",
+        "UNTRACKED": "Untracked"
+      },
+      "INBOX_LABEL": "Inbox",
+      "ALL_INBOXES": "All inboxes",
+      "AGENT_LABEL": "Agent",
+      "ALL_AGENTS": "All agents",
+      "LABEL_FILTER_LABEL": "Label",
+      "ALL_LABELS": "All labels",
+      "CLEAR_FILTERS": "Reset filters"
+    },
+    "KPIS": {
+      "TOTAL_CONVERSATIONS": {
+        "LABEL": "Total Conversations",
+        "INFO": "Total conversations created in the selected period and filters."
+      },
+      "ATTRIBUTED_LEADS": {
+        "LABEL": "Attributed Leads",
+        "INFO": "Conversations attributed via Meta Ads or tracked links."
+      },
+      "ATTRIBUTION_RATE": {
+        "LABEL": "Attribution Rate",
+        "INFO": "Percentage of total conversations with tracked attribution."
+      },
+      "META_ADS": {
+        "LABEL": "Meta Ads",
+        "INFO": "Conversations originating from Meta Click-to-WhatsApp ads."
+      },
+      "TRACKED_LINKS": {
+        "LABEL": "Tracked Links",
+        "INFO": "Conversations originating from tracked redirect links."
+      },
+      "UNTRACKED": {
+        "LABEL": "Untracked",
+        "INFO": "Conversations without attribution metadata."
+      }
+    },
+    "CHANNELS": {
+      "META_ADS": "Meta Ads",
+      "TRACKED_LINK": "Tracked Link",
+      "UNTRACKED": "Untracked"
+    },
+    "CHART": {
+      "TITLE": "Attribution Volume Over Time",
+      "ARIA_LABEL": "Lead attribution volume over time by origin channel",
+      "LOADING": "Loading attribution chart...",
+      "EMPTY": "No conversations found for the selected filters."
+    },
+    "TABLE": {
+      "TITLE": "Campaign & Source Breakdown",
+      "LOADING": "Loading attribution breakdown...",
+      "EMPTY": "No attribution breakdown records found for the selected filters.",
+      "HEADERS": {
+        "CHANNEL": "Channel",
+        "SOURCE_MEDIUM": "Source / Medium",
+        "CAMPAIGN": "Campaign",
+        "DETAILS": "Content / Ad ID / Ref Code",
+        "CONVERSATIONS": "Conversations",
+        "OPEN": "Open",
+        "RESOLVED": "Resolved"
+      },
+      "SORT_ARIA": "Sort by {column}",
+      "AD_ID_PREFIX": "Ad: {id}",
+      "REF_CODE_PREFIX": "Ref: {code}",
+      "EMPTY_VALUE": "—"
+    },
+    "ERRORS": {
+      "FETCH_FAILED": "Failed to load attribution report. Please try again.",
+      "EXPORT_FAILED": "Failed to download attribution CSV. Please try again.",
+      "RETRY": "Try again"
+    }
   }
 }
