@@ -38,6 +38,14 @@ RSpec.describe Psr::ApplyRefCodeAttributionJob do
     expect(conversation.label_list).to include('origem-link-rastreado')
   end
 
+  it 'enqueues the track_psr enrichment job after a successful attribution' do
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      expect do
+        described_class.perform_now(message.id, 'promo26')
+      end.to have_enqueued_job(Psr::EnrichRefCodeJob).with(contact.id, conversation.id, 'PROMO26').on_queue('default')
+    end
+  end
+
   it 'skips group conversations, private notes, and outgoing messages' do
     group_contact = create(:contact, account: account, identifier: '120363001@g.us')
     group_ci = create(:contact_inbox, contact: group_contact, inbox: inbox, source_id: '120363001@g.us')
@@ -54,5 +62,6 @@ RSpec.describe Psr::ApplyRefCodeAttributionJob do
 
     expect(group_contact.reload.custom_attributes).to be_blank
     expect(contact.reload.custom_attributes).to be_blank
+    expect(Psr::EnrichRefCodeJob).not_to have_been_enqueued
   end
 end

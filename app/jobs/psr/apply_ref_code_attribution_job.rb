@@ -19,11 +19,15 @@ class Psr::ApplyRefCodeAttributionJob < ApplicationJob
       touched_at: message.created_at.utc.iso8601
     }
 
-    Psr::LeadAttributionService.new(
+    performed = Psr::LeadAttributionService.new(
       contact: conversation.contact,
       conversation: conversation,
       attribution: attribution
     ).perform
+    return unless performed
+
+    contact = conversation.contact
+    Psr::EnrichRefCodeJob.perform_later(contact.id, conversation.id, normalized_code) if contact
   end
 
   private

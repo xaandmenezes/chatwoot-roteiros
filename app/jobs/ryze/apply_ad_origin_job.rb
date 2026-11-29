@@ -16,12 +16,22 @@ class Ryze::ApplyAdOriginJob < ApplicationJob
     result = Ryze::ConversationResolver.new(inbox: inbox, chat_ids: chat_ids, source_id: source_id).resolve
     raise RetryableLookupError if result&.conversation.blank?
 
-    Psr::LeadAttributionService.new(
+    performed = Psr::LeadAttributionService.new(
       contact: result.contact || result.conversation.contact,
       conversation: result.conversation,
       message: result.message,
       attribution: attribution,
       referral: referral
     ).perform
+    enqueue_enrichment(performed, result, attribution)
+  end
+
+  private
+
+  def enqueue_enrichment(performed, result, attribution)
+    return unless performed
+
+    contact = result.contact || result.conversation.contact
+    Ryze::EnrichAdOriginJob.perform_later(contact.id, result.conversation.id, attribution) if contact
   end
 end

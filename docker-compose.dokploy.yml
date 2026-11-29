@@ -75,6 +75,8 @@ services:
       RYZE_HISTORY_BINDING_SECRET: ${RYZE_HISTORY_BINDING_SECRET:-}
       RYZE_LOG_PAYLOAD_SCHEMA: ${RYZE_LOG_PAYLOAD_SCHEMA:-false}
       PSR_ATTRIBUTION_ENABLED: ${PSR_ATTRIBUTION_ENABLED:-false}
+      TRACK_PSR_API_URL: ${TRACK_PSR_API_URL:-}
+      TRACK_PSR_API_TOKEN: ${TRACK_PSR_API_TOKEN:-}
     entrypoint: docker/entrypoints/rails.sh
     command: [bundle, exec, rails, s, -p, "3000", -b, 0.0.0.0]
     restart: unless-stopped

@@ -1,0 +1,101 @@
+class Psr::EnrichRefCodeJob < ApplicationJob
+  queue_as :default
+
+  MAX_STRING_LENGTH = 500
+
+  CONTACT_FIELDS = {
+    'lead_origin_source' => 'source',
+    'lead_origin_medium' => 'medium',
+    'lead_origin_campaign' => 'utm_campaign',
+    'lead_origin_content' => 'utm_content'
+  }.freeze
+
+  CONVERSATION_FIELDS = {
+    'session_origin_source' => 'source',
+    'session_origin_medium' => 'medium',
+    'session_origin_campaign' => 'utm_campaign',
+    'session_origin_content' => 'utm_content'
+  }.freeze
+
+  retry_on Psr::TrackClient::ConnectionError,
+           wait: ->(executions) { [30, 120, 300][executions - 1] || 300 },
+           attempts: 3 do |_job, error|
+    Rails.logger.warn("PSR track_psr ref code enrichment gave up (#{error.class})")
+  end
+
+  def perform(contact_id, conversation_id, ref_code)
+    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true'
+
+    normalized_code = ref_code.to_s.strip.upcase
+    response = Psr::TrackClient.new.ref_code(normalized_code)
+    return unless response.is_a?(Hash) && response['found'] == true
+
+    fill_contact!(contact_id, normalized_code, response)
+    fill_conversation!(conversation_id, normalized_code, response)
+  end
+
+  private
+
+  def fill_contact!(contact_id, normalized_code, response)
+    Contact.transaction do
+      contact = Contact.lock.find_by(id: contact_id)
+      enrich_contact!(contact, normalized_code, response) if contact
+    end
+  end
+
+  def enrich_contact!(contact, normalized_code, response)
+    attributes = contact.custom_attributes || {}
+    return unless tracked_lead?(attributes, normalized_code)
+
+    changes = blank_field_values(attributes, CONTACT_FIELDS, response)
+    changes.merge!(first_touch_changes(attributes, response))
+    contact.update!(custom_attributes: attributes.merge(changes)) if changes.present?
+  end
+
+  def fill_conversation!(conversation_id, normalized_code, response)
+    Conversation.transaction do
+      conversation = Conversation.lock.find_by(id: conversation_id)
+      enrich_conversation!(conversation, normalized_code, response) if conversation
+    end
+  end
+
+  def enrich_conversation!(conversation, normalized_code, response)
+    attributes = conversation.custom_attributes || {}
+    return unless tracked_session?(attributes, normalized_code)
+
+    changes = blank_field_values(attributes, CONVERSATION_FIELDS, response)
+    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
+  end
+
+  def tracked_lead?(attributes, normalized_code)
+    attributes['lead_origin_channel'] == 'tracked_link' &&
+      attributes['lead_ref_code'].to_s.strip.upcase == normalized_code
+  end
+
+  def tracked_session?(attributes, normalized_code)
+    attributes['session_origin_channel'] == 'tracked_link' &&
+      attributes['session_ref_code'].to_s.strip.upcase == normalized_code
+  end
+
+  def first_touch_changes(attributes, response)
+    return {} if attributes['lead_first_touch_at'].present?
+
+    value = truncate_value(response.dig('first_touch', 'at'))
+    value ? { 'lead_first_touch_at' => value } : {}
+  end
+
+  def blank_field_values(attributes, fields, response)
+    fields.each_with_object({}) do |(target_key, source_key), changes|
+      next if attributes[target_key].present?
+
+      value = truncate_value(response[source_key])
+      changes[target_key] = value if value
+    end
+  end
+
+  def truncate_value(value)
+    return if value.blank?
+
+    value.to_s.strip.first(MAX_STRING_LENGTH).presence
+  end
+end
