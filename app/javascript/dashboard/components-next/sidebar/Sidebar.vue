@@ -378,6 +378,11 @@ const newReportRoutes = () => [
     to: accountScopedRoute('team_reports_index'),
     activeOn: ['team_reports_show'],
   },
+  {
+    name: 'Reports Attribution',
+    label: t('SIDEBAR.REPORTS_ATTRIBUTION'),
+    to: accountScopedRoute('attribution_reports'),
+  },
 ];
 
 const reportRoutes = computed(() => newReportRoutes());

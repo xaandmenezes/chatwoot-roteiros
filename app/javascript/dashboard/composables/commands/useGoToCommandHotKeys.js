@@ -150,6 +150,13 @@ const GO_TO_COMMANDS = [
     routeName: 'sla_reports',
   },
   {
+    id: 'open_attribution_reports',
+    title: 'COMMAND_BAR.COMMANDS.GO_TO_ATTRIBUTION_REPORTS',
+    section: SECTION_REPORTS,
+    icon: ICON_CHART,
+    routeName: 'attribution_reports',
+  },
+  {
     id: 'open_agent_settings',
     title: 'COMMAND_BAR.COMMANDS.GO_TO_SETTINGS_AGENTS',
     section: SECTION_SETTINGS,

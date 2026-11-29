@@ -1,6 +1,7 @@
 class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
   include Api::V2::Accounts::ReportsHelper
   include Api::V2::Accounts::HeatmapHelper
+  include Api::V2::Accounts::AttributionReportHelper
 
   before_action :check_authorization
 
@@ -92,6 +93,20 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
 
     builder = V2::Reports::OutgoingMessagesCountBuilder.new(Current.account, outgoing_messages_count_params)
     render json: builder.build
+  end
+
+  def attribution
+    render json: attribution_builder.build
+  rescue ArgumentError
+    head :unprocessable_entity
+  end
+
+  def attribution_export
+    csv_data = attribution_builder.csv_export
+    response.headers['Content-Disposition'] = 'attachment; filename=attribution_report.csv'
+    render plain: csv_data, content_type: 'text/csv'
+  rescue ArgumentError
+    head :unprocessable_entity
   end
 
   private
@@ -186,29 +201,5 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
 
   def conversation_metrics
     V2::ReportBuilder.new(Current.account, conversation_params).conversation_metrics
-  end
-
-  def inbox_label_matrix_params
-    {
-      since: params[:since],
-      until: params[:until],
-      inbox_ids: params[:inbox_ids],
-      label_ids: params[:label_ids]
-    }
-  end
-
-  def first_response_time_distribution_params
-    {
-      since: params[:since],
-      until: params[:until]
-    }
-  end
-
-  def outgoing_messages_count_params
-    {
-      group_by: params[:group_by],
-      since: params[:since],
-      until: params[:until]
-    }
   end
 end

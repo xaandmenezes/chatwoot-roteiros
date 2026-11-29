@@ -16,6 +16,7 @@ import LabelReportsShow from './LabelReportsShow.vue';
 import TeamReportsShow from './TeamReportsShow.vue';
 
 import AgentReports from './AgentReports.vue';
+import AttributionReports from './AttributionReports.vue';
 import InboxReports from './InboxReports.vue';
 import LabelReports from './LabelReports.vue';
 import TeamReports from './TeamReports.vue';
@@ -172,6 +173,12 @@ export default {
           name: 'bot_reports',
           meta,
           component: BotReports,
+        },
+        {
+          path: 'attribution',
+          name: 'attribution_reports',
+          meta,
+          component: AttributionReports,
         },
       ],
     },

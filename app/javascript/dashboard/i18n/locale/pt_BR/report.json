@@ -837,5 +837,97 @@
     "AVG_REPLY_TIME": "Tempo Médio de Espera do Cliente",
     "RESOLUTION_COUNT": "Contagem de Resolução",
     "CONVERSATIONS": "Nº de Conversas"
+  },
+  "ATTRIBUTION_REPORTS": {
+    "HEADER": "Atribuição de Leads e Campanhas",
+    "DESCRIPTION": "Acompanhe a origem de conversas e leads entre anúncios da Meta, links rastreados e canais diretos.",
+    "DOWNLOAD_CSV": "Baixar CSV",
+    "FILTERS": {
+      "SCOPE_LABEL": "Escopo de atribuição",
+      "SCOPES": {
+        "SESSION": "Sessão (por conversa)",
+        "FIRST_TOUCH": "Primeiro contato (lead)"
+      },
+      "GROUP_BY_LABEL": "Agrupar por",
+      "GROUP_BY": {
+        "DAY": "Dia",
+        "WEEK": "Semana",
+        "MONTH": "Mês"
+      },
+      "CHANNEL_LABEL": "Canal",
+      "CHANNELS": {
+        "ALL": "Todos os canais",
+        "META_ADS": "Meta Ads",
+        "TRACKED_LINK": "Link Rastreado",
+        "UNTRACKED": "Não rastreado"
+      },
+      "INBOX_LABEL": "Caixa de entrada",
+      "ALL_INBOXES": "Todas as caixas",
+      "AGENT_LABEL": "Agente",
+      "ALL_AGENTS": "Todos os agentes",
+      "LABEL_FILTER_LABEL": "Etiqueta",
+      "ALL_LABELS": "Todas as etiquetas",
+      "CLEAR_FILTERS": "Limpar filtros"
+    },
+    "KPIS": {
+      "TOTAL_CONVERSATIONS": {
+        "LABEL": "Total de Conversas",
+        "INFO": "Total de conversas criadas no período e filtros selecionados."
+      },
+      "ATTRIBUTED_LEADS": {
+        "LABEL": "Leads Atribuídos",
+        "INFO": "Conversas atribuídas via Meta Ads ou links rastreados."
+      },
+      "ATTRIBUTION_RATE": {
+        "LABEL": "Taxa de Atribuição",
+        "INFO": "Percentual do total de conversas com atribuição rastreada."
+      },
+      "META_ADS": {
+        "LABEL": "Meta Ads",
+        "INFO": "Conversas originadas de anúncios Click-to-WhatsApp da Meta."
+      },
+      "TRACKED_LINKS": {
+        "LABEL": "Links Rastreados",
+        "INFO": "Conversas originadas de links rastreados."
+      },
+      "UNTRACKED": {
+        "LABEL": "Não rastreados",
+        "INFO": "Conversas sem metadados de atribuição."
+      }
+    },
+    "CHANNELS": {
+      "META_ADS": "Meta Ads",
+      "TRACKED_LINK": "Link Rastreado",
+      "UNTRACKED": "Não rastreado"
+    },
+    "CHART": {
+      "TITLE": "Volume de Atribuição ao Longo do Tempo",
+      "ARIA_LABEL": "Volume de atribuição de leads ao longo do tempo por canal de origem",
+      "LOADING": "Carregando gráfico de atribuição...",
+      "EMPTY": "Nenhuma conversa encontrada para os filtros selecionados."
+    },
+    "TABLE": {
+      "TITLE": "Detalhamento por Campanha e Origem",
+      "LOADING": "Carregando detalhamento de atribuição...",
+      "EMPTY": "Nenhum registro de atribuição encontrado para os filtros selecionados.",
+      "HEADERS": {
+        "CHANNEL": "Canal",
+        "SOURCE_MEDIUM": "Origem / Mídia",
+        "CAMPAIGN": "Campanha",
+        "DETAILS": "Conteúdo / ID do Anúncio / Ref",
+        "CONVERSATIONS": "Conversas",
+        "OPEN": "Abertas",
+        "RESOLVED": "Resolvidas"
+      },
+      "SORT_ARIA": "Ordenar por {column}",
+      "AD_ID_PREFIX": "Anúncio: {id}",
+      "REF_CODE_PREFIX": "Ref: {code}",
+      "EMPTY_VALUE": "—"
+    },
+    "ERRORS": {
+      "FETCH_FAILED": "Falha ao carregar o relatório de atribuição. Tente novamente.",
+      "EXPORT_FAILED": "Falha ao baixar o CSV de atribuição. Tente novamente.",
+      "RETRY": "Tentar novamente"
+    }
   }
 }
