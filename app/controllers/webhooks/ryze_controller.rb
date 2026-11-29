@@ -9,6 +9,7 @@ class Webhooks::RyzeController < ActionController::API
     event = Ryze::WebhookEvent.new(params)
     return head :ok unless event.instance_name == ENV.fetch('RYZE_INSTANCE_NAME') && event.message_exchange?
 
+    Ryze::PayloadSchemaLogger.log_if_enabled(params)
     log_pilot_event(event)
     dispatch_event(event)
   end
