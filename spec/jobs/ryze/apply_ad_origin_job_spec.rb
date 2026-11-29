@@ -55,6 +55,17 @@ RSpec.describe Ryze::ApplyAdOriginJob do
     end
   end
 
+  it 'enqueues the ad enrichment job once attribution succeeds' do
+    conversation = create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
+    create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming, source_id: 'msg-1')
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      expect do
+        described_class.perform_now(inbox.id, [jid], 'msg-1', attribution, referral)
+      end.to have_enqueued_job(Ryze::EnrichAdOriginJob).with(conversation.contact.id, conversation.id, attribution).on_queue('default')
+    end
+  end
+
   it 'attributes contact, conversation, and message once resolved' do
     conversation = create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
     message = create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming, source_id: 'msg-1')
