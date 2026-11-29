@@ -299,6 +299,74 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
     expect(logged_request).not_to include('Texto atualizado', 'Texto original', secret, 'provider-instance-token', jid, lid)
   end
 
+  it 'logs safe incoming payload schema when opted in without leaking PII or breaking parameter filtering' do
+    schema_logs = []
+    logged_parameters = []
+    allow(Rails.logger).to receive(:info).and_call_original
+    allow(Rails.logger).to receive(:info).with(/\ARyze payload schema /) { |line| schema_logs << line }
+    capture_start_processing = lambda do |_name, _started, _finished, _id, event_payload|
+      logged_parameters << event_payload[:params] if event_payload[:controller] == 'Webhooks::RyzeController'
+    end
+
+    referral_payload = {
+      event: 'message.exchange',
+      instanceData: { instance: instance_name, token: 'provider-instance-token' },
+      data: {
+        id: source_id,
+        direction: 'incoming',
+        chat: { jid: jid, lid: lid, type: 'private' },
+        message: {
+          type: 'text',
+          content: 'Quero saber mais sobre o seguro',
+          referral: { sourceUrl: 'https://fb.me/promo', ctwaClid: 'ctwa-123' },
+          contextInfo: { externalAdReply: { title: 'Anuncio PSR', mediaType: 1 } },
+          items: [{ sku: 'psr-1' }, { hiddenSecondItem: 'skip' }]
+        }.merge(jid => { ack: true })
+      }
+    }
+
+    with_modified_env(RYZE_LOG_PAYLOAD_SCHEMA: 'true') do
+      ActiveSupport::Notifications.subscribed(capture_start_processing, 'start_processing.action_controller') do
+        post_event(referral_payload)
+      end
+    end
+
+    expect(response).to have_http_status(:ok)
+    expect(schema_logs.size).to eq(1)
+    schema_line = schema_logs.first
+    expect(schema_line).to include('direction=incoming chat_type=private message_type=text')
+    expect(schema_line).to include('message.referral.sourceUrl', 'message.contextInfo.externalAdReply.title',
+                                   'message.items[].sku', 'message.<redacted_key>.ack')
+    expect(schema_line).not_to include('Quero saber mais sobre o seguro', 'https://fb.me/promo', 'ctwa-123',
+                                       'Anuncio PSR', 'provider-instance-token', jid, lid, 'hiddenSecondItem')
+    expect(logged_parameters.first.to_json).not_to include('Quero saber mais sobre o seguro', 'provider-instance-token', jid, lid)
+  end
+
+  it 'keeps returning 200 OK when payload schema logging raises internally' do
+    allow(Rails.logger).to receive(:warn)
+    allow(Ryze::PayloadSchemaLogger).to receive(:new).and_raise(StandardError, 'unexpected')
+
+    with_modified_env(RYZE_LOG_PAYLOAD_SCHEMA: 'true') do
+      post_event(payload.deep_merge(data: { message: { type: 'text', content: 'Oi' } }))
+    end
+
+    expect(response).to have_http_status(:ok)
+    expect(Rails.logger).to have_received(:warn).with('Ryze payload schema log failed (StandardError)')
+  end
+
+  it 'does not log payload schema when disabled or when direction is outgoing' do
+    schema_logs = []
+    allow(Rails.logger).to receive(:info).and_call_original
+    allow(Rails.logger).to receive(:info).with(/\ARyze payload schema /) { |line| schema_logs << line }
+    text_payload = payload.deep_merge(data: { message: { type: 'text', content: 'Oi' } })
+
+    with_modified_env(RYZE_LOG_PAYLOAD_SCHEMA: 'false') { post_event(text_payload) }
+    with_modified_env(RYZE_LOG_PAYLOAD_SCHEMA: 'true') { post_event(text_payload.deep_merge(data: { direction: 'outgoing' })) }
+
+    expect(response).to have_http_status(:ok)
+    expect(schema_logs).to be_empty
+  end
+
   it 'returns service unavailable when the configured inbox is not an API inbox' do
     non_api_inbox = create(:inbox)
     headers = { 'CONTENT_TYPE' => 'application/json', 'Authorization' => "Bearer #{secret}" }
