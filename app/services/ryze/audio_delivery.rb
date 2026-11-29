@@ -33,8 +33,7 @@ class Ryze::AudioDelivery
 
     case source
     when :api_inbox_webhook
-      # A transport error is authoritative only until the bridge reports the outcome.
-      return !attributes.key?(STATUS_KEY) && !delivery_confirmed?(message)
+      return transport_failure_applicable?(message, attributes)
     when :ryze_bridge
       return record_callback(message, status, attributes)
     when :agent_retry
@@ -47,6 +46,15 @@ class Ryze::AudioDelivery
     true
   end
 
+  # A transport error is authoritative only until the bridge reports the outcome.
+  # A recorded failure already describes this delivery, so only the uncertain placeholder can be refined.
+  def self.transport_failure_applicable?(message, attributes)
+    return false if attributes.key?(STATUS_KEY) || delivery_confirmed?(message)
+    return message.external_error.blank? || message.external_error == UNKNOWN_ERROR if message.failed?
+
+    true
+  end
+
   def self.record_callback(message, status, attributes)
     return false if stale_callback?(message, attributes[STATUS_KEY], status)
 
@@ -56,7 +64,8 @@ class Ryze::AudioDelivery
   end
 
   def self.stale_callback?(message, receipt, status)
-    return delivery_confirmed?(message) if status == 'failed'
+    # A rejected delivery already identifies this occurrence; a repeated rejection adds no new outcome.
+    return delivery_confirmed?(message) || receipt == 'failed' if status == 'failed'
 
     status == 'sent' && receipt == 'failed'
   end
@@ -64,5 +73,5 @@ class Ryze::AudioDelivery
   def self.delivery_confirmed?(message)
     message.delivered? || message.read?
   end
-  private_class_method :record_callback, :stale_callback?, :delivery_confirmed?
+  private_class_method :transport_failure_applicable?, :record_callback, :stale_callback?, :delivery_confirmed?
 end
