@@ -196,14 +196,15 @@ const onClickToggle = () => {
 };
 
 const onUpdate = async (key, value) => {
-  const updatedAttributes = { ...customAttributes.value, [key]: value };
   try {
     if (props.attributeType === 'conversation_attribute') {
       await store.dispatch('updateCustomAttributes', {
         conversationId: conversationId.value,
-        customAttributes: updatedAttributes,
+        customAttributes: { [key]: value },
+        merge: true,
       });
     } else {
+      const updatedAttributes = { ...customAttributes.value, [key]: value };
       store.dispatch('contacts/update', {
         id: props.contactId,
         customAttributes: updatedAttributes,
@@ -219,11 +220,10 @@ const onUpdate = async (key, value) => {
 
 const onDelete = async key => {
   try {
-    const { [key]: remove, ...updatedAttributes } = customAttributes.value;
     if (props.attributeType === 'conversation_attribute') {
-      await store.dispatch('updateCustomAttributes', {
+      await store.dispatch('deleteCustomAttributes', {
         conversationId: conversationId.value,
-        customAttributes: updatedAttributes,
+        customAttributes: [key],
       });
     } else {
       store.dispatch('contacts/deleteCustomAttributes', {

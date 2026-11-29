@@ -1,0 +1,27 @@
+class Ryze::ApplyAdOriginJob < ApplicationJob
+  class RetryableLookupError < StandardError; end
+
+  queue_as :default
+
+  retry_on RetryableLookupError,
+           wait: ->(executions) { [2, 5, 10, 20, 40, 60][executions - 1] || 60 },
+           attempts: 6
+
+  def perform(inbox_id, chat_ids, source_id, attribution, referral = nil)
+    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true'
+
+    inbox = Inbox.find_by(id: inbox_id)
+    return unless inbox&.api?
+
+    result = Ryze::ConversationResolver.new(inbox: inbox, chat_ids: chat_ids, source_id: source_id).resolve
+    raise RetryableLookupError if result&.conversation.blank?
+
+    Psr::LeadAttributionService.new(
+      contact: result.contact || result.conversation.contact,
+      conversation: result.conversation,
+      message: result.message,
+      attribution: attribution,
+      referral: referral
+    ).perform
+  end
+end

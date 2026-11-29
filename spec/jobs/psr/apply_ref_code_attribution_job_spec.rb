@@ -1,0 +1,58 @@
+require 'rails_helper'
+
+RSpec.describe Psr::ApplyRefCodeAttributionJob do
+  let(:channel) { create(:channel_api) }
+  let(:inbox) { channel.reload.inbox }
+  let(:account) { inbox.account }
+  let(:contact) { create(:contact, account: account) }
+  let(:contact_inbox) { create(:contact_inbox, contact: contact, inbox: inbox, source_id: '5511999999999@s.whatsapp.net') }
+  let(:conversation) { create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox) }
+  let(:message) { create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming) }
+
+  after { Redis::Alfred.delete("PSR_ATTRIBUTION_DEFS:#{account.id}:v1") }
+
+  it 'exits immediately with zero DB queries when PSR_ATTRIBUTION_ENABLED is not true' do
+    allow(Message).to receive(:find_by)
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'false') do
+      described_class.perform_now(message.id, 'ABCD12')
+    end
+
+    expect(Message).not_to have_received(:find_by)
+  end
+
+  it 'applies tracked_link attribution and label for incoming non-group API messages' do
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(message.id, 'promo26')
+    end
+
+    expect(contact.reload.custom_attributes).to include(
+      'lead_origin_channel' => 'tracked_link',
+      'lead_ref_code' => 'PROMO26'
+    )
+    expect(contact.label_list).to include('origem-link-rastreado')
+    expect(conversation.reload.custom_attributes).to include(
+      'session_origin_channel' => 'tracked_link',
+      'session_ref_code' => 'PROMO26'
+    )
+    expect(conversation.label_list).to include('origem-link-rastreado')
+  end
+
+  it 'skips group conversations, private notes, and outgoing messages' do
+    group_contact = create(:contact, account: account, identifier: '120363001@g.us')
+    group_ci = create(:contact_inbox, contact: group_contact, inbox: inbox, source_id: '120363001@g.us')
+    group_conv = create(:conversation, account: account, inbox: inbox, contact: group_contact, contact_inbox: group_ci)
+    group_msg = create(:message, account: account, inbox: inbox, conversation: group_conv, message_type: :incoming)
+    private_msg = create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming, private: true)
+    outgoing_msg = create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing)
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(group_msg.id, 'ABCD12')
+      described_class.perform_now(private_msg.id, 'ABCD12')
+      described_class.perform_now(outgoing_msg.id, 'ABCD12')
+    end
+
+    expect(group_contact.reload.custom_attributes).to be_blank
+    expect(contact.reload.custom_attributes).to be_blank
+  end
+end

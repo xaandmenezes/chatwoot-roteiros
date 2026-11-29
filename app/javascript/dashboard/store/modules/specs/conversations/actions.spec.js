@@ -1453,6 +1453,78 @@ describe('#deleteMessage', () => {
         ],
       ]);
     });
+
+    it('forwards merge flag when updating conversation custom attributes', async () => {
+      axios.post.mockResolvedValue({
+        data: { custom_attributes: { order_d: '1001', session_id: 'abc' } },
+      });
+      await actions.updateCustomAttributes(
+        { commit },
+        {
+          conversationId: 1,
+          customAttributes: { order_d: '1001' },
+          merge: true,
+        }
+      );
+      expect(axios.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/1/custom_attributes',
+        {
+          custom_attributes: { order_d: '1001' },
+          merge: true,
+        }
+      );
+      expect(commit.mock.calls).toEqual([
+        [
+          types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES,
+          {
+            conversationId: 1,
+            customAttributes: { order_d: '1001', session_id: 'abc' },
+          },
+        ],
+      ]);
+    });
+  });
+
+  describe('#deleteCustomAttributes', () => {
+    it('deletes conversation custom attributes and replaces store attributes with server response', async () => {
+      axios.post.mockResolvedValue({
+        data: { custom_attributes: { session_id: 'abc' } },
+      });
+      await actions.deleteCustomAttributes(
+        { commit },
+        {
+          conversationId: 1,
+          customAttributes: ['order_d'],
+        }
+      );
+      expect(axios.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/1/destroy_custom_attributes',
+        {
+          custom_attributes: ['order_d'],
+        }
+      );
+      expect(commit.mock.calls).toEqual([
+        [
+          types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES,
+          {
+            conversationId: 1,
+            customAttributes: { session_id: 'abc' },
+            replace: true,
+          },
+        ],
+      ]);
+    });
+
+    it('throws error when API fails', async () => {
+      axios.post.mockRejectedValue({ message: 'Incorrect header' });
+      await expect(
+        actions.deleteCustomAttributes(
+          { commit },
+          { conversationId: 1, customAttributes: ['order_d'] }
+        )
+      ).rejects.toThrow(Error);
+      expect(commit.mock.calls).toEqual([]);
+    });
   });
 });
 

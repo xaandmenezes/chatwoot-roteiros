@@ -144,10 +144,24 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/${conversationId}/contact_info_request`);
   }
 
-  updateCustomAttributes({ conversationId, customAttributes }) {
-    return axios.post(`${this.url}/${conversationId}/custom_attributes`, {
+  updateCustomAttributes({ conversationId, customAttributes, merge = false }) {
+    const payload = {
       custom_attributes: customAttributes,
-    });
+      ...(merge ? { merge: true } : {}),
+    };
+    return axios.post(
+      `${this.url}/${conversationId}/custom_attributes`,
+      payload
+    );
+  }
+
+  deleteCustomAttributes({ conversationId, customAttributes }) {
+    return axios.post(
+      `${this.url}/${conversationId}/destroy_custom_attributes`,
+      {
+        custom_attributes: customAttributes,
+      }
+    );
   }
 
   fetchParticipants(conversationId) {
