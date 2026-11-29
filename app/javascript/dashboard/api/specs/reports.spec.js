@@ -19,6 +19,8 @@ describe('#Reports API', () => {
     expect(reportsAPI).toHaveProperty('getLabelReports');
     expect(reportsAPI).toHaveProperty('getInboxReports');
     expect(reportsAPI).toHaveProperty('getTeamReports');
+    expect(reportsAPI).toHaveProperty('getAttributionReport');
+    expect(reportsAPI).toHaveProperty('downloadAttributionReport');
   });
   describe('API calls', () => {
     const originalAxios = window.axios;
@@ -216,6 +218,80 @@ describe('#Reports API', () => {
           params: {
             type: 'account',
             page: 1,
+          },
+        }
+      );
+    });
+
+    it('#getAttributionReport', () => {
+      const controller = new AbortController();
+
+      reportsAPI.getAttributionReport({
+        from: 1700000000,
+        to: 1700604800,
+        groupBy: 'day',
+        attributionScope: 'first_touch',
+        originChannel: 'meta_ads',
+        inboxIds: [1, 2],
+        assigneeId: 7,
+        label: 'vip',
+        sortBy: 'conversations_count',
+        sortOrder: 'desc',
+        page: 2,
+        perPage: 25,
+        signal: controller.signal,
+      });
+
+      expect(axiosMock.get).toHaveBeenCalledWith(
+        '/api/v2/reports/attribution',
+        {
+          params: {
+            since: 1700000000,
+            until: 1700604800,
+            group_by: 'day',
+            attribution_scope: 'first_touch',
+            origin_channel: 'meta_ads',
+            inbox_ids: [1, 2],
+            assignee_id: 7,
+            label: 'vip',
+            sort_by: 'conversations_count',
+            sort_order: 'desc',
+            page: 2,
+            per_page: 25,
+            timezone_offset: timezoneOffset(),
+          },
+          signal: controller.signal,
+        }
+      );
+    });
+
+    it('#downloadAttributionReport', () => {
+      reportsAPI.downloadAttributionReport({
+        from: 1700000000,
+        to: 1700604800,
+        attributionScope: 'session',
+        originChannel: 'tracked_link',
+        inboxIds: [3],
+        assigneeId: 9,
+        label: 'promo',
+        sortBy: 'campaign',
+        sortOrder: 'asc',
+      });
+
+      expect(axiosMock.get).toHaveBeenCalledWith(
+        '/api/v2/reports/attribution_export',
+        {
+          params: {
+            since: 1700000000,
+            until: 1700604800,
+            attribution_scope: 'session',
+            origin_channel: 'tracked_link',
+            inbox_ids: [3],
+            assignee_id: 9,
+            label: 'promo',
+            sort_by: 'campaign',
+            sort_order: 'asc',
+            timezone_offset: timezoneOffset(),
           },
         }
       );
