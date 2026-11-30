@@ -2,7 +2,7 @@ class AutoAssignment::PilotPeriodicAssignmentJob < ApplicationJob
   queue_as :scheduled_jobs
 
   def perform
-    inbox_id = Conversations::AssignmentAccess.inbox_id
+    inbox_id = AutoAssignment::PilotAssignmentService.inbox_id
     return unless inbox_id && AutoAssignment::PilotAssignmentService.start_at
 
     inbox = Inbox.find_by(id: inbox_id)

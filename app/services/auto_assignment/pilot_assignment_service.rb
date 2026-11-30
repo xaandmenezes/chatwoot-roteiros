@@ -1,5 +1,25 @@
 class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   class << self
+    def inbox_id
+      configured = ENV.fetch('PSR_RANDOM_ASSIGNMENT_INBOX_ID', nil)
+      return parse_inbox_id(configured) if configured.present?
+
+      Conversations::AssignmentAccess.inbox_id
+    end
+
+    def enabled?(inbox)
+      configured_id = inbox_id
+      configured_id.present? && configured_id == (inbox.is_a?(Inbox) ? inbox.id : inbox)
+    end
+
+    def group_scope(account)
+      Ryze::GroupConversations.scope(account, inbox_id: inbox_id)
+    end
+
+    def group?(conversation)
+      Ryze::GroupConversations.group?(conversation, inbox_id: inbox_id)
+    end
+
     def start_at
       configured = ENV.fetch('PSR_RANDOM_ASSIGNMENT_START_AT', nil)
       return unless configured&.match?(/(?:Z|[+-]\d{2}:\d{2})\z/)
@@ -10,20 +30,27 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
     end
 
     def active?(inbox)
-      return false unless Conversations::AssignmentAccess.enabled?(inbox) && inbox.enable_auto_assignment?
+      return false unless enabled?(inbox) && inbox.enable_auto_assignment?
 
       cutoff = start_at
       cutoff.present? && cutoff <= Time.current
     end
 
     def wake_for_user(account_id:, user_id:)
-      inbox_id = Conversations::AssignmentAccess.inbox_id
-      return unless inbox_id && start_at
+      configured_inbox_id = inbox_id
+      return unless configured_inbox_id && start_at
 
-      inbox = Inbox.find_by(id: inbox_id, account_id: account_id)
+      inbox = Inbox.find_by(id: configured_inbox_id, account_id: account_id)
       return unless active?(inbox) && inbox.available_agents.exists?(user_id: user_id)
 
-      AutoAssignment::AssignmentJob.enqueue_for_inbox(inbox_id)
+      AutoAssignment::AssignmentJob.enqueue_for_inbox(configured_inbox_id)
+    end
+
+    private
+
+    def parse_inbox_id(raw)
+      value = Integer(raw.to_s, 10, exception: false)
+      value if value&.between?(1, (2**63) - 1)
     end
   end
 
@@ -64,7 +91,7 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
 
   def waiting_conversations
     after_cutoff = Conversation.arel_table[:created_at].gteq(self.class.start_at)
-    groups = Conversations::AssignmentAccess.group_scope(inbox.account).unassigned.open.where(after_cutoff)
+    groups = self.class.group_scope(inbox.account).unassigned.open.where(after_cutoff)
     inbox.conversations.unassigned.open
          .where(account_id: inbox.account_id, ai_assignee_type: nil)
          .where(after_cutoff)
@@ -78,7 +105,7 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
 
   def claimable?(locked, conversation, agent)
     return false unless locked && locked.team_id == conversation.team_id
-    return false unless locked.ai_assignee_type.nil? && assignable?(locked) && !Conversations::AssignmentAccess.group?(locked)
+    return false unless locked.ai_assignee_type.nil? && assignable?(locked) && !self.class.group?(locked)
 
     inbox.inbox_members.exists?(user_id: agent.id)
   end
