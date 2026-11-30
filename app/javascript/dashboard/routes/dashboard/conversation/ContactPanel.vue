@@ -13,6 +13,7 @@ import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import AccordionItem from 'dashboard/components/Accordion/AccordionItem.vue';
 import ContactConversations from './ContactConversations.vue';
 import ConversationAction from './ConversationAction.vue';
+import LeadAttributionCard from './LeadAttributionCard.vue';
 import ConversationParticipant from './ConversationParticipant.vue';
 import ContactInfo from './contact/ContactInfo.vue';
 import ContactNotes from './contact/ContactNotes.vue';
@@ -39,12 +40,23 @@ const props = defineProps({
 });
 
 const {
+  uiSettings,
   updateUISettings,
   isContactSidebarItemOpen,
   conversationSidebarItemsOrder,
   toggleSidebarUIState,
   isOnExpandedLayout,
 } = useUISettings();
+
+const isLeadAttributionOpen = computed(
+  () => uiSettings.value.is_lead_attribution_open ?? true
+);
+
+const toggleLeadAttribution = () => {
+  updateUISettings({
+    is_lead_attribution_open: !isLeadAttributionOpen.value,
+  });
+};
 
 const dragging = ref(false);
 const conversationSidebarItems = ref([]);
@@ -179,6 +191,16 @@ onMounted(() => {
                 :conversation-id="conversationId"
                 :inbox-id="inboxId"
               />
+            </AccordionItem>
+          </div>
+          <div v-else-if="element.name === 'lead_attribution'">
+            <AccordionItem
+              :title="$t('CONVERSATION_SIDEBAR.ACCORDION.LEAD_ATTRIBUTION')"
+              :is-open="isLeadAttributionOpen"
+              compact
+              @toggle="toggleLeadAttribution"
+            >
+              <LeadAttributionCard :conversation-id="conversationId" />
             </AccordionItem>
           </div>
           <div
