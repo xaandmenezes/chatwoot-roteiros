@@ -38,7 +38,7 @@ class AutoAssignment::AssignmentJob < ApplicationJob
   private
 
   def service_for(inbox)
-    if Conversations::AssignmentAccess.enabled?(inbox)
+    if AutoAssignment::PilotAssignmentService.enabled?(inbox)
       AutoAssignment::PilotAssignmentService.new(inbox: inbox)
     else
       AutoAssignment::AssignmentService.new(inbox: inbox)

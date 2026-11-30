@@ -29,4 +29,16 @@ RSpec.describe AutoAssignment::PilotPeriodicAssignmentJob do
       described_class.perform_now
     end
   end
+
+  it 'queues work when only PSR_RANDOM_ASSIGNMENT_INBOX_ID is configured' do
+    expect(AutoAssignment::AssignmentJob).to receive(:enqueue_for_inbox).with(inbox.id)
+
+    with_modified_env(
+      PSR_RANDOM_ASSIGNMENT_INBOX_ID: inbox.id.to_s,
+      PSR_RESTRICTED_INBOX_ID: nil,
+      PSR_RANDOM_ASSIGNMENT_START_AT: 1.day.ago.iso8601
+    ) do
+      described_class.perform_now
+    end
+  end
 end
