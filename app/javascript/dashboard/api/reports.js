@@ -174,6 +174,7 @@ class ReportsAPI extends ApiClient {
         sort_order: sortOrder,
         page,
         per_page: perPage,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         timezone_offset: getTimeOffset(),
       },
     };
@@ -208,6 +209,7 @@ class ReportsAPI extends ApiClient {
         label,
         sort_by: sortBy,
         sort_order: sortOrder,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         timezone_offset: getTimeOffset(),
       },
     };

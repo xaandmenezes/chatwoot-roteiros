@@ -113,17 +113,8 @@ class V2::Reports::AttributionReportBuilder
   end
 
   def summary_data
-    counts = scoped_conversations.group(attribution_node(:channel), Conversation.arel_table[:status]).count
-    by_channel = { meta_ads: 0, tracked_link: 0, untracked: 0 }
-    status_totals = { open: 0, resolved: 0 }
-
-    counts.each do |(raw_channel, raw_status), count|
-      by_channel[normalize_channel_sym(raw_channel)] += count
-      status_sym = V2::Reports::Attribution::RowsAggregator::STATUS_MAP[raw_status]
-      status_totals[status_sym] += count if status_totals.key?(status_sym)
-    end
-
-    build_summary_hash(by_channel, status_totals)
+    totals = rows_aggregator.summary
+    build_summary_hash(totals[:by_channel], totals[:status_totals])
   end
 
   def build_summary_hash(by_channel, status_totals)
@@ -188,7 +179,8 @@ class V2::Reports::AttributionReportBuilder
       dimension_nodes = ROW_FIELDS.map { |field| attribution_node(field) }
       grouped_counts = scoped_conversations.group(*dimension_nodes, Conversation.arel_table[:status]).count
       detail_counts = %i[ref_code ad_id].index_with do |field|
-        scoped_conversations.group(*dimension_nodes, attribution_node(field)).count
+        detail_node = attribution_node(field)
+        scoped_conversations.where(detail_node.not_eq(nil)).group(*dimension_nodes, detail_node).count
       end
       V2::Reports::Attribution::RowsAggregator.new(
         counts: { rows: grouped_counts, details: detail_counts },

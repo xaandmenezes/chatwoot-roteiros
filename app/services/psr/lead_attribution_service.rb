@@ -176,9 +176,18 @@ class Psr::LeadAttributionService
     return false if current_attrs['session_origin_channel'].blank?
     return false unless current_attrs['session_origin_channel'] == new_attrs['session_origin_channel']
 
-    current_attrs['session_ad_id'].to_s == new_attrs['session_ad_id'].to_s &&
-      current_attrs['session_ref_code'].to_s == new_attrs['session_ref_code'].to_s &&
-      current_attrs['session_ctwa_clid'].to_s == new_attrs['session_ctwa_clid'].to_s
+    touch_keys = %w[session_ad_id session_ref_code session_ctwa_clid]
+    return matching_values?(current_attrs, new_attrs, touch_keys) if any_present?(current_attrs, new_attrs, touch_keys)
+
+    matching_values?(current_attrs, new_attrs, %w[session_origin_source session_origin_campaign session_origin_content])
+  end
+
+  def any_present?(current_attrs, new_attrs, keys)
+    keys.any? { |key| current_attrs[key].present? || new_attrs[key].present? }
+  end
+
+  def matching_values?(current_attrs, new_attrs, keys)
+    keys.all? { |key| current_attrs[key].to_s == new_attrs[key].to_s }
   end
 
   def truncate_value(value)

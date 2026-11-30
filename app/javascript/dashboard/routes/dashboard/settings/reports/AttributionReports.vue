@@ -68,6 +68,7 @@ const labels = useMapGetter('labels/getLabels');
 const dateRange = ref([subDays(new Date(), 6), new Date()]);
 const selectedRangeType = shallowRef(DATE_RANGE_TYPES.LAST_7_DAYS);
 const groupBy = shallowRef('day');
+const loadedGroupBy = shallowRef('day');
 const attributionScope = shallowRef('session');
 const originChannel = shallowRef('all');
 const selectedInboxId = shallowRef('');
@@ -224,10 +225,10 @@ const kpiCards = computed(() => [
 
 const formatBucketCategory = timestamp => {
   const bucketDate = fromUnixTime(timestamp);
-  if (groupBy.value === 'week') {
+  if (loadedGroupBy.value === 'week') {
     return `${format(bucketDate, 'dd-MMM')} - ${format(addDays(bucketDate, 6), 'dd-MMM')}`;
   }
-  if (groupBy.value === 'month') {
+  if (loadedGroupBy.value === 'month') {
     return format(bucketDate, 'MMM-yyyy');
   }
   return format(bucketDate, 'dd-MMM');
@@ -389,9 +390,11 @@ const fetchReport = async () => {
       return signal.aborted ? null : result;
     });
     if (!response) return;
+    loadedGroupBy.value = groupBy.value;
     reportData.value = response.data || createEmptyReportData();
   } catch {
     hasError.value = true;
+    reportData.value = createEmptyReportData();
     useAlert(t('ATTRIBUTION_REPORTS.ERRORS.FETCH_FAILED'));
   }
 };

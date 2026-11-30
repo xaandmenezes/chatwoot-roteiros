@@ -56,6 +56,7 @@ RSpec.describe Psr::TouchHistoryRecorder do
   end
 
   it 'logs note creation errors without raising' do
+    allow(contact).to receive(:with_lock).and_yield
     allow(contact.notes).to receive(:create!).and_raise(StandardError, 'failed')
     allow(Rails.logger).to receive(:warn)
     expect { record }.not_to raise_error

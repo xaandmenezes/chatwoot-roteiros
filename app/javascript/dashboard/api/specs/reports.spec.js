@@ -258,6 +258,7 @@ describe('#Reports API', () => {
             sort_order: 'desc',
             page: 2,
             per_page: 25,
+            timezone: expect.any(String),
             timezone_offset: timezoneOffset(),
           },
           signal: controller.signal,
@@ -291,6 +292,7 @@ describe('#Reports API', () => {
             label: 'promo',
             sort_by: 'campaign',
             sort_order: 'asc',
+            timezone: expect.any(String),
             timezone_offset: timezoneOffset(),
           },
         }

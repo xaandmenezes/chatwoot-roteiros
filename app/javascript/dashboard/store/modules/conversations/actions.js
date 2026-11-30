@@ -895,6 +895,7 @@ const actions = {
       commit(types.UPDATE_CONVERSATION_CUSTOM_ATTRIBUTES, {
         conversationId,
         customAttributes: custom_attributes,
+        replace: !merge,
       });
     } catch (error) {
       throw new Error(error);

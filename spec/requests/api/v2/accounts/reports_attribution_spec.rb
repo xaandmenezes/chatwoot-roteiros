@@ -80,7 +80,8 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
     it 'returns unprocessable_entity for invalid parameters' do
       invalid_params = [
         { since: Time.current.to_i.to_s, until: 2.days.ago.to_i.to_s },
-        { since: 7.months.ago.to_i.to_s, until: Time.current.to_i.to_s },
+        { since: 13.months.ago.to_i.to_s, until: Time.current.to_i.to_s },
+        { since: '99999999999999999999999', until: Time.current.to_i.to_s },
         { since: since_epoch, until: until_epoch, group_by: 'hour' },
         { since: since_epoch, until: until_epoch, origin_channel: 'invalid_channel' }
       ]
@@ -123,12 +124,66 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
       expect(parsed.map { |r| r['Campaign'] }).to include("'=HYPERLINK(\"http://evil\")")
     end
 
+    it 'enforces cross-tenant isolation, unauthorized inbox_ids, and inbox_ids/assignee_id filters' do
+      other_inbox = create(:inbox, account: account)
+      foreign_account = create(:account)
+      foreign_inbox = create(:inbox, account: foreign_account)
+
+      own_conv = create(:conversation, account: account, inbox: inbox, assignee: agent,
+                                       custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'C1' })
+      create(:conversation, account: account, inbox: other_inbox,
+                            custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'C2' })
+      create(:conversation, account: foreign_account, inbox: foreign_inbox,
+                            custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'Foreign' })
+
+      custom_role = create(:custom_role, account: account, permissions: %w[report_manage conversation_manage])
+      AccountUser.find_by!(account: account, user: agent).update!(custom_role: custom_role)
+      create(:inbox_member, inbox: inbox, user: agent)
+
+      get "/api/v2/accounts/#{account.id}/reports/attribution",
+          params: { since: since_epoch, until: until_epoch, inbox_ids: [other_inbox.id, foreign_inbox.id].join(',') },
+          headers: agent.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['summary']['total_conversations']).to eq(0)
+
+      get "/api/v2/accounts/#{account.id}/reports/attribution",
+          params: { since: since_epoch, until: until_epoch, inbox_ids: "#{inbox.id},#{other_inbox.id}", assignee_id: agent.id },
+          headers: admin.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['summary']['total_conversations']).to eq(1)
+      expect(response.parsed_body['rows'].first['campaign']).to eq(own_conv.custom_attributes['session_origin_campaign'])
+    end
+
     it 'returns unprocessable_entity for invalid parameters' do
       get "/api/v2/accounts/#{account.id}/reports/attribution_export",
           params: { origin_channel: 'bad' },
           headers: admin.create_new_auth_token
 
       expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'exports CSV with first_touch scope and enforces inbox permissions for non-admins' do
+      other_inbox = create(:inbox, account: account)
+      contact = create(:contact, account: account,
+                                 custom_attributes: { 'lead_origin_channel' => 'tracked_link', 'lead_origin_campaign' => 'Primeiro Toque' })
+      create(:conversation, account: account, inbox: inbox, contact: contact,
+                            custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'Sessao' })
+      create(:conversation, account: account, inbox: other_inbox,
+                            custom_attributes: { 'lead_origin_channel' => 'meta_ads', 'lead_origin_campaign' => 'Bloqueado' })
+
+      custom_role = create(:custom_role, account: account, permissions: %w[report_manage conversation_manage])
+      AccountUser.find_by!(account: account, user: agent).update!(custom_role: custom_role)
+      create(:inbox_member, inbox: inbox, user: agent)
+
+      get "/api/v2/accounts/#{account.id}/reports/attribution_export",
+          params: { since: since_epoch, until: until_epoch, attribution_scope: 'first_touch' },
+          headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:success)
+      parsed = CSV.parse(response.body, headers: true)
+      campaigns = parsed.map { |r| r['Campaign'] }
+      expect(campaigns).to include('Primeiro Toque')
+      expect(campaigns).not_to include('Bloqueado', 'Sessao')
     end
   end
 end

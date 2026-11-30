@@ -76,4 +76,36 @@ RSpec.describe Messages::MessageBuilder do
     expect(message).to be_persisted
     expect(Rails.logger).to have_received(:warn).with(/PSR ref code attribution could not be queued/)
   end
+
+  it 'accepts symbol incoming message_type and respects RYZE_INBOX_ID when configured' do
+    symbol_params = ActionController::Parameters.new(content: '(ref: SYM01)', message_type: :incoming)
+    other_inbox = create(:channel_api, account: account).inbox
+    other_contact_inbox = create(:contact_inbox, contact: contact, inbox: other_inbox, source_id: 'other-src')
+    other_conversation = create(:conversation, account: account, inbox: other_inbox, contact: contact, contact_inbox: other_contact_inbox)
+
+    ryze_msg = nil
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true', RYZE_INBOX_ID: inbox.id.to_s) do
+      expect do
+        described_class.new(user, other_conversation, symbol_params).perform
+      end.not_to have_enqueued_job(Psr::ApplyRefCodeAttributionJob)
+
+      expect do
+        ryze_msg = described_class.new(user, conversation, symbol_params).perform
+      end.to have_enqueued_job(Psr::ApplyRefCodeAttributionJob).once
+    end
+
+    Redis::Alfred.delete("PSR_REF_CODE_MSG:#{ryze_msg.id}")
+  end
+
+  it 'releases dedup key when enqueue fails so a later attempt can enqueue' do
+    allow(Psr::ApplyRefCodeAttributionJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
+    allow(Rails.logger).to receive(:warn)
+    params = ActionController::Parameters.new(content: '(ref: RETRY99)', message_type: 'incoming')
+
+    message = with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.new(user, conversation, params).perform
+    end
+
+    expect(Redis::Alfred.get("PSR_REF_CODE_MSG:#{message.id}")).to be_nil
+  end
 end

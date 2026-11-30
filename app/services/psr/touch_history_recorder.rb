@@ -7,12 +7,14 @@ class Psr::TouchHistoryRecorder
 
   def self.call(contact:, conversation:, channel:, identity:, **details)
     marker = Digest::SHA256.hexdigest("#{contact.id}:#{channel}:#{identity}").first(8)
-    return if contact.notes.exists?(['content LIKE ?', "%[psr:#{marker}]%"])
+    contact.with_lock do
+      return if contact.notes.exists?(['content LIKE ?', "%[psr:#{marker}]%"])
 
-    timezone = conversation.account.reporting_timezone.presence || 'UTC'
-    time = format_time(resolve_time(details[:occurred_at], conversation), timezone)
-    content = format(NOTE_FORMAT, label: details.fetch(:label), time: time, marker: marker)
-    contact.notes.create!(content: content)
+      timezone = conversation.account.reporting_timezone.presence || 'UTC'
+      time = format_time(resolve_time(details[:occurred_at], conversation), timezone)
+      content = format(NOTE_FORMAT, label: details.fetch(:label), time: time, marker: marker)
+      contact.notes.create!(content: content)
+    end
   rescue StandardError => e
     Rails.logger.warn("PSR touch history conversation=#{conversation.id} failed (#{e.class}: #{e.message})")
   end

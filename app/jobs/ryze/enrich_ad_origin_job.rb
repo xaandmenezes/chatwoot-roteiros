@@ -52,7 +52,7 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
     return unless attributes['lead_origin_channel'] == 'meta_ads'
     return unless same_identity?(attributes, 'lead_ad_id', 'lead_ctwa_clid', attribution)
 
-    changes = blank_field_values(attributes, CONTACT_FIELDS, result)
+    changes = overwritten_values(attributes, CONTACT_FIELDS, result)
     contact.update!(custom_attributes: attributes.merge(changes)) if changes.present?
   end
 
@@ -69,14 +69,12 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
     return unless same_identity?(attributes, 'session_ad_id', 'session_ctwa_clid', attribution)
 
     changes = overwritten_values(attributes, CONVERSATION_FIELDS, result)
-    return if changes.blank?
-
-    conversation.update!(custom_attributes: attributes.merge(changes))
+    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
     conversation
   end
 
   def record_touch(conversation, attribution, result)
-    identity = attribution['ad_id'].presence || attribution['ctwa_clid']
+    identity = attribution['ad_id'].presence || attribution['ctwa_clid'].presence || attribution['ad_url']
     label = result.dig('url_rule', 'name').presence || [result['campaign'], attribution['ad_id']].compact_blank.join(' · ')
     Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'meta_ads',
                                    identity: identity, label: label, occurred_at: touch_time(result, conversation))
@@ -87,8 +85,18 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
   end
 
   def same_identity?(attributes, ad_key, ctwa_key, attribution)
+    return url_only_identity?(attributes, ad_key, ctwa_key) if url_only_attribution?(attribution)
+
     identity_pairs = [[attributes[ad_key], attribution['ad_id']], [attributes[ctwa_key], attribution['ctwa_clid']]]
     identity_pairs.any? { |stored, incoming| stored.present? && incoming.present? && stored.to_s == incoming.to_s }
+  end
+
+  def url_only_attribution?(attribution)
+    attribution['ad_id'].blank? && attribution['ctwa_clid'].blank? && attribution['ad_url'].present?
+  end
+
+  def url_only_identity?(attributes, ad_key, ctwa_key)
+    attributes[ad_key].blank? && attributes[ctwa_key].blank?
   end
 
   def overwritten_values(attributes, fields, result)
@@ -98,15 +106,6 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
       next if attributes[target_key].to_s == value
 
       changes[target_key] = value
-    end
-  end
-
-  def blank_field_values(attributes, fields, result)
-    fields.each_with_object({}) do |(target_key, source_key), changes|
-      next if attributes[target_key].present?
-
-      value = truncate_value(result[source_key])
-      changes[target_key] = value if value
     end
   end
 
