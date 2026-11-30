@@ -8,14 +8,15 @@ Projeto: https://linear.app/porto-seguro-roteiros/project/implementacao-chatwoot
 
 ### Orquestração e CI
 
-- Orquestrador principal: Gemini 4 Hydrogen. Delegados usam a família ativa (padrão Codex: papéis operacionais com `serviceTier: "priority"` / Fast e Oracle com `default`). O uso de `agy-fast` via shell é obrigatório; modelos e prompt estão em [Orquestração de IA da PSR](docs/orquestracao-ia-psr.md).
+- Ambiente padrão: **Google Antigravity (AI Ultra)** — use Plan/Execute nativo, `agy-fast` via **MCP** (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`) + `read_file` paralelo, subagentes (`research`, `browser`, `self`), `/swarm` para frentes/revisões paralelas independentes e as skills instaladas. Detalhes, slash commands, MCPs e prompt inicial estão em [Orquestração de IA da PSR](docs/orquestracao-ia-psr.md).
+- No fork privado da PSR, além de `en.yml`/`en.json`, mantenha `pt_BR` atualizado nas telas e mensagens novas voltadas à operação (o fork não recebe sync do Crowdin para chaves próprias).
 - Cada issue tem responsável e branch/worktree própria a partir de `origin/develop` atualizado. Trabalho incompleto permanece na branch ou desativado. Entrada em `develop` e `prod` somente por PR (com revisão e validação; release `develop` → `prod` listando todas as issues e nomeando o responsável); push direto é proibido. Consulte [Build e deploy da imagem PSR](docs/psr-image-ci.md).
 - Obtenha autorização de deploy antes do merge em `prod` e confira versão ativa, `/health` e Sidekiq após o deploy. Hotfix parte de `prod`, com PR de volta para `develop`.
 - Restrinja testes reais de envio, edição, reação ou exclusão a uma conversa controlada, com autorização válida apenas para aquela rodada e ações autorizadas; a conversa `#71` é pessoal de Vinicius A. Freire e exige autorização específica dele por rodada. Registre na issue o destino, as ações autorizadas, o responsável, o que foi confirmado e o que ainda depende de teste real.
 
 ## Build, Test, and Lint
 
-- **Ruby setup**: Use the version in `.ruby-version` through `rbenv`. Before Ruby commands, run `eval "$(rbenv init -)"`; use `bundle exec` for Rails, RSpec, and RuboCop.
+- **Ruby setup**: Use the version in `.ruby-version` through `mise` (`mise exec -- ...`) or `rbenv` (`eval "$(rbenv init -)"`). Use `bundle exec` for Rails, RSpec, and RuboCop.
 - **Install dependencies**: `bundle install && pnpm install`
 - **Run development**: `pnpm dev` or `overmind start -f Procfile.dev`
 - **Lint Ruby**: `bundle exec rubocop <changed Ruby files>`; use autocorrection only when intended and inspect its diff.

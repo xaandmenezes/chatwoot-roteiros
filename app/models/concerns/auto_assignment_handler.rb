@@ -39,7 +39,7 @@ module AutoAssignmentHandler
   end
 
   def pilot_assignment_inbox?
-    inbox_id.present? && inbox_id == Conversations::AssignmentAccess.inbox_id
+    inbox_id.present? && AutoAssignment::PilotAssignmentService.enabled?(inbox_id)
   end
 
   def run_pilot_assignment
@@ -54,7 +54,7 @@ module AutoAssignmentHandler
     return false if created_at < AutoAssignment::PilotAssignmentService.start_at
     return false unless should_run_auto_assignment?
 
-    !Conversations::AssignmentAccess.group?(self)
+    !AutoAssignment::PilotAssignmentService.group?(self)
   end
 
   def pilot_assignment_relevant_change?

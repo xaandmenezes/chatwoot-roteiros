@@ -136,4 +136,54 @@ RSpec.describe AutoAssignment::PilotAssignmentService do
     end
     expect(conversation.reload.assignee_id).to be_nil
   end
+
+  context 'when PSR_RANDOM_ASSIGNMENT_INBOX_ID is configured without PSR_RESTRICTED_INBOX_ID' do
+    around do |example|
+      with_modified_env(
+        PSR_RANDOM_ASSIGNMENT_INBOX_ID: inbox.id.to_s,
+        PSR_RESTRICTED_INBOX_ID: nil
+      ) { example.run }
+    end
+
+    it 'assigns direct conversations randomly while skipping groups and pre-cutoff items' do
+      contact = create(:contact, account: account, identifier: '123456789@g.us')
+      binding = create(:contact_inbox, contact: contact, inbox: inbox, source_id: contact.identifier)
+      group = create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: binding)
+      waiting_direct = create(:conversation, account: account, inbox: inbox, created_at: 15.days.ago)
+
+      expect(AutoAssignment::AssignmentJob).to receive(:enqueue_for_inbox).with(inbox.id).once
+      direct = create(:conversation, account: account, inbox: inbox)
+
+      AutoAssignment::AssignmentJob.perform_now(inbox_id: inbox.id)
+      expect(direct.reload.assignee_id).to be_in([first_agent.id, second_agent.id])
+      expect(group.reload.assignee_id).to be_nil
+      expect(waiting_direct.reload.assignee_id).to be_nil
+    end
+
+    it 'keeps native Chatwoot visibility for all inbox members' do
+      expect(Conversations::AssignmentAccess.enabled?(inbox)).to be(false)
+
+      assigned_to_first = create(:conversation, account: account, inbox: inbox, assignee: first_agent)
+      unassigned_direct = create(:conversation, account: account, inbox: inbox, created_at: 15.days.ago)
+      visible_ids = Conversations::PermissionFilterService.new(account.conversations, second_agent, account).perform.pluck(:id)
+
+      expect(visible_ids).to include(assigned_to_first.id, unassigned_direct.id)
+      expect(ConversationPolicy.new({ user: second_agent, account: account }, assigned_to_first).show?).to be(true)
+      expect(ConversationPolicy.new({ user: second_agent, account: account }, unassigned_direct).show?).to be(true)
+      expect(ConversationPolicy.new({ user: outside_agent, account: account }, assigned_to_first).show?).to be(false)
+    end
+
+    it 'wakes random assignment for newly available agents' do
+      expect(AutoAssignment::AssignmentJob).to receive(:enqueue_for_inbox).with(inbox.id).once
+
+      described_class.wake_for_user(account_id: account.id, user_id: first_agent.id)
+    end
+
+    it 'does not fall back to PSR_RESTRICTED_INBOX_ID when PSR_RANDOM_ASSIGNMENT_INBOX_ID is explicitly invalid' do
+      with_modified_env(PSR_RANDOM_ASSIGNMENT_INBOX_ID: 'invalid', PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do
+        expect(described_class.inbox_id).to be_nil
+        expect(described_class.enabled?(inbox)).to be(false)
+      end
+    end
+  end
 end
