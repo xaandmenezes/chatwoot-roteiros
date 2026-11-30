@@ -34,7 +34,8 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
     return unless result.is_a?(Hash) && result['matched'] == true
 
     fill_contact!(contact_id, attribution, result)
-    fill_conversation!(conversation_id, attribution, result)
+    conversation = fill_conversation!(conversation_id, attribution, result)
+    record_touch(conversation, attribution, result) if conversation
   end
 
   private
@@ -68,7 +69,17 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
     return unless same_identity?(attributes, 'session_ad_id', 'session_ctwa_clid', attribution)
 
     changes = overwritten_values(attributes, CONVERSATION_FIELDS, result)
-    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
+    return if changes.blank?
+
+    conversation.update!(custom_attributes: attributes.merge(changes))
+    conversation
+  end
+
+  def record_touch(conversation, attribution, result)
+    identity = attribution['ad_id'].presence || attribution['ctwa_clid']
+    label = result.dig('url_rule', 'name').presence || [result['campaign'], attribution['ad_id']].compact_blank.join(' · ')
+    Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'meta_ads',
+                                   identity: identity, label: label, occurred_at: conversation.created_at)
   end
 
   def same_identity?(attributes, ad_key, ctwa_key, attribution)

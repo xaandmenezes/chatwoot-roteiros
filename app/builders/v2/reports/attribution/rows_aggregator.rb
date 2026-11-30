@@ -4,9 +4,10 @@ class V2::Reports::Attribution::RowsAggregator
   ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link].freeze
   STRING_SORT_COLUMNS = %w[channel campaign].freeze
   MAX_EXPORT_ROWS = 5000
+  MAX_DETAILS = 5
   CSV_HEADERS = [
     'Channel', 'Source', 'Medium', 'Campaign', 'Content',
-    'Ad ID', 'Ref Code', 'Conversations', 'Open', 'Resolved', 'Pending'
+    'Ref Codes (top 5)', 'Ad IDs (top 5)', 'Conversations', 'Open', 'Resolved', 'Pending'
   ].freeze
   STATUS_MAP = {
     'open' => :open,
@@ -19,8 +20,9 @@ class V2::Reports::Attribution::RowsAggregator
     3 => :snoozed
   }.freeze
 
-  def initialize(grouped_counts:, sort_by:, sort_order:, page:, per_page:)
-    @grouped_counts = grouped_counts
+  def initialize(counts:, sort_by:, sort_order:, page:, per_page:)
+    @grouped_counts = counts.fetch(:rows)
+    @detail_counts = counts.fetch(:details)
     @sort_by = sort_by.to_sym
     @sort_order = sort_order
     @page = page
@@ -65,19 +67,41 @@ class V2::Reports::Attribution::RowsAggregator
       accumulate_status_counts(row, raw_status, count)
     end
 
+    add_details(rows_by_key)
     rows_by_key.values
   end
 
+  def add_details(rows_by_key)
+    @detail_counts.each do |field, counts|
+      apply_detail_counts(rows_by_key, field, counts)
+    end
+  end
+
+  def apply_detail_counts(rows_by_key, field, counts)
+    frequencies = Hash.new { |hash, key| hash[key] = Hash.new(0) }
+    counts.each do |group_key, count|
+      *dimensions, value = group_key
+      frequencies[normalized_dimension_key(dimensions)][value] += count if value.present?
+    end
+    frequencies.each do |key, values|
+      row = rows_by_key.fetch(key)
+      row[:"#{field}s"] = top_values(values)
+      row[:"#{field}s_count"] = values.size
+    end
+  end
+
+  def top_values(values)
+    values.sort_by { |value, count| [-count, value] }.first(MAX_DETAILS).map(&:first)
+  end
+
   def normalized_dimension_key(dimensions)
-    channel, source, medium, campaign, content, ad_id, ref_code = dimensions
+    channel, source, medium, campaign, content = dimensions
     [
       ATTRIBUTED_CHANNELS.include?(channel) ? channel : 'untracked',
       source.presence,
       medium.presence,
       campaign.presence,
-      content.presence,
-      ad_id.presence,
-      ref_code.presence
+      content.presence
     ]
   end
 
@@ -88,8 +112,10 @@ class V2::Reports::Attribution::RowsAggregator
       medium: key[2],
       campaign: key[3],
       content: key[4],
-      ad_id: key[5],
-      ref_code: key[6],
+      ref_codes: [],
+      ref_codes_count: 0,
+      ad_ids: [],
+      ad_ids_count: 0,
       conversations_count: 0,
       open_count: 0,
       resolved_count: 0,
@@ -113,8 +139,8 @@ class V2::Reports::Attribution::RowsAggregator
     tie_breaker = right[:conversations_count] <=> left[:conversations_count]
     return tie_breaker unless tie_breaker.zero?
 
-    [left[:channel].to_s, left[:campaign].to_s, left[:ad_id].to_s, left[:ref_code].to_s] <=>
-      [right[:channel].to_s, right[:campaign].to_s, right[:ad_id].to_s, right[:ref_code].to_s]
+    %i[channel campaign source medium content].map { |field| left[field].to_s } <=>
+      %i[channel campaign source medium content].map { |field| right[field].to_s }
   end
 
   def compare_primary(left_val, right_val)
@@ -142,12 +168,17 @@ class V2::Reports::Attribution::RowsAggregator
       row[:medium],
       row[:campaign],
       row[:content],
-      row[:ad_id],
-      row[:ref_code],
+      csv_details(row[:ref_codes], row[:ref_codes_count]),
+      csv_details(row[:ad_ids], row[:ad_ids_count]),
       row[:conversations_count],
       row[:open_count],
       row[:resolved_count],
       row[:pending_count]
     ]
+  end
+
+  def csv_details(values, count)
+    result = values.join(', ')
+    count > MAX_DETAILS ? "#{result} +#{count - MAX_DETAILS}" : result
   end
 end

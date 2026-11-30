@@ -173,4 +173,20 @@ RSpec.describe Psr::EnrichRefCodeJob do
     end.not_to raise_error
     expect(Rails.logger).to have_received(:warn).with(/gave up/)
   end
+
+  it 'records a note when session enrichment writes attributes' do
+    run_for(contact, conversation)
+    expect(contact.notes.last.content).to include('Origem do contato:', '[psr:')
+  end
+
+  it 'does not record a note when the session is not enriched' do
+    conversation.update!(custom_attributes: {})
+    run_for(contact, conversation)
+    expect(contact.notes).to be_empty
+  end
+
+  it 'does not record another note when a repeated enrichment changes no attributes' do
+    run_for(contact, conversation)
+    expect { run_for(contact, conversation) }.not_to(change { contact.notes.count })
+  end
 end

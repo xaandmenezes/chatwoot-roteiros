@@ -31,7 +31,8 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     return unless response.is_a?(Hash) && response['found'] == true
 
     fill_contact!(contact_id, normalized_code, response)
-    fill_conversation!(conversation_id, normalized_code, response)
+    conversation = fill_conversation!(conversation_id, normalized_code, response)
+    record_touch(conversation, normalized_code, response) if conversation
   end
 
   private
@@ -64,7 +65,17 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     return unless tracked_session?(attributes, normalized_code)
 
     changes = blank_field_values(attributes, CONVERSATION_FIELDS, response)
-    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
+    return if changes.blank?
+
+    conversation.update!(custom_attributes: attributes.merge(changes))
+    conversation
+  end
+
+  def record_touch(conversation, code, response)
+    source = [response['source'], response['medium']].compact_blank.join(' / ')
+    label = [source.presence, response['utm_campaign'], response.dig('route', 'name')].compact_blank.join(' · ')
+    Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'tracked_link',
+                                   identity: code, label: label, occurred_at: conversation.created_at)
   end
 
   def tracked_lead?(attributes, normalized_code)
