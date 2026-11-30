@@ -536,6 +536,7 @@
     "ACCORDION": {
       "CONTACT_DETAILS": "Detalhes do contato",
       "CONVERSATION_ACTIONS": "Ações da conversa",
+      "LEAD_ATTRIBUTION": "Atribuição do Lead",
       "CONVERSATION_LABELS": "Etiquetas da conversa",
       "CONVERSATION_INFO": "Informação da conversa",
       "CONTACT_NOTES": "Notas do contato",
@@ -545,6 +546,36 @@
       "LINEAR_ISSUES": "Problemas do Linear vinculados",
       "SHOPIFY_ORDERS": "Pedidos do Shopify",
       "SHARED_FILES": "Anexos"
+    },
+    "LEAD_ATTRIBUTION": {
+      "LOADING": "Carregando dados de atribuição...",
+      "ERROR": "Não foi possível carregar os dados de atribuição.",
+      "RETRY": "Tentar novamente",
+      "EMPTY": "Nenhuma atribuição registrada para esta conversa.",
+      "STICKY_5D": "Sticky 5d",
+      "REF_BADGE": "#{code}",
+      "CONFIDENCE_LABEL": "{confidence}% de confiança",
+      "METHODS": {
+        "REF_CODE": "Código REF",
+        "AD_PAYLOAD": "Dados do Anúncio",
+        "ATTRIBUTION_RULE": "Regra de Atribuição",
+        "TEMPORAL_WINDOW": "Janela Temporal",
+        "TAG_MAP": "Mapa de Tags",
+        "UNKNOWN": "Outro"
+      },
+      "FIELDS": {
+        "ORIGIN": "Origem",
+        "ROUTE": "Rota",
+        "CAMPAIGN": "Campanha",
+        "CONTENT": "Criativo / Conteúdo",
+        "TOUR": "Passeio",
+        "TRAVEL_MONTH": "Mês da viagem",
+        "LANDING_PATH": "Página de entrada",
+        "CLICK_TO_WHATSAPP": "Clique → WhatsApp"
+      },
+      "JOURNEY": {
+        "TITLE": "Jornada do lead"
+      }
     },
     "SHARED_FILES": {
       "EMPTY": "Nenhum anexo ainda",
@@ -581,6 +612,7 @@
   "CONVERSATION_CUSTOM_ATTRIBUTES": {
     "ADD_BUTTON_TEXT": "Criar atributo",
     "NO_RECORDS_FOUND": "Nenhum atributo encontrado",
+    "DIAGNOSTIC_TOGGLE": "Atributos técnicos de atribuição ({count})",
     "UPDATE": {
       "SUCCESS": "Atributo atualizado com sucesso",
       "ERROR": "Não foi possível atualizar o atributo. Por favor, tente mais tarde"

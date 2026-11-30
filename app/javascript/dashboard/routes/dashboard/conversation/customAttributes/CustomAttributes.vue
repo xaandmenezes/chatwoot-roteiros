@@ -30,6 +30,27 @@ const props = defineProps({
   },
 });
 
+const PSR_TECHNICAL_ATTRIBUTE_KEYS = new Set([
+  'lead_origin_channel',
+  'lead_origin_source',
+  'lead_origin_medium',
+  'lead_origin_campaign',
+  'lead_origin_content',
+  'lead_ctwa_clid',
+  'lead_ad_id',
+  'lead_ad_url',
+  'lead_ref_code',
+  'lead_first_touch_at',
+  'session_origin_channel',
+  'session_origin_source',
+  'session_origin_medium',
+  'session_origin_campaign',
+  'session_origin_content',
+  'session_ctwa_clid',
+  'session_ad_id',
+  'session_ref_code',
+]);
+
 const store = useStore();
 const getters = useStoreGetters();
 const route = useRoute();
@@ -40,6 +61,11 @@ const { isAdmin } = useAdmin();
 const dragging = ref(false);
 
 const [showAllAttributes, toggleShowAllAttributes] = useToggle(false);
+const showTechnicalAttributes = ref(false);
+
+const toggleTechnicalAttributes = () => {
+  showTechnicalAttributes.value = !showTechnicalAttributes.value;
+};
 
 const currentChat = computed(() => getters.getSelectedChat.value);
 const attributes = computed(() =>
@@ -71,7 +97,7 @@ const toggleButtonText = computed(() =>
     : t('CUSTOM_ATTRIBUTES.SHOW_LESS')
 );
 
-const filteredCustomAttributes = computed(() =>
+const mappedCustomAttributes = computed(() =>
   attributes.value.map(attribute => {
     // Check if the attribute key exists in customAttributes
     const hasValue = attribute.attribute_key in customAttributes.value;
@@ -84,6 +110,18 @@ const filteredCustomAttributes = computed(() =>
       value: hasValue ? customAttributes.value[attribute.attribute_key] : '',
     };
   })
+);
+
+const filteredCustomAttributes = computed(() =>
+  mappedCustomAttributes.value.filter(
+    attribute => !PSR_TECHNICAL_ATTRIBUTE_KEYS.has(attribute.attribute_key)
+  )
+);
+
+const technicalCustomAttributes = computed(() =>
+  mappedCustomAttributes.value.filter(attribute =>
+    PSR_TECHNICAL_ATTRIBUTE_KEYS.has(attribute.attribute_key)
+  )
 );
 
 // Order key name for UI settings
@@ -328,6 +366,63 @@ const evenClass = [
         :label="toggleButtonText"
         @click="onClickToggle"
       />
+    </div>
+    <div
+      v-if="technicalCustomAttributes.length"
+      class="border-t border-n-weak/50 dark:border-n-weak/90"
+    >
+      <button
+        type="button"
+        data-testid="technical-attributes-toggle"
+        class="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-n-slate-10 hover:text-n-slate-12"
+        :aria-expanded="showTechnicalAttributes"
+        @click="toggleTechnicalAttributes()"
+      >
+        <span>
+          {{
+            t('CONVERSATION_CUSTOM_ATTRIBUTES.DIAGNOSTIC_TOGGLE', {
+              count: technicalCustomAttributes.length,
+            })
+          }}
+        </span>
+        <span
+          class="size-3.5 shrink-0"
+          :class="
+            showTechnicalAttributes
+              ? 'i-lucide-chevron-up'
+              : 'i-lucide-chevron-down'
+          "
+          aria-hidden="true"
+        />
+      </button>
+
+      <div
+        v-if="showTechnicalAttributes"
+        data-testid="technical-attributes-list"
+        :class="evenClass"
+      >
+        <div
+          v-for="element in technicalCustomAttributes"
+          :key="element.id || element.key"
+          class="border-b border-n-weak/50 dark:border-n-weak/90 last:border-transparent dark:last:border-transparent"
+        >
+          <CustomAttribute
+            :attribute-key="element.attribute_key"
+            :attribute-type="element.attribute_display_type"
+            :values="element.attribute_values"
+            :label="element.attribute_display_name"
+            :description="element.attribute_description"
+            :value="element.value"
+            show-actions
+            :attribute-regex="element.regex_pattern"
+            :regex-cue="element.regex_cue"
+            :contact-id="contactId"
+            @update="onUpdate"
+            @delete="onDelete"
+            @copy="onCopy"
+          />
+        </div>
+      </div>
     </div>
   </div>
 </template>
