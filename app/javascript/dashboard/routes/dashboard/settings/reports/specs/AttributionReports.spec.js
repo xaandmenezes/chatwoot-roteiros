@@ -65,8 +65,10 @@ const createSamplePayload = (overrides = {}) => ({
       medium: 'cpc',
       campaign: 'Black Friday',
       content: 'Video A',
-      ad_id: 'ad_123',
-      ref_code: null,
+      ad_ids: ['ad_123', 'ad_456', 'ad_789', 'ad_101', 'ad_112'],
+      ad_ids_count: 6,
+      ref_codes: [],
+      ref_codes_count: 0,
       conversations_count: 50,
       open_count: 12,
       resolved_count: 38,
@@ -78,8 +80,10 @@ const createSamplePayload = (overrides = {}) => ({
       medium: 'cpc',
       campaign: 'Search Brand',
       content: null,
-      ad_id: null,
-      ref_code: 'ref_bf26',
+      ad_ids: [],
+      ad_ids_count: 0,
+      ref_codes: ['ref_bf26'],
+      ref_codes_count: 1,
       conversations_count: 25,
       open_count: 8,
       resolved_count: 17,
@@ -215,9 +219,59 @@ describe('AttributionReports.vue', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].text()).toContain('Meta Ads');
     expect(rows[0].text()).toContain('Black Friday');
-    expect(rows[0].text()).toContain('Ad: ad_123');
+    expect(rows[0].text()).toContain(
+      'ad_123, ad_456, ad_789, ad_101, ad_112 +1'
+    );
     expect(rows[1].text()).toContain('Tracked Link');
-    expect(rows[1].text()).toContain('Ref: ref_bf26');
+    expect(rows[1].text()).toContain('ref_bf26');
+    expect(wrapper.find('thead').text()).toContain('Refs');
+    expect(wrapper.find('thead').text()).toContain('Ads');
+  });
+
+  it('shows the empty value in content when it duplicates an ad id', async () => {
+    ReportsAPI.getAttributionReport.mockResolvedValue({
+      data: createSamplePayload({
+        rows: [
+          {
+            channel: 'meta_ads',
+            source: 'facebook',
+            medium: 'cpc',
+            campaign: 'Black Friday',
+            content: 'ad_123',
+            ad_ids: ['ad_123'],
+            ad_ids_count: 1,
+            ref_codes: [],
+            ref_codes_count: 0,
+            conversations_count: 5,
+            open_count: 1,
+            resolved_count: 4,
+            pending_count: 0,
+          },
+        ],
+      }),
+    });
+
+    wrapper = mountComponent();
+    await flushPromises();
+
+    const cells = wrapper
+      .find('[data-test-id="attribution-table-row"]')
+      .findAll('td');
+    const contentCell = cells[3];
+    expect(contentCell.text()).toBe(
+      reportMessages.ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE
+    );
+    expect(cells[5].text()).toContain('ad_123');
+  });
+
+  it('keeps the content value when it is not an ad id', async () => {
+    wrapper = mountComponent();
+    await flushPromises();
+
+    const firstRow = wrapper
+      .findAll('[data-test-id="attribution-table-row"]')[0]
+      .findAll('td');
+    expect(firstRow[3].text()).toBe('Video A');
   });
 
   it('refetches report when filters or date range change and allows resetting filters', async () => {

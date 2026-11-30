@@ -22,11 +22,12 @@ RSpec.describe Psr::EnrichRefCodeJob do
       custom_attributes: { 'session_origin_channel' => 'tracked_link', 'session_ref_code' => 'ABCD12' }
     )
   end
+  let(:clicked_at) { "#{Time.current.year}-11-01T10:00:00Z" }
   let(:response) do
     {
       'found' => true,
       'ref_code' => 'ABCD12',
-      'clicked_at' => '2026-11-01T10:00:00Z',
+      'clicked_at' => clicked_at,
       'utm_source' => 'instagram',
       'utm_medium' => 'cpc',
       'utm_campaign' => 'Seguro Viagem',
@@ -36,7 +37,7 @@ RSpec.describe Psr::EnrichRefCodeJob do
       'medium' => 'cpc',
       'route' => { 'id' => 7, 'name' => 'Ilha Grande', 'slug' => 'ilha-grande' },
       'first_touch' => { 'utm_source' => 'instagram', 'utm_medium' => 'cpc', 'utm_campaign' => 'Seguro Viagem',
-                         'referrer' => 'https://instagram.com', 'landing_path' => '/ilha-grande', 'at' => '2026-11-01T10:00:00Z' }
+                         'referrer' => 'https://instagram.com', 'landing_path' => '/ilha-grande', 'at' => clicked_at }
     }
   end
 
@@ -66,7 +67,7 @@ RSpec.describe Psr::EnrichRefCodeJob do
       'lead_origin_medium' => 'cpc',
       'lead_origin_campaign' => 'Seguro Viagem',
       'lead_origin_content' => 'post-123',
-      'lead_first_touch_at' => '2026-11-01T10:00:00Z'
+      'lead_first_touch_at' => clicked_at
     )
     expect(conversation.reload.custom_attributes).to include(
       'session_origin_source' => 'instagram',
@@ -147,6 +148,39 @@ RSpec.describe Psr::EnrichRefCodeJob do
     expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
   end
 
+  context 'with campaign resolution from the tracked route' do
+    def response_without_campaign(route_name: 'Ilha Grande')
+      response.except('utm_campaign').merge('first_touch' => response['first_touch'].except('utm_campaign'),
+                                            'route' => { 'id' => 7, 'name' => route_name, 'slug' => 'ilha-grande' })
+    end
+
+    it 'uses the tracked route name when utm_campaign is empty' do
+      allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: response_without_campaign))
+
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to eq('Ilha Grande')
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to eq('Ilha Grande')
+    end
+
+    it 'keeps utm_campaign when it is present' do
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to eq('Seguro Viagem')
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to eq('Seguro Viagem')
+    end
+
+    it 'leaves the campaign blank when utm_campaign and the route name are both missing' do
+      allow(Psr::TrackClient).to receive(:new)
+        .and_return(instance_double(Psr::TrackClient, ref_code: response_without_campaign(route_name: nil)))
+
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to be_nil
+    end
+  end
+
   it 'survives a record removed between enqueue and execution' do
     contact_id = contact.id
     conversation_id = conversation.id
@@ -172,5 +206,37 @@ RSpec.describe Psr::EnrichRefCodeJob do
       with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') { job.perform_now }
     end.not_to raise_error
     expect(Rails.logger).to have_received(:warn).with(/gave up/)
+  end
+
+  it 'records a note when session enrichment writes attributes' do
+    run_for(contact, conversation)
+    expect(contact.notes.last.content).to include('Origem do contato:', '[psr:')
+  end
+
+  it 'records the real click time from the track payload in the note' do
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
+    run_for(contact, conversation)
+    expect(contact.notes.last.content).to include('01/11 10:00')
+  end
+
+  it 'falls back to the conversation creation time when the payload has no click time' do
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
+    allow(Psr::TrackClient).to receive(:new)
+      .and_return(instance_double(Psr::TrackClient, ref_code: response.except('clicked_at', 'first_touch')))
+
+    run_for(contact, conversation)
+
+    expect(contact.notes.last.content).to include('20/11 08:00')
+  end
+
+  it 'does not record a note when the session is not enriched' do
+    conversation.update!(custom_attributes: {})
+    run_for(contact, conversation)
+    expect(contact.notes).to be_empty
+  end
+
+  it 'does not record another note when a repeated enrichment changes no attributes' do
+    run_for(contact, conversation)
+    expect { run_for(contact, conversation) }.not_to(change { contact.notes.count })
   end
 end

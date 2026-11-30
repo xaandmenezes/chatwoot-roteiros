@@ -3,7 +3,7 @@ class V2::Reports::AttributionReportBuilder
   include TimezoneHelper
 
   ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link].freeze
-  ATTRIBUTION_FIELDS = %i[channel source medium campaign content ad_id ref_code].freeze
+  ROW_FIELDS = %i[channel source medium campaign content].freeze
   ATTRIBUTION_KEYS = {
     'session' => {
       channel: 'session_origin_channel',
@@ -185,10 +185,13 @@ class V2::Reports::AttributionReportBuilder
 
   def rows_aggregator
     @rows_aggregator ||= begin
-      dimension_nodes = ATTRIBUTION_FIELDS.map { |field| attribution_node(field) }
+      dimension_nodes = ROW_FIELDS.map { |field| attribution_node(field) }
       grouped_counts = scoped_conversations.group(*dimension_nodes, Conversation.arel_table[:status]).count
+      detail_counts = %i[ref_code ad_id].index_with do |field|
+        scoped_conversations.group(*dimension_nodes, attribution_node(field)).count
+      end
       V2::Reports::Attribution::RowsAggregator.new(
-        grouped_counts: grouped_counts,
+        counts: { rows: grouped_counts, details: detail_counts },
         sort_by: query.sort_by,
         sort_order: query.sort_order,
         page: query.page,

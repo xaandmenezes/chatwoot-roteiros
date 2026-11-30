@@ -914,15 +914,16 @@
         "CHANNEL": "Canal",
         "SOURCE_MEDIUM": "Origem / Mídia",
         "CAMPAIGN": "Campanha",
-        "DETAILS": "Conteúdo / ID do Anúncio / Ref",
+        "DETAILS": "Conteúdo",
+        "REF_CODES": "Refs",
+        "AD_IDS": "Anúncios",
         "CONVERSATIONS": "Conversas",
         "OPEN": "Abertas",
         "RESOLVED": "Resolvidas"
       },
       "SORT_ARIA": "Ordenar por {column}",
-      "AD_ID_PREFIX": "Anúncio: {id}",
-      "REF_CODE_PREFIX": "Ref: {code}",
-      "EMPTY_VALUE": "—"
+      "EMPTY_VALUE": "—",
+      "LIST_WITH_COUNT": "{list} +{count}"
     },
     "ERRORS": {
       "FETCH_FAILED": "Falha ao carregar o relatório de atribuição. Tente novamente.",

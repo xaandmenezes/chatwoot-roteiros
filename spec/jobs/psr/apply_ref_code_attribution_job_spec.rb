@@ -30,12 +30,12 @@ RSpec.describe Psr::ApplyRefCodeAttributionJob do
       'lead_origin_channel' => 'tracked_link',
       'lead_ref_code' => 'PROMO26'
     )
-    expect(contact.label_list).to include('origem-link-rastreado')
+    expect(contact.label_list).to include('link-rastreado')
     expect(conversation.reload.custom_attributes).to include(
       'session_origin_channel' => 'tracked_link',
       'session_ref_code' => 'PROMO26'
     )
-    expect(conversation.label_list).to include('origem-link-rastreado')
+    expect(conversation.label_list).to include('link-rastreado')
   end
 
   it 'enqueues the track_psr enrichment job after a successful attribution' do

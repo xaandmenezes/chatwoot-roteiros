@@ -31,7 +31,8 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     return unless response.is_a?(Hash) && response['found'] == true
 
     fill_contact!(contact_id, normalized_code, response)
-    fill_conversation!(conversation_id, normalized_code, response)
+    conversation = fill_conversation!(conversation_id, normalized_code, response)
+    record_touch(conversation, normalized_code, response) if conversation
   end
 
   private
@@ -64,7 +65,21 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     return unless tracked_session?(attributes, normalized_code)
 
     changes = blank_field_values(attributes, CONVERSATION_FIELDS, response)
-    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
+    return if changes.blank?
+
+    conversation.update!(custom_attributes: attributes.merge(changes))
+    conversation
+  end
+
+  def record_touch(conversation, code, response)
+    source = [response['source'], response['medium']].compact_blank.join(' / ')
+    label = [source.presence, response['utm_campaign'], response.dig('route', 'name')].compact_blank.join(' · ')
+    Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'tracked_link',
+                                   identity: code, label: label, occurred_at: touch_time(response, conversation))
+  end
+
+  def touch_time(response, conversation)
+    response['clicked_at'].presence || response.dig('first_touch', 'at').presence || conversation.created_at
   end
 
   def tracked_lead?(attributes, normalized_code)
@@ -88,9 +103,17 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     fields.each_with_object({}) do |(target_key, source_key), changes|
       next if attributes[target_key].present?
 
-      value = truncate_value(response[source_key])
+      value = field_value(source_key, response)
       changes[target_key] = value if value
     end
+  end
+
+  # `utm_campaign` is empty for most tracked links; the route name is the readable label the
+  # backend already has, so it backs the campaign column instead of leaving it blank.
+  def field_value(source_key, response)
+    return truncate_value(response[source_key]) unless source_key == 'utm_campaign'
+
+    truncate_value(response['utm_campaign']) || truncate_value(response.dig('route', 'name'))
   end
 
   def truncate_value(value)
