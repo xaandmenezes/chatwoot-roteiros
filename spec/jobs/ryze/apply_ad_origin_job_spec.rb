@@ -78,4 +78,26 @@ RSpec.describe Ryze::ApplyAdOriginJob do
     expect(conversation.reload.additional_attributes['referral']).to eq(referral)
     expect(message.reload.content_attributes['referral']).to eq(referral)
   end
+
+  it 'retries when source_id message has not been created yet for a returning contact and applies on final attempt' do
+    prior_conversation = create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      status: :resolved,
+      additional_attributes: { whatsapp_jid: jid }
+    )
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      expect do
+        described_class.new.perform(inbox.id, [jid], 'new-msg-99', attribution, referral)
+      end.to raise_error(Ryze::ApplyAdOriginJob::RetryableLookupError)
+      expect(prior_conversation.reload.custom_attributes).to be_blank
+
+      final_job = described_class.new(inbox.id, [jid], 'new-msg-99', attribution, referral)
+      final_job.executions = 6
+      final_job.perform_now
+      expect(prior_conversation.reload.custom_attributes['session_origin_channel']).to eq('meta_ads')
+    end
+  end
 end

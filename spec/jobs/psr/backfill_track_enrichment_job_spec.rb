@@ -26,11 +26,21 @@ RSpec.describe Psr::BackfillTrackEnrichmentJob do
     expect(Psr::EnrichRefCodeJob).to have_received(:perform_later).once.with(conversation.contact_id, conversation.id, 'ABC')
   end
 
-  it 'enqueues a Meta attribution' do
-    conversation.update!(custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_ad_id' => 'ad-1' })
+  it 'enqueues a Meta attribution including referral ad_url' do
+    conversation.update!(
+      custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_ad_id' => 'ad-1' },
+      additional_attributes: { 'referral' => { 'source_url' => 'https://instagram.com/p/ad-1' } }
+    )
     run_backfill
     expect(Ryze::EnrichAdOriginJob).to have_received(:perform_later)
-      .with(conversation.contact_id, conversation.id, { 'ad_id' => 'ad-1', 'ctwa_clid' => nil })
+      .with(conversation.contact_id, conversation.id, { 'ad_id' => 'ad-1', 'ad_url' => 'https://instagram.com/p/ad-1' })
+  end
+
+  it 'skips Meta attribution that has only ctwa_clid without ad_id or ad_url' do
+    conversation.update!(custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_ctwa_clid' => 'ctwa-only' })
+    run_backfill
+    expect(Ryze::EnrichAdOriginJob).not_to have_received(:perform_later)
+    expect(Redis::Alfred.get("PSR_BACKFILL_TOUCH:#{conversation.id}")).to be_nil
   end
 
   it 'enqueues both tracked link and Meta attribution' do
@@ -47,7 +57,7 @@ RSpec.describe Psr::BackfillTrackEnrichmentJob do
     expect(Psr::EnrichRefCodeJob).to have_received(:perform_later)
       .with(conversation.contact_id, conversation.id, 'ABC')
     expect(Ryze::EnrichAdOriginJob).to have_received(:perform_later)
-      .with(conversation.contact_id, conversation.id, { 'ad_id' => 'ad-1', 'ctwa_clid' => nil })
+      .with(conversation.contact_id, conversation.id, { 'ad_id' => 'ad-1' })
   end
 
   it 'does not create a deduplication key for conversations outside the criteria' do

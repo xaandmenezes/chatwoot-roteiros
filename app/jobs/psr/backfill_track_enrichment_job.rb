@@ -62,7 +62,7 @@ class Psr::BackfillTrackEnrichmentJob < ApplicationJob
   def batch_scope(account, window, cursor)
     scope = account.conversations
                    .where(created_at: window)
-                   .select(:id, :contact_id, :custom_attributes, :created_at)
+                   .select(:id, :contact_id, :custom_attributes, :additional_attributes, :created_at)
                    .order(:created_at, :id)
                    .limit(BATCH_SIZE)
     return scope if cursor.nil?
@@ -77,11 +77,12 @@ class Psr::BackfillTrackEnrichmentJob < ApplicationJob
 
     attributes = conversation.custom_attributes || {}
     ref_code = attributes['session_ref_code']
-    meta = meta_attribution?(attributes)
+    ad_url = referral_ad_url(conversation)
+    meta = meta_attribution?(attributes, ad_url)
     return false unless ref_code.present? || meta
-    return false unless Redis::Alfred.set("PSR_BACKFILL_TOUCH:#{conversation.id}", true, nx: true, ex: 1.day.to_i)
+    return false unless acquire_backfill_lock?(conversation.id)
 
-    enqueue_jobs(conversation, attributes, ref_code, meta)
+    enqueue_jobs(conversation, attributes, ref_code, meta, ad_url)
     true
   rescue StandardError => e
     Redis::Alfred.delete("PSR_BACKFILL_TOUCH:#{conversation.id}")
@@ -89,16 +90,29 @@ class Psr::BackfillTrackEnrichmentJob < ApplicationJob
     false
   end
 
-  def meta_attribution?(attributes)
-    attributes['session_origin_channel'] == 'meta_ads' &&
-      (attributes['session_ad_id'].present? || attributes['session_ctwa_clid'].present?)
+  def referral_ad_url(conversation)
+    referral = conversation.additional_attributes&.[]('referral')
+    referral['source_url'].presence if referral.is_a?(Hash)
   end
 
-  def enqueue_jobs(conversation, attributes, ref_code, meta)
+  def acquire_backfill_lock?(conversation_id)
+    Redis::Alfred.set("PSR_BACKFILL_TOUCH:#{conversation_id}", true, nx: true, ex: 1.day.to_i)
+  end
+
+  def meta_attribution?(attributes, ad_url = nil)
+    attributes['session_origin_channel'] == 'meta_ads' &&
+      (attributes['session_ad_id'].present? || ad_url.present?)
+  end
+
+  def enqueue_jobs(conversation, attributes, ref_code, meta, ad_url = nil)
     Psr::EnrichRefCodeJob.perform_later(conversation.contact_id, conversation.id, ref_code) if ref_code.present?
     return unless meta
 
-    attribution = { 'ad_id' => attributes['session_ad_id'], 'ctwa_clid' => attributes['session_ctwa_clid'] }
+    attribution = {
+      'ad_id' => attributes['session_ad_id'],
+      'ad_url' => ad_url,
+      'ctwa_clid' => attributes['session_ctwa_clid']
+    }.compact_blank
     Ryze::EnrichAdOriginJob.perform_later(conversation.contact_id, conversation.id, attribution)
   end
 

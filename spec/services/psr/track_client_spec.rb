@@ -39,15 +39,19 @@ RSpec.describe Psr::TrackClient do
     end
   end
 
-  it 'returns nil for unauthorized and server error responses' do
+  it 'returns nil for unauthorized and raises ConnectionError on transient server or rate-limit errors' do
     stub_request(:get, "#{api_url}/api/v1/ref_codes/ABCD12").to_return(status: 401, body: '')
+    stub_request(:get, "#{api_url}/api/v1/ref_codes/GONE44").to_return(status: 404, body: '')
     stub_request(:get, "#{api_url}/api/v1/ref_codes/ERR500").to_return(status: 500, body: 'boom')
+    stub_request(:get, "#{api_url}/api/v1/ref_codes/RATE429").to_return(status: 429, body: 'slow down')
 
     with_client_env do
       client = described_class.new
 
       expect(client.ref_code('ABCD12')).to be_nil
-      expect(client.ref_code('ERR500')).to be_nil
+      expect(client.ref_code('GONE44')).to be_nil
+      expect { client.ref_code('ERR500') }.to raise_error(described_class::ConnectionError)
+      expect { client.ref_code('RATE429') }.to raise_error(described_class::ConnectionError)
     end
   end
 

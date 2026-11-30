@@ -76,6 +76,8 @@ class Psr::TrackClient
 
   def parse_response(response, endpoint)
     code = response.code.to_i
+    raise ConnectionError, "track_psr #{endpoint} returned #{code}" if code == 429 || code >= 500
+
     unless code.between?(200, 299)
       Rails.logger.warn("PSR track_psr #{endpoint} returned #{code}")
       return nil
