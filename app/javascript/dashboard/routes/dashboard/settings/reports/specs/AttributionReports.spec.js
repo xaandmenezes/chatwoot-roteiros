@@ -228,6 +228,52 @@ describe('AttributionReports.vue', () => {
     expect(wrapper.find('thead').text()).toContain('Ads');
   });
 
+  it('shows the empty value in content when it duplicates an ad id', async () => {
+    ReportsAPI.getAttributionReport.mockResolvedValue({
+      data: createSamplePayload({
+        rows: [
+          {
+            channel: 'meta_ads',
+            source: 'facebook',
+            medium: 'cpc',
+            campaign: 'Black Friday',
+            content: 'ad_123',
+            ad_ids: ['ad_123'],
+            ad_ids_count: 1,
+            ref_codes: [],
+            ref_codes_count: 0,
+            conversations_count: 5,
+            open_count: 1,
+            resolved_count: 4,
+            pending_count: 0,
+          },
+        ],
+      }),
+    });
+
+    wrapper = mountComponent();
+    await flushPromises();
+
+    const cells = wrapper
+      .find('[data-test-id="attribution-table-row"]')
+      .findAll('td');
+    const contentCell = cells[3];
+    expect(contentCell.text()).toBe(
+      reportMessages.ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE
+    );
+    expect(cells[5].text()).toContain('ad_123');
+  });
+
+  it('keeps the content value when it is not an ad id', async () => {
+    wrapper = mountComponent();
+    await flushPromises();
+
+    const firstRow = wrapper
+      .findAll('[data-test-id="attribution-table-row"]')[0]
+      .findAll('td');
+    expect(firstRow[3].text()).toBe('Video A');
+  });
+
   it('refetches report when filters or date range change and allows resetting filters', async () => {
     wrapper = mountComponent();
     await flushPromises();

@@ -347,6 +347,15 @@ const channelLabel = channel => {
 
 const channelColor = channel => CHANNEL_COLOR_MAP[channel] || 'slate';
 
+// The ad id is already listed in the "Ads" column; repeating it under "Content" reads as
+// mixed codes with no meaning for the seller.
+const contentValue = row => {
+  if (!row.content) return t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE');
+  return (row.ad_ids || []).includes(row.content)
+    ? t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
+    : row.content;
+};
+
 const sortIcon = columnKey => {
   if (sortBy.value !== columnKey) return 'i-lucide-arrow-up-down';
   return sortOrder.value === 'asc'
@@ -715,7 +724,7 @@ onMounted(() => {
                 {{ row.campaign || t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
               </td>
               <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
-                {{ row.content || t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
+                {{ contentValue(row) }}
               </td>
               <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
                 <template v-if="row.ref_codes_count">
