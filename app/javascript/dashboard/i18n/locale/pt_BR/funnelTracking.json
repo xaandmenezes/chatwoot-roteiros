@@ -1,0 +1,127 @@
+{
+  "FUNNEL_TRACKING": {
+    "HEADER": "Funil e Rastreamento de Atribuição",
+    "DESCRIPTION": "Configure as etapas do funil comercial e mapeie etiquetas do Chatwoot para campos de atribuição automaticamente.",
+    "LOADING": "Carregando configuração do funil...",
+    "RETRY": "Tentar novamente",
+    "ERROR": "Não foi possível carregar as configurações de funil e mapeamento de etiquetas.",
+    "TABS": {
+      "STAGES": "Funil comercial",
+      "MAPPINGS": "Mapeamento de etiquetas"
+    },
+    "STATUS": {
+      "ACTIVE": "Ativa",
+      "INACTIVE": "Inativa"
+    },
+    "STAGES": {
+      "TITLE": "Etapas do funil",
+      "DESCRIPTION": "Ordene as etapas do funil comercial e escolha quais etiquetas do Chatwoot avançam uma conversa para cada etapa.",
+      "ADD_BTN": "Nova etapa",
+      "EMPTY": "Nenhuma etapa do funil configurada ainda.",
+      "NO_LABELS": "Nenhuma etiqueta vinculada",
+      "MOVE_UP": "Mover para cima",
+      "MOVE_DOWN": "Mover para baixo",
+      "EDIT": "Editar",
+      "DELETE": "Excluir",
+      "CONFIRM_DELETE": "Excluir etapa \"{name}\"?",
+      "CONFIRM_YES": "Excluir",
+      "CONFIRM_NO": "Cancelar",
+      "ROLES": {
+        "LEAD": "Lead",
+        "OPEN_QUOTE": "Em orçamento",
+        "CONVERTED": "Compra / Pago",
+        "LOST": "Perdido",
+        "OTHER": "Outro"
+      },
+      "FORM": {
+        "CREATE_TITLE": "Nova etapa do funil",
+        "EDIT_TITLE": "Editar etapa do funil",
+        "NAME_LABEL": "Nome da etapa",
+        "NAME_PLACEHOLDER": "ex.: Em orçamento",
+        "NAME_REQUIRED": "O nome da etapa é obrigatório.",
+        "SLUG_LABEL": "Slug (opcional)",
+        "SLUG_PLACEHOLDER": "ex.: em-orcamento",
+        "ROLE_LABEL": "Papel da etapa",
+        "COLOR_LABEL": "Cor",
+        "COLOR_OPTIONS": {
+          "BLUE": "Azul",
+          "TEAL": "Verde",
+          "AMBER": "Âmbar",
+          "RUBY": "Vermelho",
+          "IRIS": "Índigo",
+          "VIOLET": "Violeta",
+          "SLATE": "Cinza"
+        },
+        "LABELS_LABEL": "Etiquetas do Chatwoot",
+        "LABELS_PLACEHOLDER": "Selecionar etiquetas",
+        "LABELS_SEARCH": "Buscar etiquetas...",
+        "LABELS_EMPTY": "Nenhuma etiqueta encontrada",
+        "ACTIVE_LABEL": "Etapa ativa",
+        "CANCEL": "Cancelar",
+        "SAVE": "Salvar etapa",
+        "CREATE": "Criar etapa"
+      },
+      "ALERTS": {
+        "CREATED": "Etapa do funil criada.",
+        "UPDATED": "Etapa do funil atualizada.",
+        "DELETED": "Etapa do funil excluída.",
+        "REORDERED": "Ordem das etapas atualizada.",
+        "SAVE_ERROR": "Não foi possível salvar a etapa do funil.",
+        "DELETE_ERROR": "Não foi possível excluir a etapa do funil.",
+        "REORDER_ERROR": "Não foi possível reordenar as etapas do funil."
+      }
+    },
+    "MAPPINGS": {
+      "TITLE": "Mapeamento de etiquetas",
+      "DESCRIPTION": "Converta etiquetas do Chatwoot em valores canônicos de origem, passeio ou mês da viagem na atribuição.",
+      "ADD_BTN": "Novo mapeamento",
+      "EMPTY": "Nenhum mapeamento configurado para esta categoria.",
+      "EDIT": "Editar",
+      "DELETE": "Excluir",
+      "CONFIRM_DELETE": "Excluir mapeamento da etiqueta \"{label}\"?",
+      "CONFIRM_YES": "Excluir",
+      "CONFIRM_NO": "Cancelar",
+      "TYPES": {
+        "ORIGIN": "Origem manual (tag_map)",
+        "PASSEIO": "Passeio / Produto",
+        "TRAVEL_MONTH": "Mês da viagem"
+      },
+      "META": {
+        "CHANNEL": "Canal: {value}",
+        "PRIORITY": "Prioridade: {value}"
+      },
+      "FORM": {
+        "CREATE_TITLE": "Novo mapeamento de etiqueta",
+        "EDIT_TITLE": "Editar mapeamento de etiqueta",
+        "TYPE_LABEL": "Tipo de mapeamento",
+        "LABEL_TITLE_LABEL": "Etiqueta do Chatwoot",
+        "LABEL_TITLE_PLACEHOLDER": "Selecionar etiqueta",
+        "LABEL_TITLE_SEARCH": "Buscar etiquetas...",
+        "LABEL_TITLE_EMPTY": "Nenhuma etiqueta encontrada",
+        "LABEL_TITLE_REQUIRED": "Selecione uma etiqueta do Chatwoot.",
+        "CANONICAL_LABEL": "Valor canônico",
+        "CANONICAL_PLACEHOLDER": "ex.: Instagram Bio, Ilha Grande VIP, 2027-01",
+        "CANONICAL_REQUIRED": "O valor canônico é obrigatório.",
+        "ORIGIN_CHANNEL_LABEL": "Canal de origem (opcional)",
+        "ORIGIN_CHANNEL_PLACEHOLDER": "ex.: instagram",
+        "UTM_SOURCE_LABEL": "UTM source (opcional)",
+        "UTM_SOURCE_PLACEHOLDER": "ex.: instagram",
+        "UTM_MEDIUM_LABEL": "UTM medium (opcional)",
+        "UTM_MEDIUM_PLACEHOLDER": "ex.: bio",
+        "PRIORITY_LABEL": "Prioridade",
+        "PRIORITY_PLACEHOLDER": "ex.: 10",
+        "ACTIVE_LABEL": "Mapeamento ativo",
+        "CANCEL": "Cancelar",
+        "SAVE": "Salvar mapeamento",
+        "CREATE": "Criar mapeamento"
+      },
+      "ALERTS": {
+        "CREATED": "Mapeamento de etiqueta criado.",
+        "UPDATED": "Mapeamento de etiqueta atualizado.",
+        "DELETED": "Mapeamento de etiqueta excluído.",
+        "SAVE_ERROR": "Não foi possível salvar o mapeamento de etiqueta.",
+        "DELETE_ERROR": "Não foi possível excluir o mapeamento de etiqueta."
+      }
+    }
+  }
+}

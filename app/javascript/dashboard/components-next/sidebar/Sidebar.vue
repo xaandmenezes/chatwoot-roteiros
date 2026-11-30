@@ -924,6 +924,12 @@ const menuItems = computed(() => {
           to: accountScopedRoute('labels_list'),
         },
         {
+          name: 'Settings Funnel Tracking',
+          label: t('SIDEBAR.FUNNEL_TRACKING'),
+          icon: 'i-lucide-filter',
+          to: accountScopedRoute('funnel_tracking_settings'),
+        },
+        {
           name: 'Settings Custom Attributes',
           label: t('SIDEBAR.CUSTOM_ATTRIBUTES'),
           icon: 'i-lucide-code',
