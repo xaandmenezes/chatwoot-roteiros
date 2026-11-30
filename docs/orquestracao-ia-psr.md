@@ -1,58 +1,63 @@
 # Orquestração de IA da PSR
 
-Projeto no [Linear](https://linear.app/porto-seguro-roteiros/project/implementacao-chatwoot-roteiros-fe7deb79accd), UUID `0215754d-519a-40c2-be04-cfca97743aa7`.
+Projeto no [Linear](https://linear.app/porto-seguro-roteiros/project/implementacao-chatwoot-roteiros-fe7deb79accd) (workspace `porto-seguro-roteiros`), UUID `0215754d-519a-40c2-be04-cfca97743aa7`.
 
-## Orquestração e modelos
+## Fluxo no Google Antigravity (AI Ultra)
 
-O chat principal do T3 usa **Gemini 4 Hydrogen** (`google/gemini-4-hydrogen`): planeja, coordena, revisa evidências e sintetiza; delega buscas amplas, auditorias, implementações e validações.
+O trabalho usa os recursos nativos do **Google Antigravity (AI Ultra)**, mantendo a governança e os padrões técnicos definidos em [AGENTS.md](../AGENTS.md):
 
-A família padrão dos delegados é **Codex** (`providerInstanceId: "codex"`), com `serviceTier: "priority"` (Fast) explícito nos papéis operacionais (Explorer, Fixer, Validator, Designer, Observer, Hunter e Paladin); o **Oracle** usa `reasoningEffort: "high"` com `serviceTier` padrão (ou `priority` se solicitado na sessão). Para mudar de família na sessão, diga “Use a família X nos papéis nesta sessão”; para voltar, diga “Use a família do projeto”.
+- **Plan / Execute nativo**: decisões de arquitetura, escopo e critérios de aceite rodam no modo de planejamento; implementação, testes, lint e entregas rodam no modo de execução, devolvendo para revisão (`enter_plan_mode`) quando surgir ambiguidade ou duas falhas seguidas na mesma verificação.
+- **Slash commands úteis**:
+  - `/plan`: planejar alterações médias/grandes antes de editar código.
+  - `/grill-me`: alinhar requisitos e decisões de design em entrevista rápida antes do plano.
+  - `/boost`: análises e implementações complexas que pedem verificação rigorosa.
+  - `/goal`: execução contínua até atingir o critério de aceite completo.
+  - `/swarm`: dividir trabalho independente em paralelo ou rodar revisão em 3 frentes (`backend-review`, `frontend-review`, `tests-and-ops`) com quadro compartilhado.
+  - `/browser`: QA visual, fluxos web autenticados e inspeção de UI.
+  - `/compact`: resumir contexto em sessões longas sem degradar latência nem cache de prompt.
+  - `/learn`: persistir aprendizados operacionais ou correções recorrentes fora do repositório.
+- **Delegação nativa**:
+  - `research`: exploração ampla read-only do código ou documentação sem poluir o contexto principal.
+  - `browser`: navegação, testes visuais e fluxos interativos em páginas web.
+  - `self`: subtarefa isolada mantendo as mesmas ferramentas.
+  - `/swarm`: execução/revisão paralela com workers isolados (autores em `workspace: "share"` quando editam ao mesmo tempo; leitores/revisores em `inherit`).
+  - `run_workflow`: fan-out programático em Python quando a tarefa se divide em dezenas de arquivos ou etapas encadeadas.
 
-Chame `orchestrator_capabilities` uma vez antes da primeira delegação. Em cada delegação, passe explicitamente `providerInstanceId`, `model`, `reasoningEffort` e `serviceTier`, conforme o catálogo disponível. Se uma opção não estiver disponível, informe a limitação.
+## MCPs e ferramentas integradas
 
-| Papel e responsabilidade | Modelo e configuração | Skills |
-| --- | --- | --- |
-| Orchestrator — coordenar, definir aceite, revisar evidências e entregar | `google/gemini-4-hydrogen` no chat | `agy-fast`, `linear-issues`, `git-worktrees`, `rails-8-modern`, `tdd-and-testing`, `vue-best-practices`, `verification-planning`, `step-back` |
-| Explorer — leitura, busca e inventário | `gpt-6-luna`, low, priority | `agy-fast`, `systematic-debugging` |
-| Fixer — implementação, docs, configs e scripts | `gpt-6.1-terra`, medium, priority | `agy-fast`, `git-worktrees`, `tdd-and-testing`, `rails-8-modern`, `vue-best-practices` |
-| Validator — consistência, testes, lint e checks | `gpt-6.1-terra`, high, priority ou `gpt-6.2-sol`, medium, priority | `agy-fast`, `tdd-and-testing`, `webapp-testing`, `vue-best-practices`, `verification-planning` |
-| Designer — aparência e interação | `gpt-6-luna`, medium, priority | `better-interface`, `vue-best-practices` |
-| Observer — experiência visual e browser | `gpt-6-luna`, medium, priority | `webapp-testing`, `yab-browser` quando indicado |
-| Hunter — falhas silenciosas e reentregas | `gpt-6.2-sol`, medium, priority | `agy-fast`, `systematic-debugging`, `step-back` |
-| Paladin — segurança e permissões | `gpt-6.2-sol`, high, priority | `agy-fast`, `code-review-and-security`, `security-audit` |
-| Oracle — conflito arquitetural real ou diagnóstico complexo; registre o motivo | `gpt-6.2-astra`, high, default | `agy-fast`, `systematic-debugging`, `code-review-and-security`, `step-back` |
+- **`agy-fast` MCP**: preferir as ferramentas MCP em lote em vez de múltiplas chamadas seriais no shell:
+  - `batch_search`: buscas textuais, regex, glob, fuzzy e `git` read-only em lote.
+  - `quick_outline` / `read_slices`: mapear arquivos grandes antes de leituras direcionadas (ou usar `read_file` em paralelo com `StartLine`/`EndLine` para faixas conhecidas).
+  - `apply_edits`: edições atômicas em múltiplos hunks/arquivos com `verify` opcional.
+  - `run_checks`: execução paralela de comandos não interativos (RSpec, RuboCop, Vitest, ESLint).
+  - *Nota para `/swarm`*: workers de swarm não recebem MCPs montados; quando precisarem de busca/checks em lote, usem a CLI do plugin `agy-fast` (`node "<plugin>/dist/mcp-server.mjs" --cli ...`).
+- **Chrome DevTools MCP & Browser/Yab**: inspeção de rede, WebSocket/ActionCable, cookies, acessibilidade (`a11y-debugging`) e LCP (`debug-optimize-lcp`), além de `yab-browser` para sessões já autenticadas do usuário.
+- **Linear**: usar o plugin oficial do Linear no Antigravity (quando conectado ao workspace `porto-seguro-roteiros`) ou a API GraphQL autenticada com `LINEAR_API_KEY_PSR` (nunca usar chave de outro workspace nem imprimir o token).
+- **GitHub CLI (`gh`) e SSH (`psr-vps`)**: abertura e merge de PRs, acompanhamento do workflow `Release PSR image` e conferência pós-deploy em produção (revisão ativa dos containers, `/health` e Sidekiq).
 
-Na tabela, low, medium e high são valores de `reasoningEffort`; priority e default são valores de `serviceTier`.
+## Skills por tipo de tarefa
 
-## Busca e verificação com agy-fast
+Consulte o `SKILL.md` correspondente antes de aplicar cada skill:
 
-O orquestrador e os delegados usam `agy-fast` via shell:
+| Área | Skills disponíveis |
+| --- | --- |
+| Backend Ruby / Rails | `rails-best-practices-core`, `rails-patterns`, `rails-expert`, `ruby-on-rails-best-practices` |
+| Frontend Vue 3 / Testes / UI | `vue-best-practices`, `vue`, `vitest`, `web-design-guidelines` |
+| Revisão de código / PRs | `code-review` |
+| Browser, QA, Cookies e Performance | `chrome-devtools`, `a11y-debugging`, `cookie-debugging`, `debug-optimize-lcp`, `yab-browser` |
+| Orquestração programática | `run-workflow` |
+| Fluxo local PSR (setup pessoal fora do repo) | `psr-chatwoot` |
 
-- `agy-fast search --text "..."`, `--regex` ou `--glob` para buscas em lote.
-- `agy-fast outline <arquivo>` antes de ler arquivos com mais de 300 linhas.
-- `agy-fast slice "arquivo:inicio-fim"` para leituras direcionadas.
-- `agy-fast check --compact "cmd1" "cmd2"` para checks pass/fail em paralelo.
+## Branches, CI, deploy e equipe
 
-No shell do Codex, `--compact` trunca saídas multilinha à última linha: use-o apenas para checks pass/fail, como testes e lint, nunca para listagens completas de `git branch`, `git worktree list`, `git diff` ou `ls`. Evite `~` em subshells de `agy-fast check`; use `$HOME` ou caminho absoluto.
-
-## Skills
-
-O acervo da equipe fica em `$HOME/.config/skillshare/skills/`, ligado ao diretório de descoberta `$HOME/.agents/skills/`. Confira `agy-fast`, `linear-issues`, `git-worktrees`, `rails-8-modern` e `tdd-and-testing`, além das skills pertinentes ao papel. Leia o `SKILL.md` antes de aplicar cada skill. `verification-planning` e `step-back` são práticas que não precisam de instalação.
-
-Para Vue 3, use `vue-best-practices` de [vuejs-ai/skills](https://github.com/vuejs-ai/skills/tree/198f0cd8f7f9c0a3d9b566ccc16de6677519ee78/skills/vue-best-practices). Instale a revisão fixada com:
-
-```sh
-python3 "$HOME/.codex/skills/.system/skill-installer/scripts/install-skill-from-github.py" \
-  --repo vuejs-ai/skills --path skills/vue-best-practices \
-  --ref 198f0cd8f7f9c0a3d9b566ccc16de6677519ee78 --method git --dest "$HOME/.agents/skills"
-```
-
-## Branches, CI e equipe
-
-Cada issue tem responsável e branch/worktree própria a partir de `origin/develop` atualizado. Trabalho incompleto permanece na branch ou desativado. Abra PR para `develop`, vinculado à issue, com revisão de outra pessoa e validação local. A release segue por PR `develop` → `prod`, listando todas as issues e nomeando o responsável; obtenha autorização de deploy antes do merge. Push direto nas duas branches é proibido. Hotfix parte de `prod`, passa por PR para `prod` com revisão, verificações e autorização, e depois volta por PR para `develop`. Após deploy, confira versão ativa, `/health` e Sidekiq. O fluxo de build e deploy está em [Build e deploy da imagem PSR](psr-image-ci.md).
-
-Confira responsável, estado e PRs existentes no Linear antes de assumir uma issue; se já houver alguém trabalhando, combine a divisão e registre o escopo de cada pessoa. Na passagem de trabalho, registre branch ou PR, resultado, pendências e próxima ação. Para testes reais de envio, edição, reação ou exclusão em WhatsApp, use uma conversa controlada com autorização válida apenas para a rodada e ações autorizadas; a conversa `#71` é pessoal de Vinicius A. Freire e exige autorização específica dele por rodada. Registre na issue o destino, as ações autorizadas, o responsável, o que foi confirmado e o que ainda depende de teste real.
+- Cada issue tem responsável e branch/worktree própria a partir de `origin/develop` atualizado. Trabalho incompleto permanece na branch ou desativado.
+- Entrada em `develop` e `prod` somente por PR, com revisão e validação local (testes, RuboCop, ESLint e checagem de segurança aplicáveis ao diff). Push direto em `develop` e `prod` é proibido.
+- No fork privado PSR, mantenha `pt_BR` atualizado junto com `en.yml`/`en.json` para textos novos voltados à operação.
+- A release segue por PR `develop` → `prod`, listando todas as issues e nomeando o responsável; obtenha autorização de deploy antes do merge. Hotfix parte de `prod`, passa por PR para `prod` com revisão, validações e autorização, e depois volta por PR para `develop`.
+- O fluxo de build e deploy no GHCR/Dokploy está em [Build e deploy da imagem PSR](psr-image-ci.md). Após deploy em `prod`, confira revisão ativa dos containers, `/health` e Sidekiq.
+- Confira responsável, estado e PRs existentes no Linear antes de assumir uma issue; se já houver alguém trabalhando, combine a divisão e registre o escopo de cada pessoa. Na passagem de trabalho, registre branch ou PR, resultado, pendências e próxima ação.
+- Para testes reais de envio, edição, reação ou exclusão em WhatsApp, use uma conversa controlada com autorização válida apenas para a rodada e ações autorizadas; a conversa `#71` é pessoal de Vinicius A. Freire e exige autorização específica dele por rodada. Registre na issue o destino, as ações autorizadas, o responsável, o que foi confirmado e o que ainda depende de teste real.
 
 ## Prompt de inicialização — copie para uma nova conversa
 
-> Inicie [issue ou objetivo] como orquestrador Gemini 4 Hydrogen no T3. Use delegados Codex (papéis operacionais com Fast/`priority`; Oracle com `default`) e `agy-fast` via shell. Confira o checkout, `AGENTS.md`, `docs/orquestracao-ia-psr.md` e `docs/psr-image-ci.md`, e siga as regras do guia sobre trabalho incompleto, governança de PR/release e testes reais. Consulte o projeto Linear pelo UUID `0215754d-519a-40c2-be04-cfca97743aa7`, a issue, responsável, estado e PRs existentes. Confira as skills pertinentes em `~/.agents/skills/` e o catálogo antes de delegar. Use branch/worktree da issue baseada em `origin/develop`, PR com validação e revisão; obtenha autorização de deploy antes do merge em `prod`. Para testes reais, use conversa controlada e ações autorizadas apenas para a rodada (a `#71` exige autorização específica de Vinicius A. Freire) e registre na issue destino, ações autorizadas, responsável, confirmações e pendências. Registre resultados e passagem no Linear.
+> Inicie [issue ou objetivo] no Antigravity seguindo `AGENTS.md`, `docs/orquestracao-ia-psr.md` e `docs/psr-image-ci.md`. Consulte o projeto Linear `0215754d-519a-40c2-be04-cfca97743aa7` (`porto-seguro-roteiros`), confirme responsável, estado e PRs existentes da issue, carregue as skills pertinentes e use `agy-fast` MCP + worktree isolada a partir de `origin/develop`. Respeite a governança de PRs/releases (autorização antes de merge/deploy em `prod`), mantenha `pt_BR` atualizado para textos novos da PSR e nunca execute testes reais de envio/edição/reação/exclusão no WhatsApp (inclusive na conversa `#71`) sem autorização explícita para a rodada.
