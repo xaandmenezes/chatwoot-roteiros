@@ -187,6 +187,7 @@ const currentFileSize = computed(() => {
         :message="errors.title"
         :message-type="errors.title ? 'error' : 'info'"
         :disabled="isSaving"
+        maxlength="255"
       />
 
       <Input
@@ -194,6 +195,7 @@ const currentFileSize = computed(() => {
         :label="$t('CATALOGS.FORM.CATEGORY.LABEL')"
         :placeholder="$t('CATALOGS.FORM.CATEGORY.PLACEHOLDER')"
         :disabled="isSaving"
+        maxlength="255"
       />
 
       <TextArea
