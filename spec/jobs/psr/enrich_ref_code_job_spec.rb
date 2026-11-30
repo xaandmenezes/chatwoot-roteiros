@@ -147,6 +147,39 @@ RSpec.describe Psr::EnrichRefCodeJob do
     expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
   end
 
+  context 'with campaign resolution from the tracked route' do
+    def response_without_campaign(route_name: 'Ilha Grande')
+      response.except('utm_campaign').merge('first_touch' => response['first_touch'].except('utm_campaign'),
+                                            'route' => { 'id' => 7, 'name' => route_name, 'slug' => 'ilha-grande' })
+    end
+
+    it 'uses the tracked route name when utm_campaign is empty' do
+      allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: response_without_campaign))
+
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to eq('Ilha Grande')
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to eq('Ilha Grande')
+    end
+
+    it 'keeps utm_campaign when it is present' do
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to eq('Seguro Viagem')
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to eq('Seguro Viagem')
+    end
+
+    it 'leaves the campaign blank when utm_campaign and the route name are both missing' do
+      allow(Psr::TrackClient).to receive(:new)
+        .and_return(instance_double(Psr::TrackClient, ref_code: response_without_campaign(route_name: nil)))
+
+      run_for(contact, conversation)
+
+      expect(contact.reload.custom_attributes['lead_origin_campaign']).to be_nil
+      expect(conversation.reload.custom_attributes['session_origin_campaign']).to be_nil
+    end
+  end
+
   it 'survives a record removed between enqueue and execution' do
     contact_id = contact.id
     conversation_id = conversation.id

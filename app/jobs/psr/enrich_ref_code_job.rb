@@ -103,9 +103,17 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     fields.each_with_object({}) do |(target_key, source_key), changes|
       next if attributes[target_key].present?
 
-      value = truncate_value(response[source_key])
+      value = field_value(source_key, response)
       changes[target_key] = value if value
     end
+  end
+
+  # `utm_campaign` is empty for most tracked links; the route name is the readable label the
+  # backend already has, so it backs the campaign column instead of leaving it blank.
+  def field_value(source_key, response)
+    return truncate_value(response[source_key]) unless source_key == 'utm_campaign'
+
+    truncate_value(response['utm_campaign']) || truncate_value(response.dig('route', 'name'))
   end
 
   def truncate_value(value)
