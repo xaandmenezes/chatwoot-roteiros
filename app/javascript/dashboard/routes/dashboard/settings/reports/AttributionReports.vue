@@ -172,6 +172,16 @@ const totalRows = computed(() =>
 
 const formatCount = value => Number(value || 0).toLocaleString();
 const formatRate = value => `${Number(Number(value || 0).toFixed(1))}%`;
+const formatDetailList = (values, totalCount) => {
+  const list = values.join(', ');
+  const remainingCount = totalCount - values.length;
+  return remainingCount > 0
+    ? t('ATTRIBUTION_REPORTS.TABLE.LIST_WITH_COUNT', {
+        list,
+        count: formatCount(remainingCount),
+      })
+    : list;
+};
 
 const kpiCards = computed(() => [
   {
@@ -295,6 +305,18 @@ const tableColumns = computed(() => [
     alignEnd: false,
   },
   {
+    key: 'ref_codes',
+    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.REF_CODES'),
+    sortKey: null,
+    alignEnd: false,
+  },
+  {
+    key: 'ad_ids',
+    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.AD_IDS'),
+    sortKey: null,
+    alignEnd: false,
+  },
+  {
     key: 'conversations',
     label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CONVERSATIONS'),
     sortKey: 'conversations_count',
@@ -325,25 +347,20 @@ const channelLabel = channel => {
 
 const channelColor = channel => CHANNEL_COLOR_MAP[channel] || 'slate';
 
+// The ad id is already listed in the "Ads" column; repeating it under "Content" reads as
+// mixed codes with no meaning for the seller.
+const contentValue = row => {
+  if (!row.content) return t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE');
+  return (row.ad_ids || []).includes(row.content)
+    ? t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
+    : row.content;
+};
+
 const sortIcon = columnKey => {
   if (sortBy.value !== columnKey) return 'i-lucide-arrow-up-down';
   return sortOrder.value === 'asc'
     ? 'i-lucide-arrow-up'
     : 'i-lucide-arrow-down';
-};
-
-const rowDetails = row => {
-  const parts = [];
-  if (row.content) parts.push(row.content);
-  if (row.ad_id) {
-    parts.push(t('ATTRIBUTION_REPORTS.TABLE.AD_ID_PREFIX', { id: row.ad_id }));
-  }
-  if (row.ref_code) {
-    parts.push(
-      t('ATTRIBUTION_REPORTS.TABLE.REF_CODE_PREFIX', { code: row.ref_code })
-    );
-  }
-  return parts;
 };
 
 const buildQueryPayload = () => ({
@@ -684,7 +701,7 @@ onMounted(() => {
           <tbody class="divide-y divide-n-weak text-sm text-n-slate-12">
             <tr
               v-for="(row, index) in rows"
-              :key="`${row.channel}-${row.source}-${row.medium}-${row.campaign}-${row.content}-${row.ad_id}-${row.ref_code}-${index}`"
+              :key="`${row.channel}-${row.source}-${row.medium}-${row.campaign}-${row.content}-${index}`"
               class="hover:bg-n-alpha-1"
               data-test-id="attribution-table-row"
             >
@@ -707,14 +724,23 @@ onMounted(() => {
                 {{ row.campaign || t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
               </td>
               <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
-                <template v-if="rowDetails(row).length">
-                  <div v-for="detail in rowDetails(row)" :key="detail">
-                    {{ detail }}
-                  </div>
+                {{ contentValue(row) }}
+              </td>
+              <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
+                <template v-if="row.ref_codes_count">
+                  {{ formatDetailList(row.ref_codes, row.ref_codes_count) }}
                 </template>
-                <span v-else>
-                  {{ t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
-                </span>
+                <span v-else>{{
+                  t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
+                }}</span>
+              </td>
+              <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
+                <template v-if="row.ad_ids_count">
+                  {{ formatDetailList(row.ad_ids, row.ad_ids_count) }}
+                </template>
+                <span v-else>{{
+                  t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
+                }}</span>
               </td>
               <td
                 class="whitespace-nowrap px-5 py-3.5 text-end font-medium tabular-nums text-n-slate-12"

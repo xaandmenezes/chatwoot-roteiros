@@ -194,4 +194,36 @@ RSpec.describe Ryze::EnrichAdOriginJob do
     end.not_to raise_error
     expect(Rails.logger).to have_received(:warn).with(/gave up/)
   end
+
+  it 'records a note when session enrichment writes attributes' do
+    run_for
+    expect(contact.notes.last.content).to include('Origem do contato:', '[psr:')
+  end
+
+  it 'records the real click time from the track payload in the note' do
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
+    allow(Psr::TrackClient).to receive(:new)
+      .and_return(instance_double(Psr::TrackClient, ad_enrichment: result.merge('clicked_at' => "#{Time.current.year}-11-01T10:00:00Z")))
+
+    run_for
+
+    expect(contact.notes.last.content).to include('01/11 10:00')
+  end
+
+  it 'falls back to the conversation creation time when the payload has no click time' do
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
+    run_for
+    expect(contact.notes.last.content).to include('20/11 08:00')
+  end
+
+  it 'does not record a note when the session is not enriched' do
+    conversation.update!(custom_attributes: {})
+    run_for
+    expect(contact.notes).to be_empty
+  end
+
+  it 'does not record another note when a repeated enrichment changes no attributes' do
+    run_for
+    expect { run_for }.not_to(change { contact.notes.count })
+  end
 end

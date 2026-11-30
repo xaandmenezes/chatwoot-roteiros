@@ -58,6 +58,8 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
       expect(body['timeseries']).to be_an(Array)
       expect(body['rows'].size).to eq(3)
       expect(body['meta']).to include('total_rows' => 3, 'page' => 1, 'per_page' => 25)
+      tracked_row = body['rows'].find { |row| row['channel'] == 'tracked_link' }
+      expect(tracked_row).to include('ref_codes' => ['ref_1'], 'ref_codes_count' => 1, 'ad_ids' => [], 'ad_ids_count' => 0)
     end
 
     it 'allows custom_role user with report_manage and scopes conversations by inbox permission' do

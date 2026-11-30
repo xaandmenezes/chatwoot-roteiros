@@ -83,7 +83,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         )
         expect(result[:meta]).to eq(total_rows: 3, page: 1, per_page: 25)
         tracked_row = result[:rows].find { |r| r[:channel] == 'tracked_link' }
-        expect(tracked_row).to include(campaign: 'session_camp', ref_code: 'ref-abc', open_count: 1, conversations_count: 1)
+        expect(tracked_row).to include(campaign: 'session_camp', ref_codes: ['ref-abc'], open_count: 1, conversations_count: 1)
       end
 
       it 'reads contact lead_* attributes when attribution_scope is first_touch' do
@@ -95,13 +95,52 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
 
         expect(result[:summary][:by_channel]).to eq(meta_ads: 1, tracked_link: 0, untracked: 2)
         meta_row = result[:rows].find { |r| r[:channel] == 'meta_ads' }
-        expect(meta_row).to include(campaign: 'lead_camp', content: 'lead_video', ad_id: 'lead_ad_1', open_count: 1)
+        expect(meta_row).to include(campaign: 'lead_camp', content: 'lead_video', ad_ids: ['lead_ad_1'], open_count: 1)
+      end
+    end
+
+    context 'with multiple details for the same origin' do
+      before do
+        %w[f e d c b a a].each_with_index do |code, index|
+          create_attributed_conversation(
+            status: index.zero? ? :resolved : :open,
+            custom_attributes: {
+              'session_origin_channel' => 'tracked_link',
+              'session_origin_source' => 'instagram',
+              'session_ref_code' => code,
+              'session_ad_id' => code
+            }
+          )
+        end
+        create_attributed_conversation(custom_attributes: { 'session_origin_channel' => 'tracked_link', 'session_origin_source' => 'other' })
+        create_attributed_conversation(custom_attributes: {})
+      end
+
+      it 'aggregates rows by origin and ranks distinct details by frequency then alphabetically' do
+        result = described_class.new(account: account, user: admin, params: default_params).build
+        row = result[:rows].find { |item| item[:source] == 'instagram' }
+
+        expect(result[:rows].size).to eq(3)
+        expect(row).to include(conversations_count: 7, open_count: 6, resolved_count: 1)
+        expect(row).to include(ref_codes: %w[a b c d e], ref_codes_count: 6, ad_ids: %w[a b c d e], ad_ids_count: 6)
+        expect(row).not_to have_key(:ref_code)
+        expect(row).not_to have_key(:ad_id)
+        expect(result[:rows].find { |item| item[:channel] == 'untracked' }).to include(ref_codes: [], ad_ids: [])
+      end
+
+      it 'exports top details and the remaining count' do
+        csv = described_class.new(account: account, user: admin, params: default_params).csv_export
+        row = CSV.parse(csv, headers: true).find { |item| item['Source'] == 'instagram' }
+
+        expect(row['Ref Codes (top 5)']).to eq('a, b, c, d, e +1')
+        expect(row['Ad IDs (top 5)']).to eq('a, b, c, d, e +1')
+        expect(row.headers).not_to include('Ref Code', 'Ad ID')
       end
     end
 
     context 'when excluding WhatsApp groups and filtering by label without double counting' do
       before do
-        label = create(:label, account: account, title: 'origem-meta-ads')
+        label = create(:label, account: account, title: 'meta-ads')
         shared_contact = create(:contact, account: account)
         shared_contact.update_labels([label.title])
 
@@ -128,7 +167,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         result = described_class.new(
           account: account,
           user: admin,
-          params: default_params.merge(label: 'origem-meta-ads')
+          params: default_params.merge(label: 'meta-ads')
         ).build
 
         expect(result[:summary][:total_conversations]).to eq(1)

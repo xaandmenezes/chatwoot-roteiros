@@ -927,15 +927,16 @@
         "CHANNEL": "Channel",
         "SOURCE_MEDIUM": "Source / Medium",
         "CAMPAIGN": "Campaign",
-        "DETAILS": "Content / Ad ID / Ref Code",
+        "DETAILS": "Content",
+        "REF_CODES": "Refs",
+        "AD_IDS": "Ads",
         "CONVERSATIONS": "Conversations",
         "OPEN": "Open",
         "RESOLVED": "Resolved"
       },
       "SORT_ARIA": "Sort by {column}",
-      "AD_ID_PREFIX": "Ad: {id}",
-      "REF_CODE_PREFIX": "Ref: {code}",
-      "EMPTY_VALUE": "—"
+      "EMPTY_VALUE": "—",
+      "LIST_WITH_COUNT": "{list} +{count}"
     },
     "ERRORS": {
       "FETCH_FAILED": "Failed to load attribution report. Please try again.",
