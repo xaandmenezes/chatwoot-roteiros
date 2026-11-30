@@ -95,4 +95,17 @@ RSpec.describe Psr::LeadAttributionService do
       Events::Types::CONVERSATION_UPDATED, anything, hash_including(conversation: conversation)
     ).at_least(:once)
   end
+
+  it 'updates session attribution for a subsequent meta_ads touch without ad_id or ctwa_clid' do
+    first_url_touch = { origin_channel: 'meta_ads', origin_source: 'instagram', origin_campaign: 'Campanha A' }
+    second_url_touch = { origin_channel: 'meta_ads', origin_source: 'facebook', origin_campaign: 'Campanha B' }
+
+    described_class.new(contact: contact, conversation: conversation, attribution: first_url_touch).perform
+    described_class.new(contact: contact, conversation: conversation, attribution: second_url_touch).perform
+
+    expect(conversation.reload.custom_attributes).to include(
+      'session_origin_source' => 'facebook',
+      'session_origin_campaign' => 'Campanha B'
+    )
+  end
 end

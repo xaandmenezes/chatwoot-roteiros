@@ -18,23 +18,37 @@ class Webhooks::RyzeController < ActionController::API
   private
 
   def enqueue_ad_origin_attribution(event)
-    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && event.incoming_private?
-
-    extracted = Ryze::AdOriginExtractor.extract(event.ad_origin, timestamp: event.timestamp_iso)
-    return unless extracted
-
-    inbox_id = Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
-    return unless inbox_id
+    extracted = extract_ad_origin_for_event(event)
+    inbox_id = configured_ryze_inbox_id
+    return unless extracted && inbox_id
 
     dedup_key = "PSR_RYZE_AD_ORIGIN:#{Digest::SHA256.hexdigest(event.source_id)}"
-    return unless Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
+    dedup_acquired = Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
+    return unless dedup_acquired
 
     Ryze::ApplyAdOriginJob.perform_later(
       inbox_id, event.chat_ids, event.source_id,
       extracted.attribution_attributes.stringify_keys, extracted.referral_attributes
     )
   rescue Redis::BaseError, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
+    release_dedup_key(dedup_key) if dedup_acquired
     Rails.logger.warn("Ryze ad origin attribution could not be queued (#{e.class})")
+  end
+
+  def extract_ad_origin_for_event(event)
+    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && event.incoming_private?
+
+    Ryze::AdOriginExtractor.extract(event.ad_origin, timestamp: event.timestamp_iso)
+  end
+
+  def configured_ryze_inbox_id
+    Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
+  end
+
+  def release_dedup_key(dedup_key)
+    Redis::Alfred.delete(dedup_key)
+  rescue Redis::BaseError, ConnectionPool::TimeoutError
+    nil
   end
 
   def dispatch_event(event)

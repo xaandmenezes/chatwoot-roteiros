@@ -65,9 +65,7 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     return unless tracked_session?(attributes, normalized_code)
 
     changes = blank_field_values(attributes, CONVERSATION_FIELDS, response)
-    return if changes.blank?
-
-    conversation.update!(custom_attributes: attributes.merge(changes))
+    conversation.update!(custom_attributes: attributes.merge(changes)) if changes.present?
     conversation
   end
 
@@ -93,10 +91,21 @@ class Psr::EnrichRefCodeJob < ApplicationJob
   end
 
   def first_touch_changes(attributes, response)
-    return {} if attributes['lead_first_touch_at'].present?
-
     value = truncate_value(response.dig('first_touch', 'at'))
-    value ? { 'lead_first_touch_at' => value } : {}
+    return {} unless value
+
+    stored_raw = attributes['lead_first_touch_at']
+    return { 'lead_first_touch_at' => value } if stored_raw.blank?
+
+    incoming_time = parse_timestamp(value)
+    stored_time = parse_timestamp(stored_raw)
+    incoming_time && stored_time && incoming_time < stored_time ? { 'lead_first_touch_at' => value } : {}
+  end
+
+  def parse_timestamp(raw)
+    Time.zone.parse(raw.to_s)
+  rescue ArgumentError, TypeError
+    nil
   end
 
   def blank_field_values(attributes, fields, response)

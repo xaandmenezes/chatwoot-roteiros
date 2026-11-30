@@ -4,7 +4,7 @@ class ContactMergeAction
 
   MERGABLE_ATTRIBUTE_KEYS = %w[identifier name email phone_number additional_attributes custom_attributes].freeze
   NESTED_HASH_ATTRIBUTE_KEYS = %w[additional_attributes custom_attributes].freeze
-  LEAD_ATTRIBUTE_PREFIX = 'lead_'.freeze
+  LEAD_ATTRIBUTION_KEYS = Psr::LeadAttributionService::CONTACT_DEFINITIONS.keys.freeze
 
   def perform
     # This case happens when an agent updates a contact email in dashboard,
@@ -56,6 +56,7 @@ class ContactMergeAction
   end
 
   def merge_and_remove_mergee_contact
+    @base_contact.reload
     mergee_labels = @mergee_contact.reload.label_list
     merged_attributes = build_merged_attributes
 
@@ -104,9 +105,9 @@ class ContactMergeAction
     mergee_attrs = mergee_custom || {}
 
     if base_attrs['lead_origin_channel'].present?
-      mergee_attrs = mergee_attrs.reject { |key, _| key.to_s.start_with?(LEAD_ATTRIBUTE_PREFIX) }
+      mergee_attrs = mergee_attrs.reject { |key, _| LEAD_ATTRIBUTION_KEYS.include?(key.to_s) }
     elsif mergee_attrs['lead_origin_channel'].present?
-      base_attrs = base_attrs.reject { |key, _| key.to_s.start_with?(LEAD_ATTRIBUTE_PREFIX) }
+      base_attrs = base_attrs.reject { |key, _| LEAD_ATTRIBUTION_KEYS.include?(key.to_s) }
     end
 
     mergee_attrs.deep_merge(base_attrs)

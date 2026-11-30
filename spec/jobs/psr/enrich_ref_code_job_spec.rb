@@ -239,4 +239,26 @@ RSpec.describe Psr::EnrichRefCodeJob do
     run_for(contact, conversation)
     expect { run_for(contact, conversation) }.not_to(change { contact.notes.count })
   end
+
+  it 'updates lead_first_touch_at when track_psr reports an earlier click time' do
+    later_message_time = "#{Time.current.year}-11-05T12:00:00Z"
+    contact.update!(custom_attributes: contact.custom_attributes.merge('lead_first_touch_at' => later_message_time))
+
+    run_for(contact, conversation)
+
+    expect(contact.reload.custom_attributes['lead_first_touch_at']).to eq(clicked_at)
+  end
+
+  it 'records a touch note even when session attributes are already populated' do
+    conversation.update!(
+      custom_attributes: conversation.custom_attributes.merge(
+        'session_origin_source' => 'instagram',
+        'session_origin_medium' => 'cpc',
+        'session_origin_campaign' => 'Seguro Viagem',
+        'session_origin_content' => 'post-123'
+      )
+    )
+
+    expect { run_for(contact, conversation) }.to(change { contact.notes.count }.by(1))
+  end
 end

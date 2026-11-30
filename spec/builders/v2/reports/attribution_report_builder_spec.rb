@@ -302,11 +302,52 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
           described_class.new(
             account: account,
             user: admin,
-            params: { since: (base_time - 7.months).to_i.to_s, until: base_time.to_i.to_s }
+            params: { since: (base_time - 13.months).to_i.to_s, until: base_time.to_i.to_s }
+          )
+        end.to raise_error(ArgumentError)
+        expect do
+          described_class.new(
+            account: account,
+            user: admin,
+            params: { since: '99999999999999999999999', until: base_time.to_i.to_s }
           )
         end.to raise_error(ArgumentError)
         expect { described_class.new(account: account, user: admin, params: { group_by: 'year' }) }.to raise_error(ArgumentError)
         expect { described_class.new(account: account, user: admin, params: { origin_channel: 'google' }) }.to raise_error(ArgumentError)
+      end
+
+      it 'accepts inclusive 6-month and 12-month picker ranges and computes default_range in timezone' do
+        ['6'.to_i, 12].each do |months|
+          picker_since = (base_time - months.months).beginning_of_day.to_i.to_s
+          picker_until = base_time.end_of_day.to_i.to_s
+          expect do
+            described_class.new(account: account, user: admin, params: { since: picker_since, until: picker_until })
+          end.not_to raise_error
+        end
+
+        travel_to Time.utc(2026, 11, 29, 2, 0, 0) do
+          params = V2::Reports::Attribution::Params.new({}, timezone: 'America/Sao_Paulo')
+          expect(params.range.begin).to eq(Time.find_zone('America/Sao_Paulo').local(2026, 11, 21, 0, 0, 0))
+        end
+      end
+
+      it 'skips mismatched detail rows in RowsAggregator without raising KeyError' do
+        aggregator = V2::Reports::Attribution::RowsAggregator.new(
+          counts: {
+            rows: { ['meta_ads', 'instagram', 'cpc', 'Campanha A', nil, 0] => 2 },
+            details: {
+              ref_code: {},
+              ad_id: { ['meta_ads', 'instagram', 'cpc', 'Campanha Concurrent', nil, 'ad-new'] => 1 }
+            }
+          },
+          sort_by: 'conversations_count',
+          sort_order: 'desc',
+          page: 1,
+          per_page: 25
+        )
+
+        expect(aggregator.paginated_rows.size).to eq(1)
+        expect(aggregator.summary[:by_channel][:meta_ads]).to eq(2)
       end
     end
   end

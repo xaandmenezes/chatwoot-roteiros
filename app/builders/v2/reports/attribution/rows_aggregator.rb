@@ -55,6 +55,19 @@ class V2::Reports::Attribution::RowsAggregator
     @sorted_rows ||= aggregated_rows.sort { |left, right| compare_rows(left, right) }
   end
 
+  def summary
+    by_channel = { meta_ads: 0, tracked_link: 0, untracked: 0 }
+    status_totals = { open: 0, resolved: 0 }
+
+    sorted_rows.each do |row|
+      by_channel[row[:channel].to_sym] += row[:conversations_count]
+      status_totals[:open] += row[:open_count]
+      status_totals[:resolved] += row[:resolved_count]
+    end
+
+    { by_channel: by_channel, status_totals: status_totals }
+  end
+
   private
 
   def aggregated_rows
@@ -84,7 +97,9 @@ class V2::Reports::Attribution::RowsAggregator
       frequencies[normalized_dimension_key(dimensions)][value] += count if value.present?
     end
     frequencies.each do |key, values|
-      row = rows_by_key.fetch(key)
+      row = rows_by_key[key]
+      next unless row
+
       row[:"#{field}s"] = top_values(values)
       row[:"#{field}s_count"] = values.size
     end

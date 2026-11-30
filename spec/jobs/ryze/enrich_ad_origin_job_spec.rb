@@ -76,15 +76,21 @@ RSpec.describe Ryze::EnrichAdOriginJob do
     expect(contact.reload.custom_attributes).to include('lead_origin_campaign' => 'Seguro Viagem')
   end
 
-  it 'only fills blank lead attributes, preserving first touch' do
-    contact.update!(custom_attributes: contact.custom_attributes.merge('lead_origin_source' => 'facebook'))
+  it 'enriches raw extractor lead attributes for the same ad while preserving first-touch identity' do
+    contact.update!(
+      custom_attributes: contact.custom_attributes.merge(
+        'lead_origin_source' => 'meta',
+        'lead_origin_campaign' => 'Titulo cru do anuncio'
+      )
+    )
 
     run_for
 
     expect(contact.reload.custom_attributes).to include(
-      'lead_origin_source' => 'facebook',
+      'lead_origin_source' => 'instagram',
       'lead_origin_medium' => 'cpc',
-      'lead_origin_campaign' => 'Seguro Viagem'
+      'lead_origin_campaign' => 'Seguro Viagem',
+      'lead_origin_content' => 'post-123'
     )
   end
 
@@ -225,5 +231,29 @@ RSpec.describe Ryze::EnrichAdOriginJob do
   it 'does not record another note when a repeated enrichment changes no attributes' do
     run_for
     expect { run_for }.not_to(change { contact.notes.count })
+  end
+
+  it 'records a touch note even when session attributes already match the rule values' do
+    conversation.update!(
+      custom_attributes: conversation.custom_attributes.merge(
+        'session_origin_source' => 'instagram',
+        'session_origin_medium' => 'cpc',
+        'session_origin_campaign' => 'Seguro Viagem',
+        'session_origin_content' => 'post-123'
+      )
+    )
+
+    expect { run_for }.to(change { contact.notes.count }.by(1))
+  end
+
+  it 'enriches ads identified only by sourceUrl when ad_id and ctwa_clid are blank' do
+    contact.update!(custom_attributes: { 'lead_origin_channel' => 'meta_ads' })
+    conversation.update!(custom_attributes: { 'session_origin_channel' => 'meta_ads' })
+
+    run_for({ 'origin_channel' => 'meta_ads', 'ad_url' => 'https://instagram.com/p/url-only' })
+
+    expect(contact.reload.custom_attributes).to include('lead_origin_campaign' => 'Seguro Viagem')
+    expect(conversation.reload.custom_attributes).to include('session_origin_campaign' => 'Seguro Viagem')
+    expect(contact.notes.count).to eq(1)
   end
 end

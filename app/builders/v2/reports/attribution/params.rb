@@ -5,7 +5,7 @@ class V2::Reports::Attribution::Params
   ALLOWED_SORT_BY = %w[conversations_count resolved_count open_count channel campaign].freeze
   ALLOWED_SORT_ORDER = %w[desc asc].freeze
   DEFAULT_LOOKBACK_DAYS = 7
-  MAX_RANGE_MONTHS = 6
+  MAX_RANGE_MONTHS = 12
   DEFAULT_PAGE = 1
   DEFAULT_PER_PAGE = 25
   MAX_PER_PAGE = 100
@@ -88,19 +88,20 @@ class V2::Reports::Attribution::Params
     since_time = parse_epoch_time!(since_raw, :since)
     until_time = parse_epoch_time!(until_raw, :until)
     raise ArgumentError, 'since cannot be greater than until' if since_time > until_time
-    raise ArgumentError, 'Date range cannot exceed 6 months' if until_time > since_time + MAX_RANGE_MONTHS.months
+    raise ArgumentError, "Date range cannot exceed #{MAX_RANGE_MONTHS} months" if until_time > since_time + MAX_RANGE_MONTHS.months + 1.day
 
     since_time..until_time
   end
 
   def default_range
-    (Time.current - DEFAULT_LOOKBACK_DAYS.days).beginning_of_day..Time.current.end_of_day
+    now = Time.current.in_time_zone(timezone)
+    (now - DEFAULT_LOOKBACK_DAYS.days).beginning_of_day..now.end_of_day
   end
 
   def parse_epoch_time!(raw, name)
     timestamp = Integer(raw.to_s.strip, 10)
     Time.zone.at(timestamp)
-  rescue ArgumentError, TypeError
+  rescue ArgumentError, TypeError, RangeError
     raise ArgumentError, "Invalid #{name} timestamp"
   end
 

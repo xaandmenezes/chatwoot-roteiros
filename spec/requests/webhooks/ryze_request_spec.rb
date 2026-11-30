@@ -519,5 +519,18 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
       expect(response).to have_http_status(:ok)
       expect(Rails.logger).to have_received(:warn).with(/Ryze ad origin attribution could not be queued/)
     end
+
+    it 'releases the dedup key when perform_later fails so webhook replay can enqueue' do
+      allow(Ryze::ApplyAdOriginJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
+      allow(Rails.logger).to receive(:warn)
+
+      with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+        post_event(ad_payload)
+      end
+
+      dedup_key = "PSR_RYZE_AD_ORIGIN:#{Digest::SHA256.hexdigest(ad_source_id)}"
+      expect(response).to have_http_status(:ok)
+      expect(Redis::Alfred.get(dedup_key)).to be_nil
+    end
   end
 end

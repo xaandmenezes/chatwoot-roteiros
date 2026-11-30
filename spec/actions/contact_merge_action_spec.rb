@@ -118,21 +118,32 @@ describe ContactMergeAction do
             custom_attributes: {
               lead_origin_channel: 'lp_utm',
               lead_ad_id: 'mergee-ad',
-              lead_utm_source: 'google',
+              lead_origin_source: 'google',
+              lead_score: 90,
               mergee_only_attr: 'kept'
             }
           )
         end
 
-        it 'keeps base_contact first-touch lead_* keys and ignores mergee lead_* keys' do
+        it 'keeps base_contact first-touch attribution keys while preserving non-attribution lead_* keys' do
           contact_merge
           base_contact.reload
 
           expect(base_contact.custom_attributes['lead_origin_channel']).to eq('meta_ads')
           expect(base_contact.custom_attributes['lead_ad_id']).to eq('base-ad')
-          expect(base_contact.custom_attributes).not_to have_key('lead_utm_source')
+          expect(base_contact.custom_attributes).not_to have_key('lead_origin_source')
+          expect(base_contact.custom_attributes['lead_score']).to eq(90)
           expect(base_contact.custom_attributes['shared_attr']).to eq('base')
           expect(base_contact.custom_attributes['mergee_only_attr']).to eq('kept')
+        end
+
+        it 'reloads base_contact before merging so concurrent first-touch updates are not overwritten' do
+          stale_base = Contact.find(base_contact.id)
+          base_contact.update!(custom_attributes: base_contact.custom_attributes.merge('lead_origin_campaign' => 'Nova Regra'))
+
+          described_class.new(account: account, base_contact: stale_base, mergee_contact: mergee_contact).perform
+
+          expect(base_contact.reload.custom_attributes['lead_origin_campaign']).to eq('Nova Regra')
         end
       end
     end

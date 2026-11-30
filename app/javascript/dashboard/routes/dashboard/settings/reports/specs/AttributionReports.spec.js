@@ -555,4 +555,28 @@ describe('AttributionReports.vue', () => {
       .map(node => node.text());
     expect(metricValues[0]).toBe('10');
   });
+
+  it('clears stale report data and preserves loadedGroupBy formatting when a subsequent fetch fails', async () => {
+    ReportsAPI.getAttributionReport
+      .mockResolvedValueOnce({ data: createSamplePayload() })
+      .mockRejectedValueOnce(new Error('Network failure'));
+
+    wrapper = mountComponent();
+    await flushPromises();
+
+    expect(
+      wrapper.findAll('[data-test-id="attribution-table-row"]')
+    ).toHaveLength(2);
+
+    await wrapper
+      .find('[data-test-id="group-by-filter"] select')
+      .setValue('week');
+    await flushPromises();
+
+    expect(wrapper.findComponent({ name: 'Banner' }).exists()).toBe(true);
+    expect(
+      wrapper.findAll('[data-test-id="attribution-table-row"]')
+    ).toHaveLength(0);
+    expect(wrapper.findComponent({ name: 'BarChart' }).exists()).toBe(false);
+  });
 });

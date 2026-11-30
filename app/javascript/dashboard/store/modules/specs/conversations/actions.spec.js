@@ -1449,6 +1449,7 @@ describe('#deleteMessage', () => {
           {
             conversationId: 1,
             customAttributes: { order_d: '1001' },
+            replace: true,
           },
         ],
       ]);
@@ -1479,6 +1480,7 @@ describe('#deleteMessage', () => {
           {
             conversationId: 1,
             customAttributes: { order_d: '1001', session_id: 'abc' },
+            replace: false,
           },
         ],
       ]);

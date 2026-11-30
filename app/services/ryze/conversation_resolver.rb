@@ -47,8 +47,8 @@ class Ryze::ConversationResolver
 
   def resolve_by_whatsapp_jid(ids)
     jid_attr = Arel::Nodes::InfixOperation.new('->>', Conversation.arel_table[:additional_attributes], Arel::Nodes.build_quoted('whatsapp_jid'))
-    matches = @inbox.conversations.where(account_id: @inbox.account_id).where(jid_attr.in(ids)).limit(2).to_a
-    raise AmbiguousMatchError if matches.many?
+    matches = @inbox.conversations.where(account_id: @inbox.account_id).where(jid_attr.in(ids)).order(id: :desc).limit(10).to_a
+    raise AmbiguousMatchError if matches.map(&:contact_id).uniq.many?
 
     conversation = matches.first
     return unless conversation

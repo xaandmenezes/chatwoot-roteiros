@@ -40,7 +40,16 @@ class Psr::ApplyRefCodeAttributionJob < ApplicationJob
   end
 
   def incoming_api_message?(message)
-    message.present? && message.incoming? && !message.private? && !message.historical_import? && message.inbox&.api?
+    return false unless message.present? && !message.private? && !message.historical_import?
+
+    message.incoming? && matching_ryze_inbox?(message.inbox)
+  end
+
+  def matching_ryze_inbox?(inbox)
+    return false unless inbox&.api?
+
+    configured = Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
+    configured.nil? || !configured.positive? || inbox.id == configured
   end
 
   def group_conversation?(conversation)
