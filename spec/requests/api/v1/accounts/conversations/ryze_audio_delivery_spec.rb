@@ -225,4 +225,42 @@ RSpec.describe 'Delivery callbacks for outgoing Ryze audio', type: :request do
     callback('failed', '')
     expect(audio.reload).to have_attributes(status: 'failed', external_error: provider_error)
   end
+
+  it 'keeps non-media attachments and text-only messages outside the delivery guard scope' do
+    text_only = create(:message, account: account, conversation: conversation, inbox: inbox, message_type: :outgoing, content: 'Oi')
+    location_msg = create(:message, account: account, conversation: conversation, inbox: inbox, message_type: :outgoing).tap do |msg|
+      msg.attachments.create!(account: account, file_type: :location, coordinates_lat: 1, coordinates_long: 1)
+    end
+
+    expect(Ryze::AudioDelivery.applies?(text_only)).to be(false)
+    expect(Ryze::AudioDelivery.applies?(location_msg)).to be(false)
+  end
+
+  [
+    [:file, 'sample.pdf', 'application/pdf'],
+    [:image, 'sample.png', 'image/png'],
+    [:video, 'sample.mp4', 'video/mp4']
+  ].each do |file_type, asset_name, content_type|
+    it "guards #{file_type} attachments against read timeouts and recovers on bridge confirmation" do
+      media = create(:message, account: account, conversation: conversation, inbox: inbox, message_type: :outgoing).tap do |message|
+        message.attachments.create!(
+          account: account,
+          file_type: file_type,
+          file: { io: Rails.root.join('spec/assets', asset_name).open, filename: asset_name, content_type: content_type }
+        )
+      end
+      media_path = "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/messages/#{media.id}"
+
+      allow(SafeFetch).to receive(:fetch) { read_timeout }
+      Webhooks::Trigger.execute('https://ryze.example/callback', { event: 'message_created', id: media.id }, :api_inbox_webhook)
+
+      expect(media.reload).to have_attributes(status: 'failed', external_error: 'ryze_delivery_unknown')
+      post "#{media_path}/retry", headers: bridge.create_new_auth_token
+      expect(response).to have_http_status(:conflict)
+
+      patch media_path, params: { status: 'sent' }, headers: { api_access_token: bridge.access_token.token }
+      expect(response).to have_http_status(:success)
+      expect(media.reload).to have_attributes(status: 'sent', external_error: nil)
+    end
+  end
 end
