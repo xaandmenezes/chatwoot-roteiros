@@ -572,6 +572,7 @@
     "ACCORDION": {
       "CONTACT_DETAILS": "Contact Details",
       "CONVERSATION_ACTIONS": "Conversation Actions",
+      "LEAD_ATTRIBUTION": "Lead Attribution",
       "CONVERSATION_LABELS": "Conversation Labels",
       "CONVERSATION_INFO": "Conversation Information",
       "CONTACT_NOTES": "Contact Notes",
@@ -581,6 +582,36 @@
       "LINEAR_ISSUES": "Linked Linear Issues",
       "SHOPIFY_ORDERS": "Shopify Orders",
       "SHARED_FILES": "Attachments"
+    },
+    "LEAD_ATTRIBUTION": {
+      "LOADING": "Loading attribution details...",
+      "ERROR": "Could not load attribution details.",
+      "RETRY": "Retry",
+      "EMPTY": "No attribution recorded for this conversation.",
+      "STICKY_5D": "Sticky 5d",
+      "REF_BADGE": "#{code}",
+      "CONFIDENCE_LABEL": "{confidence}% confidence",
+      "METHODS": {
+        "REF_CODE": "Ref Code",
+        "AD_PAYLOAD": "Ad Payload",
+        "ATTRIBUTION_RULE": "Attribution Rule",
+        "TEMPORAL_WINDOW": "Temporal Window",
+        "TAG_MAP": "Tag Map",
+        "UNKNOWN": "Other"
+      },
+      "FIELDS": {
+        "ORIGIN": "Origin",
+        "ROUTE": "Route",
+        "CAMPAIGN": "Campaign",
+        "CONTENT": "Creative / Content",
+        "TOUR": "Tour",
+        "TRAVEL_MONTH": "Travel month",
+        "LANDING_PATH": "Landing page",
+        "CLICK_TO_WHATSAPP": "Click → WhatsApp"
+      },
+      "JOURNEY": {
+        "TITLE": "Lead journey"
+      }
     },
     "SHARED_FILES": {
       "EMPTY": "No attachments yet",
@@ -617,6 +648,7 @@
   "CONVERSATION_CUSTOM_ATTRIBUTES": {
     "ADD_BUTTON_TEXT": "Create attribute",
     "NO_RECORDS_FOUND": "No attributes found",
+    "DIAGNOSTIC_TOGGLE": "Technical attribution attributes ({count})",
     "UPDATE": {
       "SUCCESS": "Attribute updated successfully",
       "ERROR": "Unable to update attribute. Please try again later"

@@ -74,6 +74,26 @@ describe('useUISettings', () => {
     expect(conversationSidebarItemsOrder.value).toEqual(
       DEFAULT_CONVERSATION_SIDEBAR_ITEMS_ORDER
     );
+    expect(DEFAULT_CONVERSATION_SIDEBAR_ITEMS_ORDER[0]).toEqual({
+      name: 'conversation_actions',
+    });
+    expect(DEFAULT_CONVERSATION_SIDEBAR_ITEMS_ORDER[1]).toEqual({
+      name: 'lead_attribution',
+    });
+  });
+
+  it('appends lead_attribution when missing from saved conversation sidebar order', () => {
+    const previous = getUISettingsMock.value;
+    getUISettingsMock.value = {
+      ...previous,
+      conversation_sidebar_items_order: [{ name: 'conversation_actions' }],
+    };
+
+    const { conversationSidebarItemsOrder } = useUISettings();
+    expect(conversationSidebarItemsOrder.value).toContainEqual({
+      name: 'lead_attribution',
+    });
+    getUISettingsMock.value = previous;
   });
 
   it('returns correct contact sidebar items order', () => {
