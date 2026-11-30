@@ -35,9 +35,13 @@ class Catalogs::Deliver
     existing = existing_delivery
     return verify_attempt!(existing) if existing
 
+    validate_delivery_attributes!
     ensure_sendable!
     upload = catalog_upload
-    CatalogDelivery.transaction { create_delivery(upload) }
+    CatalogDelivery.transaction do
+      lock_and_revalidate_catalog!
+      create_delivery(upload)
+    end
   rescue ActiveRecord::RecordNotUnique
     verify_attempt!(existing_delivery!)
   rescue ActiveRecord::RecordInvalid => e
@@ -67,6 +71,25 @@ class Catalogs::Deliver
     delivery
   end
 
+  def validate_delivery_attributes!
+    build_delivery.validate!
+  end
+
+  def build_delivery
+    CatalogDelivery.new(
+      catalog: @catalog,
+      conversation: @conversation,
+      user: @user,
+      attempt_key: @attempt_key,
+      file_version: @file_version
+    )
+  end
+
+  def lock_and_revalidate_catalog!
+    @catalog = Catalog.with_attached_file.lock.find(@catalog.id)
+    ensure_sendable!
+  end
+
   def ensure_sendable!
     raise CatalogArchived if @catalog.archived?
     raise CatalogChanged unless @catalog.file.attached?
@@ -74,13 +97,8 @@ class Catalogs::Deliver
   end
 
   def create_delivery(upload)
-    delivery = CatalogDelivery.create!(
-      catalog: @catalog,
-      conversation: @conversation,
-      user: @user,
-      attempt_key: @attempt_key,
-      file_version: @file_version
-    )
+    delivery = build_delivery
+    delivery.save!
     message = Messages::MessageBuilder.new(@user, @conversation, message_params(upload)).perform
     delivery.update!(message: message)
     delivery
@@ -108,6 +126,11 @@ class Catalogs::Deliver
       type: Catalog::PDF_CONTENT_TYPE,
       head: ''
     )
+  rescue ActiveStorage::FileNotFoundError
+    tempfile&.close!
+    @catalog = Catalog.with_attached_file.find(@catalog.id)
+    ensure_sendable!
+    raise CatalogChanged
   rescue StandardError
     tempfile&.close!
     raise

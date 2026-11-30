@@ -1,12 +1,5 @@
 class Api::V1::Accounts::CatalogsController < Api::V1::Accounts::BaseController
-  include ActiveStorage::Streaming
-  include DashboardCookieAuthentication
-
-  # Opening the library PDF in a new tab is a native navigation: the dashboard
-  # cookie carries the credentials instead of the axios headers.
-  prepend_before_action :read_dashboard_credentials, only: [:download]
-  before_action :no_store, only: [:download]
-  before_action :fetch_catalog, only: [:show, :update, :archive, :unarchive, :download]
+  before_action :fetch_catalog, only: [:show, :update, :archive, :unarchive]
   before_action :check_authorization
 
   def index
@@ -32,18 +25,7 @@ class Api::V1::Accounts::CatalogsController < Api::V1::Accounts::BaseController
     @catalog.update!(archived_at: nil)
   end
 
-  def download
-    return head :not_found unless @catalog.file.attached?
-
-    stream_pdf(@catalog.file.blob)
-  end
-
   private
-
-  # Catalog denials are permission failures, not authentication failures.
-  def render_unauthorized(message)
-    render json: { error: message }, status: :forbidden
-  end
 
   def fetch_catalog
     @catalog = Catalog.find(params[:id])
@@ -51,6 +33,9 @@ class Api::V1::Accounts::CatalogsController < Api::V1::Accounts::BaseController
 
   def check_authorization
     authorize(@catalog || Catalog)
+  rescue Pundit::NotAuthorizedError => e
+    log_handled_error(e)
+    render json: { error: 'You are not authorized to do this action' }, status: :forbidden
   end
 
   def catalog_params
@@ -63,13 +48,5 @@ class Api::V1::Accounts::CatalogsController < Api::V1::Accounts::BaseController
     when 'all' then scope
     else scope.active
     end
-  end
-
-  def stream_pdf(blob)
-    send_stream(filename: @catalog.pdf_filename, type: Catalog::PDF_CONTENT_TYPE, disposition: :inline) do |stream|
-      blob.download { |chunk| stream.write(chunk) }
-    end
-  rescue ActiveStorage::FileNotFoundError
-    head :not_found
   end
 end

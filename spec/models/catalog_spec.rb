@@ -39,6 +39,16 @@ RSpec.describe Catalog do
       expect(catalog).to be_valid
     end
 
+    it 'rejects detaching the PDF on update' do
+      catalog = create(:catalog)
+
+      expect(catalog.update(file: nil)).to be(false)
+      expect(catalog.errors[:file]).to be_present
+
+      expect(catalog.reload.update(file: '')).to be(false)
+      expect(catalog.errors[:file]).to be_present
+    end
+
     it 'rejects non-PDF files' do
       catalog = described_class.new(title: 'Invalido')
       catalog.file.attach(io: StringIO.new('name,email'), filename: 'contacts.csv', content_type: 'text/csv')

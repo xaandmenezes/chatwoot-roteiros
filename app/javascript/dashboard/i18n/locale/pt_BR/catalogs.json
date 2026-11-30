@@ -1,0 +1,92 @@
+{
+  "CATALOGS": {
+    "HEADER": "Catálogos",
+    "HEADER_BTN_TXT": "Novo catálogo",
+    "SEARCH_PLACEHOLDER": "Buscar catálogos...",
+    "COUNT": "{n} catálogo | {n} catálogos",
+    "LOADING": "Carregando catálogos...",
+    "TABS": {
+      "ACTIVE": "Ativos",
+      "ARCHIVED": "Arquivados",
+      "ALL": "Todos"
+    },
+    "LIST": {
+      "404": "Nenhum catálogo cadastrado.",
+      "404_ARCHIVED": "Nenhum catálogo arquivado.",
+      "404_ALL": "Nenhum catálogo cadastrado.",
+      "NO_RESULTS": "Nenhum catálogo encontrado para esta busca.",
+      "ERROR": "Não foi possível carregar os catálogos.",
+      "RETRY": "Tentar novamente",
+      "ARCHIVED_BADGE": "Arquivado",
+      "COLUMNS": {
+        "CATALOG": "Catálogo",
+        "CATEGORY": "Categoria",
+        "VALIDITY": "Vigência",
+        "UPDATED": "Atualizado",
+        "ACTIONS": "Ações"
+      },
+      "ACTIONS": {
+        "EDIT": "Editar catálogo",
+        "ARCHIVE": "Arquivar catálogo",
+        "UNARCHIVE": "Restaurar catálogo"
+      }
+    },
+    "FORM": {
+      "ADD_TITLE": "Novo catálogo",
+      "EDIT_TITLE": "Editar catálogo",
+      "TITLE": {
+        "LABEL": "Título",
+        "PLACEHOLDER": "Título do catálogo",
+        "REQUIRED": "O título é obrigatório."
+      },
+      "CATEGORY": {
+        "LABEL": "Categoria",
+        "PLACEHOLDER": "ex.: Passeios, Pacotes"
+      },
+      "VALIDITY": {
+        "LABEL": "Vigência",
+        "PLACEHOLDER": "ex.: Válido até dezembro de 2026"
+      },
+      "FILE": {
+        "LABEL": "PDF",
+        "CHOOSE": "Selecionar PDF",
+        "REPLACE": "Substituir PDF",
+        "REMOVE": "Remover PDF selecionado",
+        "NONE": "Nenhum PDF selecionado",
+        "HINT": "PDF · máx. 30 MB",
+        "REQUIRED": "O PDF é obrigatório.",
+        "INVALID_TYPE": "Selecione um arquivo PDF.",
+        "TOO_LARGE": "O PDF deve ter no máximo 30 MB."
+      },
+      "SUBMIT": "Salvar",
+      "UPLOADING": "Enviando {percent}%"
+    },
+    "ALERTS": {
+      "SAVED": "Catálogo salvo.",
+      "SAVE_FAILED": "Não foi possível salvar o catálogo.",
+      "ARCHIVED": "Catálogo arquivado.",
+      "UNARCHIVED": "Catálogo restaurado.",
+      "ARCHIVE_FAILED": "Não foi possível atualizar o catálogo."
+    }
+  },
+  "CATALOG_PICKER": {
+    "TITLE": "Enviar catálogo",
+    "OPEN": "Enviar catálogo",
+    "SEARCH_PLACEHOLDER": "Buscar catálogos...",
+    "LOADING": "Carregando catálogos...",
+    "LOAD_ERROR": "Não foi possível carregar os catálogos.",
+    "RETRY": "Tentar novamente",
+    "EMPTY": "Nenhum catálogo disponível.",
+    "NO_RESULTS": "Nenhum catálogo encontrado para esta busca.",
+    "BACK": "Voltar",
+    "CLOSE": "Fechar",
+    "OPEN_PDF": "Abrir PDF",
+    "SEND": "Enviar",
+    "SEND_ERROR": {
+      "ARCHIVED": "Este catálogo está arquivado e não pode ser enviado.",
+      "CHANGED": "O arquivo deste catálogo foi alterado. Revise e envie novamente.",
+      "ATTEMPT_MISMATCH": "Esta tentativa de envio já foi utilizada. Envie novamente.",
+      "FAILED": "Não foi possível enviar o catálogo."
+    }
+  }
+}

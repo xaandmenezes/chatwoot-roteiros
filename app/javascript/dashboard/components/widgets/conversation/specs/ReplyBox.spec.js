@@ -735,6 +735,27 @@ describe('ReplyBox', () => {
       wrapper.unmount();
     });
 
+    it.each(['Channel::Instagram', 'Channel::Tiktok', 'Channel::Line'])(
+      'hides catalogs on %s where PDF files are not allowed',
+      channelType => {
+        const { wrapper } = mountWith({
+          inbox: { channel_type: channelType },
+        });
+
+        expect(bottomPanel(wrapper).canSendCatalog).toBe(false);
+        wrapper.unmount();
+      }
+    );
+
+    it('offers catalogs on WhatsApp channels', () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Whatsapp' },
+      });
+
+      expect(bottomPanel(wrapper).canSendCatalog).toBe(true);
+      wrapper.unmount();
+    });
+
     it('adds the delivered message without touching the draft', async () => {
       const { wrapper } = mountWith({
         inbox: { channel_type: 'Channel::Api' },

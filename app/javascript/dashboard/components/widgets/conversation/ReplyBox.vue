@@ -296,7 +296,17 @@ export default {
         this.canSendPublicReply &&
         this.showFileUpload &&
         !this.isOnPrivateNote &&
-        !this.isEditorDisabled
+        !this.isEditorDisabled &&
+        isFileTypeAllowedForChannel(
+          { name: 'catalog.pdf', type: 'application/pdf', size: 1 },
+          {
+            channelType: this.channelType || this.inbox?.channel_type,
+            medium: this.inbox?.medium,
+            conversationType: this.conversationType,
+            isInstagramChannel: this.isAnInstagramChannel,
+            isOnPrivateNote: false,
+          }
+        )
       );
     },
     effectiveReplyMode() {
