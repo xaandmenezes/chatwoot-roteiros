@@ -1,0 +1,92 @@
+{
+  "CATALOGS": {
+    "HEADER": "Catalogs",
+    "HEADER_BTN_TXT": "New catalog",
+    "SEARCH_PLACEHOLDER": "Search catalogs...",
+    "COUNT": "{n} catalog | {n} catalogs",
+    "LOADING": "Loading catalogs...",
+    "TABS": {
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived",
+      "ALL": "All"
+    },
+    "LIST": {
+      "404": "No catalogs yet.",
+      "404_ARCHIVED": "No archived catalogs.",
+      "404_ALL": "No catalogs yet.",
+      "NO_RESULTS": "No catalogs match this search.",
+      "ERROR": "Catalogs could not be loaded.",
+      "RETRY": "Try again",
+      "ARCHIVED_BADGE": "Archived",
+      "COLUMNS": {
+        "CATALOG": "Catalog",
+        "CATEGORY": "Category",
+        "VALIDITY": "Validity",
+        "UPDATED": "Updated",
+        "ACTIONS": "Actions"
+      },
+      "ACTIONS": {
+        "EDIT": "Edit catalog",
+        "ARCHIVE": "Archive catalog",
+        "UNARCHIVE": "Restore catalog"
+      }
+    },
+    "FORM": {
+      "ADD_TITLE": "New catalog",
+      "EDIT_TITLE": "Edit catalog",
+      "TITLE": {
+        "LABEL": "Title",
+        "PLACEHOLDER": "Catalog title",
+        "REQUIRED": "Title is required."
+      },
+      "CATEGORY": {
+        "LABEL": "Category",
+        "PLACEHOLDER": "e.g. Auto, Home"
+      },
+      "VALIDITY": {
+        "LABEL": "Validity",
+        "PLACEHOLDER": "e.g. Valid until December 2026"
+      },
+      "FILE": {
+        "LABEL": "PDF",
+        "CHOOSE": "Choose PDF",
+        "REPLACE": "Replace PDF",
+        "REMOVE": "Remove selected PDF",
+        "NONE": "No PDF selected",
+        "HINT": "PDF · 30 MB max",
+        "REQUIRED": "PDF is required.",
+        "INVALID_TYPE": "Select a PDF file.",
+        "TOO_LARGE": "PDF must be 30 MB or smaller."
+      },
+      "SUBMIT": "Save",
+      "UPLOADING": "Uploading {percent}%"
+    },
+    "ALERTS": {
+      "SAVED": "Catalog saved.",
+      "SAVE_FAILED": "Catalog could not be saved.",
+      "ARCHIVED": "Catalog archived.",
+      "UNARCHIVED": "Catalog restored.",
+      "ARCHIVE_FAILED": "Catalog could not be updated."
+    }
+  },
+  "CATALOG_PICKER": {
+    "TITLE": "Send catalog",
+    "OPEN": "Send catalog",
+    "SEARCH_PLACEHOLDER": "Search catalogs...",
+    "LOADING": "Loading catalogs...",
+    "LOAD_ERROR": "Catalogs could not be loaded.",
+    "RETRY": "Try again",
+    "EMPTY": "No catalogs available.",
+    "NO_RESULTS": "No catalogs match this search.",
+    "BACK": "Back",
+    "CLOSE": "Close",
+    "OPEN_PDF": "Open PDF",
+    "SEND": "Send",
+    "SEND_ERROR": {
+      "ARCHIVED": "This catalog is archived and cannot be sent.",
+      "CHANGED": "This catalog file has changed. Review and send again.",
+      "ATTEMPT_MISMATCH": "This send attempt was already used. Send again.",
+      "FAILED": "The catalog could not be sent."
+    }
+  }
+}

@@ -954,6 +954,12 @@ const menuItems = computed(() => {
           to: accountScopedRoute('canned_list'),
         },
         {
+          name: 'Settings Catalogs',
+          label: t('SIDEBAR.CATALOGS'),
+          icon: 'i-lucide-library-big',
+          to: accountScopedRoute('catalogs_list'),
+        },
+        {
           name: 'Settings Integrations',
           label: t('SIDEBAR.INTEGRATIONS'),
           icon: 'i-lucide-blocks',
