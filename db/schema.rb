@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_201608) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_210259) do
   # These extensions should be enabled to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1735,6 +1735,54 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_201608) do
     t.index ["account_id", "travel_month"], name: "idx_on_account_id_travel_month_0f48be8736"
     t.index ["conversation_id"], name: "index_psr_conversation_attributions_on_conversation_id", unique: true
     t.index ["ref_code"], name: "index_psr_conversation_attributions_on_ref_code"
+  end
+
+  create_table "psr_conversation_stage_transitions", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "stage_id", null: false
+    t.string "source", default: "label", null: false
+    t.string "trigger_label"
+    t.datetime "entered_at", null: false
+    t.datetime "exited_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "conversation_id", "entered_at"], name: "idx_on_account_id_conversation_id_entered_at_61a03fb047"
+    t.index ["account_id", "stage_id", "entered_at"], name: "idx_on_account_id_stage_id_entered_at_9bfac756fd"
+    t.index ["conversation_id", "stage_id", "exited_at"], name: "idx_on_conversation_id_stage_id_exited_at_e421375a92"
+  end
+
+  create_table "psr_funnel_stages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.string "role", default: "other", null: false
+    t.integer "position", default: 0, null: false
+    t.string "color", default: "#6366f1", null: false
+    t.jsonb "label_titles", default: [], null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "position"], name: "index_psr_funnel_stages_on_account_id_and_position"
+    t.index ["account_id", "role"], name: "index_psr_funnel_stages_on_account_id_and_role"
+    t.index ["account_id", "slug"], name: "index_psr_funnel_stages_on_account_id_and_slug", unique: true
+  end
+
+  create_table "psr_label_mappings", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "label_title", null: false
+    t.string "mapping_type", null: false
+    t.string "canonical_value", null: false
+    t.string "origin_channel"
+    t.string "utm_source"
+    t.string "utm_medium"
+    t.integer "priority", default: 10, null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "mapping_type", "active"], name: "idx_on_account_id_mapping_type_active_6bc5794c1b"
+    t.index ["account_id", "mapping_type", "label_title"], name: "idx_on_account_id_mapping_type_label_title_4d61276eaf", unique: true
   end
 
   create_table "related_categories", force: :cascade do |t|

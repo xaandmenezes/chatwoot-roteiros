@@ -413,6 +413,14 @@ Rails.application.routes.draw do
             end
           end
           resources :labels, only: [:index, :show, :create, :update, :destroy]
+          namespace :psr do
+            resources :funnel_stages, only: [:index, :create, :update, :destroy] do
+              collection do
+                patch :reorder
+              end
+            end
+            resources :label_mappings, only: [:index, :create, :update, :destroy]
+          end
 
           resources :notifications, only: [:index, :update, :destroy] do
             collection do

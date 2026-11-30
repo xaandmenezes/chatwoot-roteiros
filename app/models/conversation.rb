@@ -131,6 +131,7 @@ class Conversation < ApplicationRecord
   has_many :messages, dependent: :destroy_async, autosave: true
   has_one :csat_survey_response, dependent: :destroy_async
   has_one :psr_conversation_attribution, class_name: 'Psr::ConversationAttribution', dependent: :destroy
+  has_many :psr_stage_transitions, class_name: 'Psr::ConversationStageTransition', dependent: :destroy
   has_many :conversation_participants, dependent: :destroy_async
   has_many :notifications, as: :primary_actor, dependent: :destroy_async
   has_many :attachments, through: :messages
@@ -147,6 +148,7 @@ class Conversation < ApplicationRecord
   after_create_commit :notify_conversation_creation
   after_create_commit :load_attributes_created_by_db_triggers
   before_destroy :set_unread_count_deletion_data
+  after_commit :enqueue_psr_label_sync, on: [:create, :update]
   after_destroy_commit :notify_conversation_deletion
 
   delegate :auto_resolve_after, to: :account
@@ -381,6 +383,15 @@ class Conversation < ApplicationRecord
     return unless filtered_unread_count_update?
 
     ::Conversations::UnreadCounts::FilteredCountInvalidator.new(account).conversation_changed!
+  end
+
+  def enqueue_psr_label_sync
+    return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true'
+    return unless saved_change_to_cached_label_list? || previous_changes[:label_list].present?
+
+    Psr::SyncConversationLabelsJob.perform_later(id)
+  rescue ActiveJob::EnqueueError => e
+    Rails.logger.warn("PSR label sync could not be queued (#{e.class})")
   end
 
   def filtered_unread_count_update?

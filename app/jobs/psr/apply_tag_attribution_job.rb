@@ -11,11 +11,12 @@ class Psr::ApplyTagAttributionJob < ApplicationJob
     resolved = Psr::TagOriginResolver.resolve(conversation.label_list, account: conversation.account)
     return unless resolved
 
-    Psr::StructuredAttributionService.call(
+    result = Psr::StructuredAttributionService.call(
       conversation: conversation,
       resolution_method: 'tag_map',
       attributes: tag_attributes(conversation, resolved)
     )
+    Psr::LabelMetadataSyncService.call(conversation: conversation) if result.attribution.present?
   end
 
   private
