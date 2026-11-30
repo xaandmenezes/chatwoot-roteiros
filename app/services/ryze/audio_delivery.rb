@@ -1,6 +1,7 @@
 class Ryze::AudioDelivery
   UNKNOWN_ERROR = 'ryze_delivery_unknown'.freeze
   STATUS_KEY = 'ryze_audio_bridge_status'.freeze
+  MEDIA_FILE_TYPES = %w[image audio video file].freeze
   # A bad gateway or unavailable proxy refused the request before the bridge saw it, so resend stays safe.
   # A 504 is deliberately absent: the upstream did receive the request and may still deliver it.
   UNREACHABLE_CODES = %w[502 503].freeze
@@ -12,7 +13,7 @@ class Ryze::AudioDelivery
 
     # The callback identifies a message, so its receipt can only identify one attachment.
     attachments = message.attachments.to_a
-    attachments.one? && attachments.first.audio?
+    attachments.one? && MEDIA_FILE_TYPES.include?(attachments.first.file_type)
   end
 
   def self.uncertain_transport?(error)

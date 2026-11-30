@@ -317,6 +317,47 @@ describe WebhookListener do
     end
   end
 
+  describe '#message_updated for Ryze file and image delivery metadata' do
+    let(:event_name) { :'message.updated' }
+    let(:channel_api) { create(:channel_api, account: account) }
+    let(:inbox) { channel_api.inbox }
+    let(:conversation) { create(:conversation, account: account, inbox: inbox, assignee: user) }
+
+    around do |example|
+      with_modified_env(RYZE_INBOX_ID: inbox.id.to_s) { example.run }
+    end
+
+    %i[file image].each do |file_type|
+      it "suppresses bridge echo on #{file_type} attachments when bridge confirms delivery after timeout" do
+        create(:webhook, inbox: inbox, account: account, url: channel_api.webhook_url, subscriptions: ['message_updated'])
+        audit = create(:webhook, account: account, subscriptions: ['message_updated'])
+        media_message = create(
+          :message, message_type: :outgoing, private: false, account: account, inbox: inbox, conversation: conversation
+        ).tap do |record|
+          record.attachments.create!(account: account, file_type: file_type, external_url: 'https://example.com/media')
+        end
+        allow(media_message).to receive(:webhook_data).and_return({ id: media_message.id })
+
+        marker_key = Ryze::AudioDelivery::STATUS_KEY
+        previous_changes = {
+          'status' => %w[failed sent],
+          'additional_attributes' => [{}, { marker_key => 'sent' }],
+          'content_attributes' => [{ 'external_error' => 'ryze_delivery_unknown' }, { 'external_error' => nil }]
+        }
+        event = Events::Base.new(:'message.updated', Time.current, message: media_message, previous_changes: previous_changes)
+
+        allow(WebhookJob).to receive(:perform_later)
+        listener.message_updated(event)
+
+        expect(WebhookJob).to have_received(:perform_later).once
+        expect(WebhookJob).to have_received(:perform_later).with(
+          audit.url, hash_including(event: 'message_updated'), :account_webhook,
+          secret: audit.secret, delivery_id: instance_of(String)
+        ).once
+      end
+    end
+  end
+
   describe '#conversation_created' do
     let(:event_name) { :'conversation.created' }
 
