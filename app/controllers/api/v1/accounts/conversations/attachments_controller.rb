@@ -1,5 +1,6 @@
 class Api::V1::Accounts::Conversations::AttachmentsController < Api::V1::Accounts::Conversations::BaseController
   include ActiveStorage::Streaming
+  include DashboardCookieAuthentication
 
   # Native image/audio tags send the existing dashboard cookie rather than axios headers.
   prepend_before_action :no_store, :read_dashboard_credentials
@@ -36,21 +37,5 @@ class Api::V1::Accounts::Conversations::AttachmentsController < Api::V1::Account
 
   def disposition
     params[:disposition] if %w[inline attachment].include?(params[:disposition])
-  end
-
-  def read_dashboard_credentials
-    raw = cookies['cw_d_session_info']
-    return if raw.blank? || explicit_credentials?
-
-    credentials = JSON.parse(raw)
-    return unless credentials.is_a?(Hash)
-
-    %w[access-token client uid].each { |key| request.headers[key] = credentials[key] if credentials[key].is_a?(String) }
-  rescue JSON::ParserError
-    nil
-  end
-
-  def explicit_credentials?
-    request.authorization.present? || request.headers['access-token'].present? || authenticate_by_access_token?
   end
 end

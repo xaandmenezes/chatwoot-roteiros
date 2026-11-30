@@ -50,6 +50,10 @@ export default {
       type: Boolean,
       default: false,
     },
+    canSendCatalog: {
+      type: Boolean,
+      default: false,
+    },
     showAudioRecorder: {
       type: Boolean,
       default: false,
@@ -126,6 +130,7 @@ export default {
   },
   emits: [
     'toggleInsertArticle',
+    'selectCatalog',
     'selectWhatsappTemplate',
     'selectContentTemplate',
     'requestContactInfoTemplate',
@@ -305,6 +310,16 @@ export default {
           sm
         />
       </FileUpload>
+      <NextButton
+        v-if="canSendCatalog"
+        v-tooltip.top-end="$t('CATALOG_PICKER.OPEN')"
+        icon="i-ph-file-pdf"
+        slate
+        faded
+        sm
+        :aria-label="$t('CATALOG_PICKER.OPEN')"
+        @click="$emit('selectCatalog')"
+      />
       <NextButton
         v-if="showAudioRecorderButton"
         v-tooltip.top-end="$t('CONVERSATION.REPLYBOX.TIP_AUDIORECORDER_ICON')"
