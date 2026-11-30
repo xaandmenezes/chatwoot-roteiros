@@ -58,9 +58,39 @@ class Psr::TagOriginResolver
     Result.new(tag: tag, **mapping)
   end
 
-  # Extension point for PSR-104 per-account database tag mappings.
-  def resolve_custom_mapping(_normalized, _tag)
-    nil
+  def resolve_custom_mapping(normalized, tag)
+    return nil unless @account
+
+    custom_origin_mappings[:exact][tag.downcase] || custom_origin_mappings[:normalized][normalized]
+  end
+
+  def custom_origin_mappings
+    return @custom_origin_mappings if defined?(@custom_origin_mappings)
+
+    @custom_origin_mappings = load_custom_origin_mappings
+  end
+
+  def load_custom_origin_mappings
+    exact = {}
+    normalized = {}
+
+    @account.psr_label_mappings.active.where(mapping_type: 'origin').order(priority: :asc, id: :asc).each do |mapping|
+      attrs = mapping_attributes(mapping)
+      exact[mapping.label_title] ||= attrs
+      normalized[normalize_text(mapping.label_title)] ||= attrs
+    end
+
+    { exact: exact, normalized: normalized }
+  end
+
+  def mapping_attributes(mapping)
+    {
+      origin_channel: mapping.origin_channel,
+      origin_label: mapping.canonical_value,
+      source: mapping.utm_source,
+      medium: mapping.utm_medium,
+      priority: mapping.priority
+    }
   end
 
   def normalize_text(text)

@@ -1,0 +1,127 @@
+{
+  "FUNNEL_TRACKING": {
+    "HEADER": "Funnel & Attribution Tracking",
+    "DESCRIPTION": "Configure commercial funnel stages and map Chatwoot labels to attribution fields automatically.",
+    "LOADING": "Loading funnel configuration...",
+    "RETRY": "Retry",
+    "ERROR": "Could not load funnel and label mapping settings.",
+    "TABS": {
+      "STAGES": "Commercial funnel",
+      "MAPPINGS": "Label mappings"
+    },
+    "STATUS": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Inactive"
+    },
+    "STAGES": {
+      "TITLE": "Funnel stages",
+      "DESCRIPTION": "Order the stages of your commercial funnel and choose which Chatwoot labels advance a conversation into each stage.",
+      "ADD_BTN": "New stage",
+      "EMPTY": "No funnel stages configured yet.",
+      "NO_LABELS": "No labels linked",
+      "MOVE_UP": "Move up",
+      "MOVE_DOWN": "Move down",
+      "EDIT": "Edit",
+      "DELETE": "Delete",
+      "CONFIRM_DELETE": "Delete stage \"{name}\"?",
+      "CONFIRM_YES": "Delete",
+      "CONFIRM_NO": "Cancel",
+      "ROLES": {
+        "LEAD": "Lead",
+        "OPEN_QUOTE": "Open quote",
+        "CONVERTED": "Converted / Paid",
+        "LOST": "Lost",
+        "OTHER": "Other"
+      },
+      "FORM": {
+        "CREATE_TITLE": "New funnel stage",
+        "EDIT_TITLE": "Edit funnel stage",
+        "NAME_LABEL": "Stage name",
+        "NAME_PLACEHOLDER": "e.g. Open quote",
+        "NAME_REQUIRED": "Stage name is required.",
+        "SLUG_LABEL": "Slug (optional)",
+        "SLUG_PLACEHOLDER": "e.g. open-quote",
+        "ROLE_LABEL": "Stage role",
+        "COLOR_LABEL": "Color",
+        "COLOR_OPTIONS": {
+          "BLUE": "Blue",
+          "TEAL": "Green",
+          "AMBER": "Amber",
+          "RUBY": "Red",
+          "IRIS": "Indigo",
+          "VIOLET": "Violet",
+          "SLATE": "Slate"
+        },
+        "LABELS_LABEL": "Chatwoot labels",
+        "LABELS_PLACEHOLDER": "Select labels",
+        "LABELS_SEARCH": "Search labels...",
+        "LABELS_EMPTY": "No labels found",
+        "ACTIVE_LABEL": "Active stage",
+        "CANCEL": "Cancel",
+        "SAVE": "Save stage",
+        "CREATE": "Create stage"
+      },
+      "ALERTS": {
+        "CREATED": "Funnel stage created.",
+        "UPDATED": "Funnel stage updated.",
+        "DELETED": "Funnel stage deleted.",
+        "REORDERED": "Funnel stage order updated.",
+        "SAVE_ERROR": "Could not save funnel stage.",
+        "DELETE_ERROR": "Could not delete funnel stage.",
+        "REORDER_ERROR": "Could not reorder funnel stages."
+      }
+    },
+    "MAPPINGS": {
+      "TITLE": "Label mappings",
+      "DESCRIPTION": "Translate Chatwoot labels into canonical origin, tour, or travel month values for attribution.",
+      "ADD_BTN": "New mapping",
+      "EMPTY": "No label mappings configured for this category.",
+      "EDIT": "Edit",
+      "DELETE": "Delete",
+      "CONFIRM_DELETE": "Delete mapping for \"{label}\"?",
+      "CONFIRM_YES": "Delete",
+      "CONFIRM_NO": "Cancel",
+      "TYPES": {
+        "ORIGIN": "Manual origin (tag_map)",
+        "PASSEIO": "Tour / Product",
+        "TRAVEL_MONTH": "Travel month"
+      },
+      "META": {
+        "CHANNEL": "Channel: {value}",
+        "PRIORITY": "Priority: {value}"
+      },
+      "FORM": {
+        "CREATE_TITLE": "New label mapping",
+        "EDIT_TITLE": "Edit label mapping",
+        "TYPE_LABEL": "Mapping type",
+        "LABEL_TITLE_LABEL": "Chatwoot label",
+        "LABEL_TITLE_PLACEHOLDER": "Select a label",
+        "LABEL_TITLE_SEARCH": "Search labels...",
+        "LABEL_TITLE_EMPTY": "No labels found",
+        "LABEL_TITLE_REQUIRED": "Please select a Chatwoot label.",
+        "CANONICAL_LABEL": "Canonical value",
+        "CANONICAL_PLACEHOLDER": "e.g. Instagram Bio, Ilha Grande VIP, 2027-01",
+        "CANONICAL_REQUIRED": "Canonical value is required.",
+        "ORIGIN_CHANNEL_LABEL": "Origin channel (optional)",
+        "ORIGIN_CHANNEL_PLACEHOLDER": "e.g. instagram",
+        "UTM_SOURCE_LABEL": "UTM source (optional)",
+        "UTM_SOURCE_PLACEHOLDER": "e.g. instagram",
+        "UTM_MEDIUM_LABEL": "UTM medium (optional)",
+        "UTM_MEDIUM_PLACEHOLDER": "e.g. bio",
+        "PRIORITY_LABEL": "Priority",
+        "PRIORITY_PLACEHOLDER": "e.g. 10",
+        "ACTIVE_LABEL": "Active mapping",
+        "CANCEL": "Cancel",
+        "SAVE": "Save mapping",
+        "CREATE": "Create mapping"
+      },
+      "ALERTS": {
+        "CREATED": "Label mapping created.",
+        "UPDATED": "Label mapping updated.",
+        "DELETED": "Label mapping deleted.",
+        "SAVE_ERROR": "Could not save label mapping.",
+        "DELETE_ERROR": "Could not delete label mapping."
+      }
+    }
+  }
+}

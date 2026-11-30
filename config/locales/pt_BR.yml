@@ -1097,3 +1097,9 @@ pt_BR:
         click: 'Clique rastreado'
         whatsapp_entry: 'Entrada no WhatsApp'
         touch: 'Toque registrado'
+        stage_transition: 'Etapa do funil'
+        stage_sources:
+          label: 'Etiqueta'
+          viari: 'Viari'
+          manual: 'Manual'
+          system: 'Sistema'
