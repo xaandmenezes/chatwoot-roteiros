@@ -3,7 +3,8 @@ require 'rails_helper'
 RSpec.describe Psr::TouchHistoryRecorder do
   let(:conversation) { create(:conversation) }
   let(:contact) { conversation.contact }
-  let(:occurred_at) { Time.zone.parse('2026-11-01 10:30') }
+  # Anchored to the current year so the year-in-note rule never depends on when the suite runs.
+  let(:occurred_at) { Time.zone.parse("#{Time.current.year}-11-01 10:30") }
   let(:marker) { Digest::SHA256.hexdigest("#{contact.id}:tracked_link:ABC").first(8) }
 
   def record(identity = 'ABC', time: occurred_at)
@@ -23,18 +24,20 @@ RSpec.describe Psr::TouchHistoryRecorder do
   end
 
   it 'includes the year when the touch is not from the current year' do
-    record(time: Time.zone.parse('2025-03-04 09:05'))
-    expect(contact.notes.last.content).to include('04/03/2025 09:05')
+    previous_year = Time.current.year - 1
+    record(time: Time.zone.parse("#{previous_year}-03-04 09:05"))
+    expect(contact.notes.last.content).to include("04/03/#{previous_year} 09:05")
   end
 
   it 'keeps the short format for a touch from the current year' do
     record
-    expect(contact.notes.last.content).not_to include('/2026')
+    expect(contact.notes.last.content).not_to include("/#{Time.current.year}")
   end
 
   it 'accepts an ISO-8601 string as the touch time' do
-    record(time: '2025-03-04T09:05:00Z')
-    expect(contact.notes.last.content).to include('04/03/2025 09:05')
+    previous_year = Time.current.year - 1
+    record(time: "#{previous_year}-03-04T09:05:00Z")
+    expect(contact.notes.last.content).to include("04/03/#{previous_year} 09:05")
   end
 
   it 'falls back to the conversation creation time when the touch time is missing or invalid' do

@@ -201,9 +201,9 @@ RSpec.describe Ryze::EnrichAdOriginJob do
   end
 
   it 'records the real click time from the track payload in the note' do
-    conversation.update!(created_at: Time.zone.parse('2026-11-20 08:00'))
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
     allow(Psr::TrackClient).to receive(:new)
-      .and_return(instance_double(Psr::TrackClient, ad_enrichment: result.merge('clicked_at' => '2026-11-01T10:00:00Z')))
+      .and_return(instance_double(Psr::TrackClient, ad_enrichment: result.merge('clicked_at' => "#{Time.current.year}-11-01T10:00:00Z")))
 
     run_for
 
@@ -211,7 +211,7 @@ RSpec.describe Ryze::EnrichAdOriginJob do
   end
 
   it 'falls back to the conversation creation time when the payload has no click time' do
-    conversation.update!(created_at: Time.zone.parse('2026-11-20 08:00'))
+    conversation.update!(created_at: Time.zone.parse("#{Time.current.year}-11-20 08:00"))
     run_for
     expect(contact.notes.last.content).to include('20/11 08:00')
   end
