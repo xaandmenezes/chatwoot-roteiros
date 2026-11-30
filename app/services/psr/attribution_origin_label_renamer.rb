@@ -41,14 +41,41 @@ class Psr::AttributionOriginLabelRenamer
   end
 
   # Moves every tagged contact/conversation of this account from the legacy title to the
-  # replacement one. Adding an existing title to a taggable is a no-op, so repeated runs
-  # never duplicate tags.
+  # replacement one. Attribution listeners run on contact.updated and can tag the same
+  # record while this migration is running, so each save is guarded: records that are
+  # already migrated are skipped, and a uniqueness conflict is retried once after
+  # reloading — a concurrent writer that leaves the record migrated wins the race.
   def retag(legacy_title, replacement_title)
-    Labels::UpdateService.new(
-      new_label_title: replacement_title,
-      old_label_title: legacy_title,
-      account_id: account.id
-    ).perform
+    migrate_records(account.conversations.tagged_with(legacy_title), legacy_title, replacement_title)
+    migrate_records(account.contacts.tagged_with(legacy_title), legacy_title, replacement_title)
+  end
+
+  def migrate_records(records, legacy_title, replacement_title)
+    records.find_in_batches do |batch|
+      batch.each { |record| migrate_record(record, legacy_title, replacement_title) }
+    end
+  end
+
+  def migrate_record(record, legacy_title, replacement_title)
+    attempt_retag(record, legacy_title, replacement_title)
+  rescue ActiveRecord::RecordInvalid
+    record.reload
+    return if migrated?(record, legacy_title, replacement_title)
+
+    attempt_retag(record, legacy_title, replacement_title)
+  end
+
+  def attempt_retag(record, legacy_title, replacement_title)
+    record.reload
+    return if migrated?(record, legacy_title, replacement_title)
+
+    record.label_list.remove(legacy_title)
+    record.label_list.add(replacement_title)
+    record.save!
+  end
+
+  def migrated?(record, legacy_title, replacement_title)
+    record.label_list.include?(replacement_title) && !record.label_list.include?(legacy_title)
   end
 
   def tagged_records?(title)
