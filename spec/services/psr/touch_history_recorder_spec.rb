@@ -6,9 +6,9 @@ RSpec.describe Psr::TouchHistoryRecorder do
   let(:occurred_at) { Time.zone.parse('2026-11-01 10:30') }
   let(:marker) { Digest::SHA256.hexdigest("#{contact.id}:tracked_link:ABC").first(8) }
 
-  def record(identity = 'ABC')
+  def record(identity = 'ABC', time: occurred_at)
     described_class.call(contact: contact, conversation: conversation, channel: 'tracked_link', identity: identity,
-                         label: 'Google / cpc', occurred_at: occurred_at)
+                         label: 'Google / cpc', occurred_at: time)
   end
 
   it 'creates a system note with its marker and time' do
@@ -20,6 +20,29 @@ RSpec.describe Psr::TouchHistoryRecorder do
     conversation.account.update!(reporting_timezone: 'America/Sao_Paulo')
     record
     expect(contact.notes.last.content).to include('01/11 07:30')
+  end
+
+  it 'includes the year when the touch is not from the current year' do
+    record(time: Time.zone.parse('2025-03-04 09:05'))
+    expect(contact.notes.last.content).to include('04/03/2025 09:05')
+  end
+
+  it 'keeps the short format for a touch from the current year' do
+    record
+    expect(contact.notes.last.content).not_to include('/2026')
+  end
+
+  it 'accepts an ISO-8601 string as the touch time' do
+    record(time: '2025-03-04T09:05:00Z')
+    expect(contact.notes.last.content).to include('04/03/2025 09:05')
+  end
+
+  it 'falls back to the conversation creation time when the touch time is missing or invalid' do
+    conversation.update!(created_at: Time.zone.parse('2024-07-08 12:00'))
+    record(time: nil)
+    record('DEF', time: 'not-a-date')
+
+    expect(contact.notes.last(2).map(&:content)).to all(include('08/07/2024 12:00'))
   end
 
   it 'deduplicates the same identity but records a different touch' do

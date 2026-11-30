@@ -200,6 +200,22 @@ RSpec.describe Ryze::EnrichAdOriginJob do
     expect(contact.notes.last.content).to include('Origem do contato:', '[psr:')
   end
 
+  it 'records the real click time from the track payload in the note' do
+    conversation.update!(created_at: Time.zone.parse('2026-11-20 08:00'))
+    allow(Psr::TrackClient).to receive(:new)
+      .and_return(instance_double(Psr::TrackClient, ad_enrichment: result.merge('clicked_at' => '2026-11-01T10:00:00Z')))
+
+    run_for
+
+    expect(contact.notes.last.content).to include('01/11 10:00')
+  end
+
+  it 'falls back to the conversation creation time when the payload has no click time' do
+    conversation.update!(created_at: Time.zone.parse('2026-11-20 08:00'))
+    run_for
+    expect(contact.notes.last.content).to include('20/11 08:00')
+  end
+
   it 'does not record a note when the session is not enriched' do
     conversation.update!(custom_attributes: {})
     run_for

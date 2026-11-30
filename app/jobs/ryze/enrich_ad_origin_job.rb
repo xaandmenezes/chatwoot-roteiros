@@ -79,7 +79,11 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
     identity = attribution['ad_id'].presence || attribution['ctwa_clid']
     label = result.dig('url_rule', 'name').presence || [result['campaign'], attribution['ad_id']].compact_blank.join(' · ')
     Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'meta_ads',
-                                   identity: identity, label: label, occurred_at: conversation.created_at)
+                                   identity: identity, label: label, occurred_at: touch_time(result, conversation))
+  end
+
+  def touch_time(result, conversation)
+    result['clicked_at'].presence || result.dig('first_touch', 'at').presence || conversation.created_at
   end
 
   def same_identity?(attributes, ad_key, ctwa_key, attribution)

@@ -75,7 +75,11 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     source = [response['source'], response['medium']].compact_blank.join(' / ')
     label = [source.presence, response['utm_campaign'], response.dig('route', 'name')].compact_blank.join(' · ')
     Psr::TouchHistoryRecorder.call(contact: conversation.contact, conversation: conversation, channel: 'tracked_link',
-                                   identity: code, label: label, occurred_at: conversation.created_at)
+                                   identity: code, label: label, occurred_at: touch_time(response, conversation))
+  end
+
+  def touch_time(response, conversation)
+    response['clicked_at'].presence || response.dig('first_touch', 'at').presence || conversation.created_at
   end
 
   def tracked_lead?(attributes, normalized_code)
