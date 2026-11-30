@@ -170,6 +170,54 @@ describe('LabelMappingsSection', () => {
     expect(wrapper.emitted('refresh')).toHaveLength(1);
   });
 
+  it('sends null for cleared optional origin fields and when switching type on edit', async () => {
+    psrFunnelTrackingAPI.updateMapping.mockResolvedValue({
+      data: { payload: {} },
+    });
+    const wrapper = mountSection();
+
+    await wrapper.find('[data-test="edit-mapping-1"]').trigger('click');
+    await wrapper
+      .find('[data-test="mapping-origin-channel-input"] input')
+      .setValue('');
+    await wrapper
+      .find('[data-test="mapping-utm-source-input"] input')
+      .setValue('   ');
+    await wrapper
+      .find('[data-test="mapping-utm-medium-input"] input')
+      .setValue('');
+    await wrapper.find('[data-test="mapping-form"]').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(psrFunnelTrackingAPI.updateMapping).toHaveBeenNthCalledWith(1, 1, {
+      label_title: 'origem-ig',
+      mapping_type: 'origin',
+      canonical_value: 'Instagram Bio',
+      origin_channel: null,
+      utm_source: null,
+      utm_medium: null,
+      priority: 10,
+      active: true,
+    });
+
+    await wrapper.find('[data-test="edit-mapping-1"]').trigger('click');
+    await wrapper
+      .find('[data-test="mapping-type-select"] select')
+      .setValue('passeio');
+    await wrapper.find('[data-test="mapping-form"]').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(psrFunnelTrackingAPI.updateMapping).toHaveBeenNthCalledWith(2, 1, {
+      label_title: 'origem-ig',
+      mapping_type: 'passeio',
+      canonical_value: 'Instagram Bio',
+      origin_channel: null,
+      utm_source: null,
+      utm_medium: null,
+      active: true,
+    });
+  });
+
   it('deletes a mapping and reports API failure via useAlert', async () => {
     psrFunnelTrackingAPI.deleteMapping
       .mockResolvedValueOnce({})

@@ -60,10 +60,16 @@ const form = reactive({
   active: true,
 });
 
+const mappingTypeLabelMap = computed(() => ({
+  origin: t('FUNNEL_TRACKING.MAPPINGS.TYPES.ORIGIN'),
+  passeio: t('FUNNEL_TRACKING.MAPPINGS.TYPES.PASSEIO'),
+  travel_month: t('FUNNEL_TRACKING.MAPPINGS.TYPES.TRAVEL_MONTH'),
+}));
+
 const filterTabs = computed(() =>
   MAPPING_TYPES.map(type => ({
     key: type,
-    label: t(`FUNNEL_TRACKING.MAPPINGS.TYPES.${type.toUpperCase()}`),
+    label: mappingTypeLabelMap.value[type],
     count: props.mappings.filter(item => item.mapping_type === type).length,
   }))
 );
@@ -91,7 +97,7 @@ const labelOptions = computed(() =>
 const mappingTypeOptions = computed(() =>
   MAPPING_TYPES.map(type => ({
     value: type,
-    label: t(`FUNNEL_TRACKING.MAPPINGS.TYPES.${type.toUpperCase()}`),
+    label: mappingTypeLabelMap.value[type],
   }))
 );
 
@@ -99,7 +105,7 @@ const isEditing = computed(() => editingMappingId.value !== null);
 const isOriginMapping = computed(() => form.mappingType === 'origin');
 
 const mappingTypeLabel = type =>
-  t(`FUNNEL_TRACKING.MAPPINGS.TYPES.${String(type || 'origin').toUpperCase()}`);
+  mappingTypeLabelMap.value[type] || mappingTypeLabelMap.value.origin;
 
 const resetErrors = () => {
   errors.labelTitle = '';
@@ -176,7 +182,7 @@ watch(
 
 const optionalText = value => {
   const trimmed = String(value || '').trim();
-  return trimmed || undefined;
+  return trimmed || null;
 };
 
 const buildPayload = () => {
@@ -188,12 +194,9 @@ const buildPayload = () => {
   };
 
   if (form.mappingType === 'origin') {
-    const originChannel = optionalText(form.originChannel);
-    const utmSource = optionalText(form.utmSource);
-    const utmMedium = optionalText(form.utmMedium);
-    if (originChannel) payload.origin_channel = originChannel;
-    if (utmSource) payload.utm_source = utmSource;
-    if (utmMedium) payload.utm_medium = utmMedium;
+    payload.origin_channel = optionalText(form.originChannel);
+    payload.utm_source = optionalText(form.utmSource);
+    payload.utm_medium = optionalText(form.utmMedium);
     if (
       form.priority !== '' &&
       form.priority !== null &&
@@ -204,6 +207,10 @@ const buildPayload = () => {
         payload.priority = parsedPriority;
       }
     }
+  } else if (isEditing.value) {
+    payload.origin_channel = null;
+    payload.utm_source = null;
+    payload.utm_medium = null;
   }
 
   return payload;

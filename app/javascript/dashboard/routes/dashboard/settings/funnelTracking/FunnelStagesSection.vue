@@ -69,17 +69,34 @@ const labelOptions = computed(() =>
   }))
 );
 
+const roleLabelMap = computed(() => ({
+  lead: t('FUNNEL_TRACKING.STAGES.ROLES.LEAD'),
+  open_quote: t('FUNNEL_TRACKING.STAGES.ROLES.OPEN_QUOTE'),
+  converted: t('FUNNEL_TRACKING.STAGES.ROLES.CONVERTED'),
+  lost: t('FUNNEL_TRACKING.STAGES.ROLES.LOST'),
+  other: t('FUNNEL_TRACKING.STAGES.ROLES.OTHER'),
+}));
+
+const colorLabelMap = computed(() => ({
+  BLUE: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.BLUE'),
+  TEAL: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.TEAL'),
+  AMBER: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.AMBER'),
+  RUBY: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.RUBY'),
+  IRIS: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.IRIS'),
+  VIOLET: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.VIOLET'),
+  SLATE: t('FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.SLATE'),
+}));
+
 const roleOptions = computed(() =>
   STAGE_ROLES.map(role => ({
     value: role,
-    label: t(`FUNNEL_TRACKING.STAGES.ROLES.${role.toUpperCase()}`),
+    label: roleLabelMap.value[role],
   }))
 );
 
 const isEditing = computed(() => editingStageId.value !== null);
 
-const roleLabel = role =>
-  t(`FUNNEL_TRACKING.STAGES.ROLES.${String(role || 'other').toUpperCase()}`);
+const roleLabel = role => roleLabelMap.value[role] || roleLabelMap.value.other;
 
 const roleBadgeColor = role => STAGE_ROLE_BADGE_COLORS[role] || 'slate';
 
@@ -314,11 +331,7 @@ const confirmDelete = async stageId => {
               :key="colorOption.value"
               type="button"
               :data-test="`stage-color-${colorOption.key.toLowerCase()}`"
-              :aria-label="
-                t(
-                  `FUNNEL_TRACKING.STAGES.FORM.COLOR_OPTIONS.${colorOption.key}`
-                )
-              "
+              :aria-label="colorLabelMap[colorOption.key]"
               :aria-pressed="
                 form.color.toLowerCase() === colorOption.value.toLowerCase()
               "
