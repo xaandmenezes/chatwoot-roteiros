@@ -261,4 +261,36 @@ RSpec.describe Psr::EnrichRefCodeJob do
 
     expect { run_for(contact, conversation) }.to(change { contact.notes.count }.by(1))
   end
+
+  it 'enriches structured attribution with route, sticky_hit, first_touch, and click_to_message_seconds' do
+    msg_time = Time.zone.parse(clicked_at) + 45.seconds
+    sticky_response = response.merge('utm_provenance' => 'sticky_5d', 'landing_path' => '/ilha-grande', 'referrer' => 'https://instagram.com')
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: sticky_response))
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(contact.id, conversation.id, 'ABCD12', msg_time.iso8601)
+    end
+
+    attr = conversation.reload.psr_conversation_attribution
+    expect(attr).to have_attributes(
+      resolution_method: 'ref_code',
+      confidence: 99,
+      origin_label: 'Meta Ads',
+      route_name: 'Ilha Grande',
+      route_slug: 'ilha-grande',
+      passeio: 'ilha-grande',
+      landing_path: '/ilha-grande',
+      referrer: 'https://instagram.com',
+      sticky_hit: true,
+      click_to_message_seconds: 45,
+      first_touch_source: 'instagram',
+      first_touch_medium: 'cpc',
+      first_touch_campaign: 'Seguro Viagem',
+      first_touch_referrer: 'https://instagram.com',
+      first_touch_landing_path: '/ilha-grande'
+    )
+    expect(attr.clicked_at).to eq(Time.zone.parse(clicked_at))
+    expect(attr.message_at).to eq(msg_time)
+    expect(attr.first_touch_at).to eq(Time.zone.parse(clicked_at))
+  end
 end

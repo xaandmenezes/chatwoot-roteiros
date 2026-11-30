@@ -77,6 +77,13 @@ RSpec.describe Ryze::ApplyAdOriginJob do
     expect(conversation.contact.reload.custom_attributes['lead_origin_channel']).to eq('meta_ads')
     expect(conversation.reload.additional_attributes['referral']).to eq(referral)
     expect(message.reload.content_attributes['referral']).to eq(referral)
+    expect(conversation.psr_conversation_attribution).to have_attributes(
+      resolution_method: 'ad_payload',
+      confidence: 95,
+      origin_channel: 'meta_ads',
+      origin_label: 'Instagram',
+      ad_id: 'ad-10'
+    )
   end
 
   it 'retries when source_id message has not been created yet for a returning contact and applies on final attempt' do

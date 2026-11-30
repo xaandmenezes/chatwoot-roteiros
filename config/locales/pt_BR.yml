@@ -1090,3 +1090,10 @@ pt_BR:
         test_email:
           queued: 'O e-mail de teste está a caminho de %{email}. Peça ao usuário que verifique a caixa de entrada e a pasta de spam.'
           subject: 'E-mail de teste do suporte de %{brand_name}'
+  psr:
+    attribution:
+      journey:
+        first_touch: 'Primeiro contato'
+        click: 'Clique rastreado'
+        whatsapp_entry: 'Entrada no WhatsApp'
+        touch: 'Toque registrado'

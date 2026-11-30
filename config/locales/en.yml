@@ -1265,3 +1265,10 @@ en:
         test_email:
           queued: 'Test email on its way to %{email}. Ask the user to check their inbox and spam folder.'
           subject: 'Test email from %{brand_name} support'
+  psr:
+    attribution:
+      journey:
+        first_touch: 'First touch'
+        click: 'Tracked click'
+        whatsapp_entry: 'WhatsApp entry'
+        touch: 'Recorded touch'

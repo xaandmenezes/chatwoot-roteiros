@@ -108,4 +108,51 @@ RSpec.describe Messages::MessageBuilder do
 
     expect(Redis::Alfred.get("PSR_REF_CODE_MSG:#{message.id}")).to be_nil
   end
+
+  it 'enqueues Psr::ApplyTextAttributionJob once on replay for matching text without ref code' do
+    params = ActionController::Parameters.new(
+      content: 'Olá, vim pelo Site!',
+      message_type: 'incoming',
+      source_id: 'wa-text-1'
+    )
+
+    message = nil
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      expect do
+        message = described_class.new(user, conversation, params).perform
+        described_class.new(user, conversation, params).perform
+      end.to have_enqueued_job(Psr::ApplyTextAttributionJob).exactly(1).times
+    end
+
+    expect(Psr::ApplyTextAttributionJob).to have_been_enqueued.with(message.id)
+    Redis::Alfred.delete("PSR_TEXT_ATTR_MSG:#{message.id}")
+  end
+
+  it 'does not enqueue Psr::ApplyTextAttributionJob when ref_code is present or message is private/outgoing/historical' do
+    with_ref = ActionController::Parameters.new(content: 'vim pelo Site (ref: LP2026)', message_type: 'incoming')
+    private_note = ActionController::Parameters.new(content: 'vim pelo Site', message_type: 'incoming', private: true)
+    outgoing = ActionController::Parameters.new(content: 'vim pelo Site', message_type: 'outgoing')
+    create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming,
+                     source_id: 'wa-hist-1', content: 'vim pelo Site', additional_attributes: { ryze_historical_sync: true })
+    historical = ActionController::Parameters.new(content: 'vim pelo Site', message_type: 'incoming', source_id: 'wa-hist-1')
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      [with_ref, private_note, outgoing, historical].each do |msg_params|
+        expect { described_class.new(user, conversation, msg_params).perform }.not_to have_enqueued_job(Psr::ApplyTextAttributionJob)
+      end
+    end
+  end
+
+  it 'releases text attribution dedup key when enqueue fails' do
+    allow(Psr::ApplyTextAttributionJob).to receive(:perform_later).and_raise(ActiveJob::EnqueueError)
+    allow(Rails.logger).to receive(:warn)
+    params = ActionController::Parameters.new(content: 'vim pelo TikTok', message_type: 'incoming')
+
+    message = with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.new(user, conversation, params).perform
+    end
+
+    expect(Redis::Alfred.get("PSR_TEXT_ATTR_MSG:#{message.id}")).to be_nil
+    expect(Rails.logger).to have_received(:warn).with(/PSR text attribution could not be queued/)
+  end
 end
