@@ -67,6 +67,12 @@ const POPULATED_PAYLOAD = {
       detail: 'Olá, quero saber sobre Ilha Grande',
       at: '2026-11-30T14:04:12Z',
     },
+    {
+      kind: 'stage_transition',
+      label: 'Etapa: Em orçamento',
+      detail: 'orcamento-enviado',
+      at: '2026-11-30T14:10:00Z',
+    },
   ],
   touches: [],
 };
@@ -112,13 +118,17 @@ describe('LeadAttributionCard', () => {
     expect(text).toContain('3m 12s');
 
     const timelineItems = wrapper.findAll('ol > li');
-    expect(timelineItems).toHaveLength(3);
+    expect(timelineItems).toHaveLength(4);
     expect(timelineItems[0].text()).toContain('Primeiro toque no site');
     expect(timelineItems[0].text()).toContain('instagram / bio');
     expect(timelineItems[0].find('time').attributes('datetime')).toBe(
       '2026-11-30T14:00:00Z'
     );
     expect(timelineItems[2].text()).toContain('Entrada no WhatsApp');
+    expect(timelineItems[3].text()).toContain('Etapa: Em orçamento');
+    expect(
+      timelineItems[3].find('span[aria-hidden="true"]').classes()
+    ).toContain('bg-n-amber-9');
   });
 
   it('omits blank fields and optional badges when not present', async () => {

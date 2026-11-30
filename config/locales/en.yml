@@ -1272,3 +1272,9 @@ en:
         click: 'Tracked click'
         whatsapp_entry: 'WhatsApp entry'
         touch: 'Recorded touch'
+        stage_transition: 'Funnel stage'
+        stage_sources:
+          label: 'Label'
+          viari: 'Viari'
+          manual: 'Manual'
+          system: 'System'

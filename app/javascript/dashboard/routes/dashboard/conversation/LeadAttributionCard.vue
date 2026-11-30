@@ -34,6 +34,7 @@ const JOURNEY_DOT_CLASSES = Object.freeze({
   first_touch: 'bg-n-iris-9',
   click: 'bg-n-blue-9',
   whatsapp_entry: 'bg-n-teal-9',
+  stage_transition: 'bg-n-amber-9',
   touch: 'bg-n-slate-9',
 });
 
