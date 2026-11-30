@@ -7,57 +7,48 @@ class Psr::ApplyRefCodeAttributionJob < ApplicationJob
     return unless ENV['PSR_ATTRIBUTION_ENABLED'] == 'true'
 
     message = Message.find_by(id: message_id)
-    return unless eligible_message?(message)
+    return unless Psr::MessageEligibility.eligible_message?(message)
 
     normalized_code = ref_code.to_s.strip.upcase
     return unless normalized_code.match?(REF_CODE_VALUE)
 
     conversation = message.conversation
-    attribution = {
-      origin_channel: 'tracked_link',
-      ref_code: normalized_code,
-      touched_at: message.created_at.utc.iso8601
-    }
-
-    performed = Psr::LeadAttributionService.new(
-      contact: conversation.contact,
-      conversation: conversation,
-      attribution: attribution
-    ).perform
+    performed = apply_lead_attribution(conversation, normalized_code, message)
     return unless performed
 
+    record_structured_attribution(conversation, normalized_code, message)
     contact = conversation.contact
     Psr::EnrichRefCodeJob.perform_later(contact.id, conversation.id, normalized_code) if contact
   end
 
   private
 
-  def eligible_message?(message)
-    return false unless incoming_api_message?(message)
-
-    conversation = message.conversation
-    conversation.present? && !group_conversation?(conversation)
+  def apply_lead_attribution(conversation, normalized_code, message)
+    Psr::LeadAttributionService.new(
+      contact: conversation.contact,
+      conversation: conversation,
+      attribution: {
+        origin_channel: 'tracked_link',
+        ref_code: normalized_code,
+        touched_at: message.created_at.utc.iso8601
+      }
+    ).perform
   end
 
-  def incoming_api_message?(message)
-    return false unless message.present? && !message.private? && !message.historical_import?
-
-    message.incoming? && matching_ryze_inbox?(message.inbox)
-  end
-
-  def matching_ryze_inbox?(inbox)
-    return false unless inbox&.api?
-
-    configured = Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
-    configured.nil? || !configured.positive? || inbox.id == configured
-  end
-
-  def group_conversation?(conversation)
-    return true if Ryze::GroupConversations.group?(conversation)
-
-    jid = conversation.additional_attributes&.fetch('whatsapp_jid', nil)
-    source_id = conversation.contact_inbox&.source_id
-    identifier = conversation.contact&.identifier
-    [jid, source_id, identifier].any? { |value| value.is_a?(String) && value.end_with?('@g.us') }
+  def record_structured_attribution(conversation, normalized_code, message)
+    Psr::StructuredAttributionService.call(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      attributes: {
+        origin_channel: 'tracked_link',
+        ref_code: normalized_code,
+        message_at: message.created_at,
+        evidence: {
+          'layer' => 'ref_code',
+          'ref_code' => normalized_code,
+          'message_id' => message.id
+        }
+      }
+    )
   end
 end

@@ -71,6 +71,38 @@ RSpec.describe 'Conversation Label API', type: :request do
         expect(response.body).to include('label3')
         expect(response.body).to include('label4')
       end
+
+      it 'enqueues Psr::ApplyTagAttributionJob when enabled and an origin label is applied without prior attribution' do
+        with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+          expect do
+            post api_v1_account_conversation_labels_url(account_id: account.id, conversation_id: conversation.display_id),
+                 params: { labels: %w[google-ads] },
+                 headers: agent.create_new_auth_token,
+                 as: :json
+          end.to have_enqueued_job(Psr::ApplyTagAttributionJob).with(conversation.id)
+        end
+      end
+
+      it 'does not enqueue Psr::ApplyTagAttributionJob when attribution already exists or feature is disabled' do
+        with_modified_env(PSR_ATTRIBUTION_ENABLED: 'false') do
+          expect do
+            post api_v1_account_conversation_labels_url(account_id: account.id, conversation_id: conversation.display_id),
+                 params: { labels: %w[google-ads] },
+                 headers: agent.create_new_auth_token,
+                 as: :json
+          end.not_to have_enqueued_job(Psr::ApplyTagAttributionJob)
+        end
+
+        Psr::StructuredAttributionService.call(conversation: conversation, resolution_method: 'ref_code', attributes: { ref_code: 'REF1' })
+        with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+          expect do
+            post api_v1_account_conversation_labels_url(account_id: account.id, conversation_id: conversation.display_id),
+                 params: { labels: %w[meta-ads] },
+                 headers: agent.create_new_auth_token,
+                 as: :json
+          end.not_to have_enqueued_job(Psr::ApplyTagAttributionJob)
+        end
+      end
     end
   end
 end

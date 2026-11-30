@@ -227,6 +227,7 @@ Rails.application.routes.draw do
                 end
               end
               resource :viari, only: [:show, :create], controller: :viari
+              resource :psr_attribution, only: [:show], controller: :psr_attribution
               resources :catalog_deliveries, only: [:create]
               resource :contact_info_request, only: [:show, :create]
               resources :assignments, only: [:create]

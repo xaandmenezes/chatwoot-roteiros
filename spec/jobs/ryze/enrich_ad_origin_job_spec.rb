@@ -256,4 +256,28 @@ RSpec.describe Ryze::EnrichAdOriginJob do
     expect(conversation.reload.custom_attributes).to include('session_origin_campaign' => 'Seguro Viagem')
     expect(contact.notes.count).to eq(1)
   end
+
+  it 'passes message_text to TrackClient#ad_enrichment and falls back to TextRuleMatcher keeping confidence 95' do
+    client = instance_double(Psr::TrackClient, ad_enrichment: { 'matched' => false })
+    allow(Psr::TrackClient).to receive(:new).and_return(client)
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(contact.id, conversation.id, attribution, 'Olá! Quero saber sobre Caraíva *LAL-CAR*')
+    end
+
+    expect(client).to have_received(:ad_enrichment).with(
+      { 'sourceUrl' => 'https://instagram.com/p/abc', 'sourceId' => 'ad-123' },
+      text: 'Olá! Quero saber sobre Caraíva *LAL-CAR*'
+    )
+    attr = conversation.reload.psr_conversation_attribution
+    expect(attr).to have_attributes(
+      resolution_method: 'ad_payload',
+      confidence: 95,
+      utm_campaign: 'lal_views_reels',
+      campaign_label: 'Lookalike Views Reels',
+      utm_content: 'lal_car',
+      content_label: '[LAL] Caraíva Normal x Balsa',
+      passeio: 'Caraíva'
+    )
+  end
 end

@@ -27,7 +27,7 @@ class Messages::MessageBuilder
 
   def perform(replay_incoming_attachments: false)
     deliver_message(replay_incoming_attachments)
-    enqueue_psr_ref_code_attribution
+    enqueue_psr_attribution
     @message
   end
 
@@ -45,40 +45,44 @@ class Messages::MessageBuilder
     end
   end
 
-  def enqueue_psr_ref_code_attribution
-    code = extract_single_psr_ref_code
-    return unless code && @conversation.inbox.api? && matching_ryze_inbox?(@conversation.inbox_id)
+  def enqueue_psr_attribution
+    return unless eligible_for_psr_attribution? && Psr::MessageEligibility.matching_ryze_inbox?(@conversation.inbox)
 
-    dedup_key = "PSR_REF_CODE_MSG:#{@message.id}"
+    code = extract_single_psr_ref_code
+    if code
+      enqueue_with_psr_dedup("PSR_REF_CODE_MSG:#{@message.id}", 'ref code') do
+        Psr::ApplyRefCodeAttributionJob.perform_later(@message.id, code)
+      end
+    elsif !@message.content.to_s.match?(REF_CODE_PATTERN) && Psr::TextRuleMatcher.match(@message.content).present?
+      enqueue_with_psr_dedup("PSR_TEXT_ATTR_MSG:#{@message.id}", 'text') do
+        Psr::ApplyTextAttributionJob.perform_later(@message.id)
+      end
+    end
+  end
+
+  def enqueue_with_psr_dedup(dedup_key, label)
     dedup_acquired = Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
     return unless dedup_acquired
 
-    Psr::ApplyRefCodeAttributionJob.perform_later(@message.id, code)
+    yield
   rescue Redis::BaseError, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
-    release_ref_code_dedup_key(dedup_key) if dedup_acquired
-    Rails.logger.warn("PSR ref code attribution could not be queued (#{e.class})")
+    release_psr_dedup_key(dedup_key) if dedup_acquired
+    Rails.logger.warn("PSR #{label} attribution could not be queued (#{e.class})")
   end
 
-  def release_ref_code_dedup_key(dedup_key)
+  def release_psr_dedup_key(dedup_key)
     Redis::Alfred.delete(dedup_key)
   rescue Redis::BaseError, ConnectionPool::TimeoutError
     nil
   end
 
-  def matching_ryze_inbox?(inbox_id)
-    configured = Integer(ENV.fetch('RYZE_INBOX_ID', ''), 10, exception: false)
-    configured.nil? || !configured.positive? || inbox_id == configured
-  end
-
   def extract_single_psr_ref_code
-    return unless eligible_for_psr_ref_code?
-
     codes = @message.content.to_s.scan(REF_CODE_PATTERN).flatten.map(&:upcase).uniq
     codes.first if codes.one?
   end
 
-  def eligible_for_psr_ref_code?
-    ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && !@private && @message&.incoming? && @message.persisted?
+  def eligible_for_psr_attribution?
+    ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && !@private && @message&.incoming? && @message.persisted? && !@message.historical_import?
   end
 
   def native_mirror?
