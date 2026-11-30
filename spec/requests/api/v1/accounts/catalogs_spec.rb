@@ -60,6 +60,59 @@ RSpec.describe 'Catalogs API', type: :request do
     end
   end
 
+  describe 'authentication and account isolation' do
+    let!(:catalog) { create(:catalog, title: 'Praias do Nordeste') }
+    let(:outsider) { create(:user, :administrator) }
+    let(:outsider_headers) { outsider.create_new_auth_token }
+
+    it 'returns 401 when unauthenticated across CRUD and download endpoints' do
+      get base_path
+      expect(response).to have_http_status(:unauthorized)
+
+      get "#{base_path}/#{catalog.id}"
+      expect(response).to have_http_status(:unauthorized)
+
+      post base_path, params: { catalog: { title: 'Novo', file: pdf_upload } }
+      expect(response).to have_http_status(:unauthorized)
+
+      patch "#{base_path}/#{catalog.id}", params: { catalog: { title: 'Editado' } }
+      expect(response).to have_http_status(:unauthorized)
+
+      post "#{base_path}/#{catalog.id}/archive"
+      expect(response).to have_http_status(:unauthorized)
+
+      post "#{base_path}/#{catalog.id}/unarchive"
+      expect(response).to have_http_status(:unauthorized)
+
+      get "#{base_path}/#{catalog.id}/download"
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'returns 401 for an invalid API access token' do
+      invalid_token_headers = { 'api_access_token' => 'invalid-token' }
+
+      get base_path, headers: invalid_token_headers
+      expect(response).to have_http_status(:unauthorized)
+
+      get "#{base_path}/#{catalog.id}/download", headers: invalid_token_headers
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'rejects an authenticated user who is not a member of the account' do
+      get base_path, headers: outsider_headers
+      expect(response).to have_http_status(:unauthorized)
+
+      post base_path, params: { catalog: { title: 'Novo', file: pdf_upload } }, headers: outsider_headers
+      expect(response).to have_http_status(:unauthorized)
+
+      patch "#{base_path}/#{catalog.id}", params: { catalog: { title: 'Editado' } }, headers: outsider_headers
+      expect(response).to have_http_status(:unauthorized)
+
+      get "#{base_path}/#{catalog.id}/download", headers: outsider_headers
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
   describe 'POST /api/v1/accounts/:account_id/catalogs' do
     it 'lets an administrator of another account manage the global library' do
       post "/api/v1/accounts/#{other_account.id}/catalogs",
@@ -129,6 +182,41 @@ RSpec.describe 'Catalogs API', type: :request do
       expect(catalog.reload.title).to eq('Praias do Nordeste')
     end
 
+    it 'replaces the PDF file and updates file_version and file_size' do
+      catalog = create(:catalog, title: 'Praias')
+      previous_version = catalog.file_version
+      replacement_pdf = Rack::Test::UploadedFile.new(Rails.root.join('spec/assets/sample.pdf'), 'application/pdf')
+
+      patch "#{base_path}/#{catalog.id}",
+            params: { catalog: { file: replacement_pdf } },
+            headers: admin_headers
+
+      expect(response).to have_http_status(:ok)
+      expect(payload['file_version']).not_to eq(previous_version)
+      expect(payload['file_size']).to eq(catalog.reload.file.byte_size)
+      expect(catalog.file_version).to eq(payload['file_version'])
+    end
+
+    it 'rejects removing the PDF or uploading a non-PDF file while keeping the previous PDF' do
+      catalog = create(:catalog, title: 'Praias')
+      previous_blob_id = catalog.file.blob.id
+      text_upload = Rack::Test::UploadedFile.new(Rails.root.join('spec/assets/contacts.csv'), 'text/csv')
+
+      patch "#{base_path}/#{catalog.id}",
+            params: { catalog: { file: nil } },
+            headers: admin_headers
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(catalog.reload.file).to be_attached
+      expect(catalog.file.blob.id).to eq(previous_blob_id)
+
+      patch "#{base_path}/#{catalog.id}",
+            params: { catalog: { file: text_upload } },
+            headers: admin_headers
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(catalog.reload.file).to be_attached
+      expect(catalog.file.blob.id).to eq(previous_blob_id)
+    end
+
     it 'returns 403 for an agent and keeps the catalog unchanged' do
       catalog = create(:catalog, title: 'Praias')
 
@@ -156,13 +244,17 @@ RSpec.describe 'Catalogs API', type: :request do
       expect(catalog.reload.archived?).to be(false)
     end
 
-    it 'returns 403 for an agent' do
+    it 'returns 403 for an agent on archive and unarchive' do
       catalog = create(:catalog)
 
       post "#{base_path}/#{catalog.id}/archive", headers: agent_headers
-
       expect(response).to have_http_status(:forbidden)
       expect(catalog.reload.archived?).to be(false)
+
+      catalog.update!(archived_at: Time.current)
+      post "#{base_path}/#{catalog.id}/unarchive", headers: agent_headers
+      expect(response).to have_http_status(:forbidden)
+      expect(catalog.reload.archived?).to be(true)
     end
   end
 
@@ -177,7 +269,16 @@ RSpec.describe 'Catalogs API', type: :request do
       expect(response.media_type).to eq('application/pdf')
       expect(response.headers['Cache-Control']).to include('no-store')
       expect(response.headers['Content-Disposition']).to include('inline', 'Praias do Nordeste.pdf')
+      expect(response.headers['Content-Length']).to eq(catalog.file.byte_size.to_s)
       expect(response.body.bytesize).to eq(catalog.file.byte_size)
+    end
+
+    it 'returns 404 when the underlying blob file is missing from storage' do
+      File.delete(ActiveStorage::Blob.service.path_for(catalog.file.blob.key))
+
+      get download_path, headers: agent_headers
+
+      expect(response).to have_http_status(:not_found)
     end
 
     it 'accepts the dashboard cookie used by a native browser navigation' do
@@ -195,7 +296,7 @@ RSpec.describe 'Catalogs API', type: :request do
 
       get download_path, headers: create(:user).create_new_auth_token
 
-      expect(response).to have_http_status(:forbidden)
+      expect(response).to have_http_status(:unauthorized)
     end
   end
 end

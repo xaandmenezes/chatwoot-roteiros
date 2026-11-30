@@ -120,6 +120,34 @@ RSpec.describe 'Conversation catalog deliveries API', type: :request do
       expect(conversation.messages.count).to eq(1)
     end
 
+    it 'rejects reusing an attempt key for the same catalog with a different file version' do
+      deliver
+      catalog.file.attach(io: StringIO.new('new version'), filename: 'new.pdf', content_type: Catalog::PDF_CONTENT_TYPE)
+      catalog.save!
+
+      deliver(file_version: catalog.reload.file_version)
+
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body['error']).to eq('catalog_attempt_mismatch')
+      expect(conversation.messages.count).to eq(1)
+    end
+
+    it 'returns 404 when catalog_id does not exist' do
+      deliver(catalog_id: 0)
+
+      expect(response).to have_http_status(:not_found)
+      expect(conversation.messages).to be_empty
+    end
+
+    it 'returns 422 when attempt_key is blank or exceeds max length' do
+      deliver(attempt_key: '')
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      deliver(attempt_key: 'a' * (CatalogDelivery::MAX_ATTEMPT_KEY_LENGTH + 1))
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(conversation.messages).to be_empty
+    end
+
     it 'keeps delivered messages and attachments after the catalog is replaced and archived' do
       deliver
       message = conversation.messages.sole
@@ -156,6 +184,16 @@ RSpec.describe 'Conversation catalog deliveries API', type: :request do
 
       expect(response).to have_http_status(:unauthorized)
       expect(conversation.messages).to be_empty
+    end
+
+    it 'rejects an AgentBot access token' do
+      bot = create(:agent_bot, account: account)
+
+      post path, params: delivery_params, headers: { 'api_access_token' => bot.access_token.token }, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(conversation.messages).to be_empty
+      expect(CatalogDelivery.count).to eq(0)
     end
 
     it 'denies an account member without access to the conversation inbox' do

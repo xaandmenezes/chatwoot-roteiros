@@ -183,7 +183,7 @@ Rails.application.routes.draw do
           end
           resources :catalogs, only: [:index, :show, :create, :update] do
             member do
-              get :download
+              get :download, to: 'catalogs/downloads#show'
               post :archive
               post :unarchive
             end

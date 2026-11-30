@@ -9,7 +9,7 @@ class Catalog < ApplicationRecord
   validates :title, presence: true, length: { maximum: 255 }
   validates :category, length: { maximum: 255 }
   validates :validity_description, length: { maximum: 5000 }
-  validates :file, presence: true, on: :create
+  validates :file, presence: true
   validate :acceptable_file, if: -> { file.attached? }
 
   scope :active, -> { where(archived_at: nil) }

@@ -25,7 +25,11 @@ class Api::V1::Accounts::Conversations::CatalogDeliveriesController < Api::V1::A
   end
 
   def fetch_catalog
-    @catalog = Catalog.find(delivery_params[:catalog_id])
+    @catalog = policy_scope(Catalog).find(delivery_params[:catalog_id])
+    authorize(@catalog, :show?)
+  rescue Pundit::NotAuthorizedError => e
+    log_handled_error(e)
+    render json: { error: 'You are not authorized to do this action' }, status: :forbidden
   end
 
   def ensure_user

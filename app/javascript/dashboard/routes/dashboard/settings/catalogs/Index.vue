@@ -1,7 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useDebounceFn } from '@vueuse/core';
 import { useAlert } from 'dashboard/composables';
 import { formatBytes } from 'shared/helpers/FileHelper';
 import CatalogsAPI from 'dashboard/api/catalogs';
@@ -38,6 +37,13 @@ const isFormOpen = ref(false);
 const editingCatalog = ref(null);
 
 let fetchRequestId = 0;
+let searchTimer = null;
+
+const clearSearchTimer = () => {
+  if (!searchTimer) return;
+  clearTimeout(searchTimer);
+  searchTimer = null;
+};
 
 const tabs = computed(() => [
   { key: 'active', label: t('CATALOGS.TABS.ACTIVE') },
@@ -86,12 +92,22 @@ const fetchCatalogs = async () => {
   }
 };
 
-const debouncedFetch = useDebounceFn(fetchCatalogs, 300);
-
-watch(searchQuery, debouncedFetch);
+watch(searchQuery, () => {
+  clearSearchTimer();
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    fetchCatalogs();
+  }, 300);
+});
 watch(statusFilter, fetchCatalogs, { immediate: true });
 
+onBeforeUnmount(clearSearchTimer);
+
 const onTabChanged = tab => {
+  if (statusFilter.value === tab.key) return;
+
+  clearSearchTimer();
+  records.value = [];
   statusFilter.value = tab.key;
 };
 
@@ -287,12 +303,6 @@ const toggleArchive = async catalog => {
               </div>
             </li>
           </ul>
-          <p
-            v-else-if="!isLoading"
-            class="py-20 m-0 text-center text-body-main text-n-slate-11 md:hidden"
-          >
-            {{ emptyMessage }}
-          </p>
 
           <div class="hidden w-full md:block">
             <div class="w-full overflow-x-auto">
@@ -300,7 +310,6 @@ const toggleArchive = async catalog => {
                 :headers="tableHeaders"
                 :items="records"
                 :loading="isLoading"
-                :no-data-message="isLoading ? '' : emptyMessage"
               >
                 <template #row="{ items }">
                   <BaseTableRow

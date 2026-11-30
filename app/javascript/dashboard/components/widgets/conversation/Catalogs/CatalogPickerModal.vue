@@ -8,7 +8,6 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useDebounceFn } from '@vueuse/core';
 import CatalogsAPI from 'dashboard/api/catalogs';
 import { formatBytes } from 'shared/helpers/FileHelper';
 import {
@@ -49,6 +48,13 @@ const attemptKey = ref(null);
 const showScrollHint = ref(false);
 
 let fetchRequestId = 0;
+let searchTimer = null;
+
+const clearSearchTimer = () => {
+  if (!searchTimer) return;
+  clearTimeout(searchTimer);
+  searchTimer = null;
+};
 
 const isDetailView = computed(() => Boolean(selectedCatalog.value));
 
@@ -121,9 +127,13 @@ const fetchCatalogs = async () => {
   }
 };
 
-const debouncedFetch = useDebounceFn(fetchCatalogs, 300);
-
-watch(searchQuery, debouncedFetch);
+watch(searchQuery, () => {
+  clearSearchTimer();
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    fetchCatalogs();
+  }, 300);
+});
 
 const updateScrollHint = () => {
   const list = catalogListRef.value;
@@ -152,6 +162,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearSearchTimer();
   window.removeEventListener('resize', updateScrollHint);
 });
 
