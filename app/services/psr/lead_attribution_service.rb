@@ -2,8 +2,8 @@ class Psr::LeadAttributionService
   MAX_STRING_LENGTH = 500
   DEFS_CACHE_TTL = 1.day.to_i
   CHANNEL_LABELS = {
-    'meta_ads' => 'origem-meta-ads',
-    'tracked_link' => 'origem-link-rastreado'
+    'meta_ads' => 'meta-ads',
+    'tracked_link' => 'link-rastreado'
   }.freeze
 
   CONTACT_DEFINITIONS = {

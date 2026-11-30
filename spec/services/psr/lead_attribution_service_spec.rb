@@ -49,10 +49,10 @@ RSpec.describe Psr::LeadAttributionService do
       'lead_ad_id' => 'ad-123',
       'lead_first_touch_at' => '2026-11-29T20:00:00Z'
     )
-    expect(contact.label_list).to include('origem-meta-ads')
+    expect(contact.label_list).to include('meta-ads')
     expect(conversation.reload.custom_attributes).to include('session_origin_channel' => 'meta_ads', 'session_ad_id' => 'ad-123')
     expect(conversation.additional_attributes['referral']).to eq(referral)
-    expect(conversation.label_list).to include('origem-meta-ads')
+    expect(conversation.label_list).to include('meta-ads')
     expect(message.reload.content_attributes['referral']).to eq(referral)
   end
 
@@ -65,10 +65,10 @@ RSpec.describe Psr::LeadAttributionService do
     end.not_to change(CustomAttributeDefinition, :count)
 
     expect(contact.reload.custom_attributes).to include('lead_origin_channel' => 'meta_ads', 'lead_ad_id' => 'ad-123')
-    expect(contact.label_list).to eq(['origem-meta-ads'])
+    expect(contact.label_list).to eq(['meta-ads'])
     expect(conversation.reload.custom_attributes).to include('session_origin_channel' => 'tracked_link', 'session_ref_code' => 'PROMO20')
     expect(conversation.custom_attributes).not_to have_key('session_ad_id')
-    expect(conversation.label_list).to match_array(%w[origem-meta-ads origem-link-rastreado])
+    expect(conversation.label_list).to match_array(%w[meta-ads link-rastreado])
   end
 
   it 'is idempotent on replay and truncates values longer than 500 chars' do

@@ -140,7 +140,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
 
     context 'when excluding WhatsApp groups and filtering by label without double counting' do
       before do
-        label = create(:label, account: account, title: 'origem-meta-ads')
+        label = create(:label, account: account, title: 'meta-ads')
         shared_contact = create(:contact, account: account)
         shared_contact.update_labels([label.title])
 
@@ -167,7 +167,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         result = described_class.new(
           account: account,
           user: admin,
-          params: default_params.merge(label: 'origem-meta-ads')
+          params: default_params.merge(label: 'meta-ads')
         ).build
 
         expect(result[:summary][:total_conversations]).to eq(1)
