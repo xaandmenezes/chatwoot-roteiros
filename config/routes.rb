@@ -181,6 +181,13 @@ Rails.application.routes.draw do
           resources :macros, only: [:index, :create, :show, :update, :destroy] do
             post :execute, on: :member
           end
+          resources :catalogs, only: [:index, :show, :create, :update] do
+            member do
+              get :download
+              post :archive
+              post :unarchive
+            end
+          end
           resources :sla_policies, only: [:index, :create, :show, :update, :destroy]
           resources :custom_roles, only: [:index, :create, :show, :update, :destroy]
           resources :agent_capacity_policies, only: [:index, :create, :show, :update, :destroy] do
@@ -220,6 +227,7 @@ Rails.application.routes.draw do
                 end
               end
               resource :viari, only: [:show, :create], controller: :viari
+              resources :catalog_deliveries, only: [:create]
               resource :contact_info_request, only: [:show, :create]
               resources :assignments, only: [:create]
               resources :labels, only: [:create, :index]

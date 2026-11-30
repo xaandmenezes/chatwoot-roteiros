@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_29_205727) do
+ActiveRecord::Schema[7.1].define(version: 2026_11_30_035024) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -604,6 +604,32 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_29_205727) do
     t.index ["assistant_id", "enabled"], name: "index_captain_scenarios_on_assistant_id_and_enabled"
     t.index ["assistant_id"], name: "index_captain_scenarios_on_assistant_id"
     t.index ["enabled"], name: "index_captain_scenarios_on_enabled"
+  end
+
+  create_table "catalog_deliveries", force: :cascade do |t|
+    t.bigint "catalog_id", null: false
+    t.integer "conversation_id", null: false
+    t.integer "message_id"
+    t.integer "user_id"
+    t.string "attempt_key", null: false
+    t.string "file_version"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["catalog_id"], name: "index_catalog_deliveries_on_catalog_id"
+    t.index ["conversation_id", "attempt_key"], name: "index_catalog_deliveries_on_conversation_id_and_attempt_key", unique: true
+    t.index ["conversation_id"], name: "index_catalog_deliveries_on_conversation_id"
+    t.index ["message_id"], name: "index_catalog_deliveries_on_message_id"
+    t.index ["user_id"], name: "index_catalog_deliveries_on_user_id"
+  end
+
+  create_table "catalogs", force: :cascade do |t|
+    t.string "title", null: false
+    t.string "category"
+    t.text "validity_description"
+    t.datetime "archived_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["archived_at"], name: "index_catalogs_on_archived_at"
   end
 
   create_table "categories", force: :cascade do |t|
@@ -1944,6 +1970,10 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_29_205727) do
   add_foreign_key "campaign_recipients", "campaigns", on_delete: :cascade
   add_foreign_key "campaign_recipients", "contacts", on_delete: :cascade
   add_foreign_key "campaign_recipients", "inboxes", on_delete: :cascade
+  add_foreign_key "catalog_deliveries", "catalogs", on_delete: :cascade
+  add_foreign_key "catalog_deliveries", "conversations", on_delete: :cascade
+  add_foreign_key "catalog_deliveries", "messages", on_delete: :nullify
+  add_foreign_key "catalog_deliveries", "users", on_delete: :nullify
   add_foreign_key "conversation_monitor_daily_usages", "accounts", on_delete: :cascade
   add_foreign_key "conversation_monitor_evaluations", "accounts", on_delete: :cascade
   add_foreign_key "conversation_monitor_evaluations", "conversation_monitors", column: "monitor_id", on_delete: :cascade

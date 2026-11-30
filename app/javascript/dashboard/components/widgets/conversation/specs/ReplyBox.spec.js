@@ -4,6 +4,7 @@ import { nextTick, reactive } from 'vue';
 import ConversationApi from 'dashboard/api/conversations';
 import { createStore } from 'vuex';
 import ReplyBox from '../ReplyBox.vue';
+import CatalogPickerModal from '../Catalogs/CatalogPickerModal.vue';
 import WhatsappTemplates from '../WhatsappTemplates/Modal.vue';
 import { emitter } from 'shared/helpers/mitt';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
@@ -64,11 +65,15 @@ const buildStore = ({
       setDraft: (s, { key, message }) => {
         s.drafts = { ...s.drafts, [key]: message };
       },
+      addMessage: (s, message) => {
+        s.chat.messages = [...s.chat.messages, message];
+      },
     },
     actions: {
       'draftMessages/setReplyEditorMode': ({ commit }, { mode }) =>
         commit('setReplyEditorMode', mode),
       'draftMessages/set': ({ commit }, payload) => commit('setDraft', payload),
+      addMessage: ({ commit }, message) => commit('addMessage', message),
     },
     getters: {
       getSelectedChat: s => s.chat,
@@ -693,6 +698,82 @@ describe('ReplyBox', () => {
       await nextTick();
 
       expect(wrapper.vm.message).toBe('Hello');
+      wrapper.unmount();
+    });
+  });
+
+  describe('catalog picker', () => {
+    it('offers catalogs only on a sendable public reply', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+      });
+      expect(bottomPanel(wrapper).canSendCatalog).toBe(true);
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+
+      expect(bottomPanel(wrapper).canSendCatalog).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('hides catalogs when the conversation cannot receive a public reply', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::WebWidget' },
+        chat: { can_reply: false },
+      });
+
+      expect(bottomPanel(wrapper).canSendCatalog).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('hides catalogs on channels that do not support file uploads', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::TwitterProfile' },
+      });
+
+      expect(bottomPanel(wrapper).canSendCatalog).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('adds the delivered message without touching the draft', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+      });
+      wrapper.vm.message = 'rascunho';
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('selectCatalog');
+      await nextTick();
+
+      const picker = wrapper.findComponent(CatalogPickerModal);
+      expect(picker.props('conversationId')).toBe(1);
+
+      picker.vm.$emit('sent', { id: 42, conversation_id: 1 });
+      await nextTick();
+
+      expect(wrapper.vm.message).toBe('rascunho');
+      expect(wrapper.vm.currentChat.messages).toContainEqual({
+        id: 42,
+        conversation_id: 1,
+      });
+      expect(wrapper.findComponent(CatalogPickerModal).exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('closes the picker when the reply becomes a private note', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+      });
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('selectCatalog');
+      await nextTick();
+      expect(wrapper.findComponent(CatalogPickerModal).exists()).toBe(true);
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+
+      expect(wrapper.findComponent(CatalogPickerModal).exists()).toBe(false);
       wrapper.unmount();
     });
   });

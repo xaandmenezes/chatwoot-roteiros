@@ -30,6 +30,20 @@
 # available at https://guides.rubyonrails.org/i18n.html.
 
 en:
+  activerecord:
+    errors:
+      models:
+        catalog:
+          attributes:
+            file:
+              invalid_file_type: 'must be a PDF'
+              too_large: 'must be 30 MB or smaller'
+  catalogs:
+    errors:
+      catalog_archived: 'This catalog is archived and cannot be sent.'
+      catalog_attempt_mismatch: 'This send attempt was already used for another catalog or version.'
+      catalog_changed: 'This catalog file has changed. Refresh the list and try again.'
+      catalog_delivery_failed: 'The catalog could not be sent.'
   instagram:
     no_accounts: 'No Instagram accounts were shared. Connect again and select an Instagram professional account.'
     connection_expired: 'This Instagram connection has expired. Please start again.'
