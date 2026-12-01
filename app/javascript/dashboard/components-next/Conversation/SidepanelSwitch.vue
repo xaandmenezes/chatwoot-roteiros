@@ -10,9 +10,12 @@ import {
 import { computed, watch } from 'vue';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import { useMapGetter } from 'dashboard/composables/store';
+import { useAccount } from 'dashboard/composables/useAccount';
 import { useKeyboardEvents } from 'dashboard/composables/useKeyboardEvents';
 
 const { updateUISettings } = useUISettings();
+const { currentAccount } = useAccount();
+const currentChat = useMapGetter('getSelectedChat');
 
 const currentAccountId = useMapGetter('getCurrentAccountId');
 const isFeatureEnabledonAccount = useMapGetter(
@@ -21,6 +24,11 @@ const isFeatureEnabledonAccount = useMapGetter(
 
 const showCopilotTab = computed(() =>
   isFeatureEnabledonAccount.value(currentAccountId.value, FEATURE_FLAGS.CAPTAIN)
+);
+const showViariTab = computed(
+  () =>
+    Boolean(currentAccount.value?.viari_enabled) &&
+    !String(currentChat.value?.meta?.sender?.identifier || '').endsWith('@g.us')
 );
 
 const { uiSettings } = useUISettings();
@@ -31,16 +39,29 @@ const isContactSidebarOpen = computed(
 const isCopilotPanelOpen = computed(
   () => uiSettings.value.is_copilot_panel_open
 );
+const isViariSidebarOpen = computed(
+  () => uiSettings.value.is_viari_sidebar_open
+);
 
 const handleConversationSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: !isContactSidebarOpen.value,
+    is_copilot_panel_open: false,
+    is_viari_sidebar_open: false,
+  });
+};
+
+const handleViariSidebarToggle = () => {
+  updateUISettings({
+    is_viari_sidebar_open: !isViariSidebarOpen.value,
+    is_contact_sidebar_open: false,
     is_copilot_panel_open: false,
   });
 };
 
 const handleCopilotSidebarToggle = () => {
   if (!isCopilotPanelOpen.value) {
+    updateUISettings({ is_viari_sidebar_open: false });
     openCopilot(COPILOT_OPEN_SOURCES.SIDEBAR_TAB);
     return;
   }
@@ -48,6 +69,7 @@ const handleCopilotSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: false,
     is_copilot_panel_open: false,
+    is_viari_sidebar_open: false,
   });
 };
 
@@ -85,6 +107,19 @@ useKeyboardEvents(keyboardEvents);
       }"
       icon="i-ph-user-bold"
       @click="handleConversationSidebarToggle"
+    />
+    <Button
+      v-if="showViariTab"
+      v-tooltip.left="$t('VIARI.TITLE')"
+      ghost
+      slate
+      sm
+      class="!rounded-full transition-all duration-[250ms] ease-out active:!scale-95 active:!brightness-105 active:duration-75"
+      :class="{
+        'bg-n-alpha-2 !text-n-brand active:shadow-sm': isViariSidebarOpen,
+      }"
+      icon="i-lucide-briefcase"
+      @click="handleViariSidebarToggle"
     />
     <CopilotNudge v-if="showCopilotTab" :show="showCopilotDot">
       <Button

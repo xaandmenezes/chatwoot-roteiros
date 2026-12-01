@@ -157,6 +157,23 @@
     "CURRENT_AMOUNT": "Effective amount",
     "RECORDED_PIX": "Original Pix/cash price",
     "RECORDED_CARD": "Original card/other price",
-    "EFFECTIVE_TOTAL": "Effective total"
+    "EFFECTIVE_TOTAL": "Effective total",
+    "OPERATOR": "Linked operator",
+    "CREATED_BY": "Owner",
+    "CREATED_AT": "Created at",
+    "TAGS_AUDIT": "Tags applied to conversation",
+    "TAG_APPLIED_AT": "Applied at",
+    "BACK_TO_SUMMARY": "Back to summary",
+    "AUTO_TAGS_TITLE": "Automatic Chatwoot tags",
+    "TAG_ORCAMENTO": "Tag on quote created",
+    "TAG_RESERVA": "Tag on reservation created",
+    "TAG_OS": "Tag on service order created",
+    "TAG_PAGAMENTO": "Tag on payment recorded",
+    "SELECT_AGENT": "Select Chatwoot agent",
+    "SELECT_VIARI_USER": "Select Viari user",
+    "EVENT_ORCAMENTO": "Quote",
+    "EVENT_RESERVA": "Reservation",
+    "EVENT_OS": "Service order",
+    "EVENT_PAGAMENTO": "Payment"
   }
 }

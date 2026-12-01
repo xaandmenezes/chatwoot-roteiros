@@ -5,7 +5,6 @@ import wootConstants from 'dashboard/constants/globals';
 export const DEFAULT_CONVERSATION_SIDEBAR_ITEMS_ORDER = Object.freeze([
   { name: 'conversation_actions' },
   { name: 'lead_attribution' },
-  { name: 'viari' },
   { name: 'macros' },
   { name: 'conversation_info' },
   { name: 'contact_attributes' },

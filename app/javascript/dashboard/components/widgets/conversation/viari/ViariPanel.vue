@@ -12,11 +12,14 @@ import { runIntention } from './intention';
 const props = defineProps({
   conversationId: { type: Number, required: true },
   contact: { type: Object, required: true },
+  inlineNative: { type: Boolean, default: false },
 });
+const emit = defineEmits(['expand']);
 const { t, n } = useI18n();
 const request = useAbortableRequest();
 const context = ref(null);
 const detail = ref(null);
+const auditEvents = ref([]);
 const selected = ref('');
 const negotiations = ref([]);
 const negotiation = computed(() =>
@@ -74,6 +77,7 @@ const can = action => context.value?.acoes?.includes(action);
 const items = computed(() => activeNegotiation.value?.passeios || []);
 const totals = computed(() => activeNegotiation.value?.financeiro);
 const STAGE_SEPARATOR = '—';
+const OPERATOR_SEPARATOR = '↔';
 const pax = ['Adt', 'Chd', 'Inf', 'Sen', 'Free'];
 const money = value =>
   value == null
@@ -81,6 +85,27 @@ const money = value =>
     : n(Number(value), { style: 'currency', currency: 'BRL' });
 const date = value =>
   value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+const dateTime = value => {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return date(value);
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed);
+};
+const eventLabel = key => {
+  const map = {
+    orcamento: t('VIARI.EVENT_ORCAMENTO'),
+    reserva: t('VIARI.EVENT_RESERVA'),
+    os: t('VIARI.EVENT_OS'),
+    pagamento: t('VIARI.EVENT_PAGAMENTO'),
+  };
+  return map[key] || key;
+};
 async function run(operation) {
   error.value = '';
   try {
@@ -115,12 +140,21 @@ function selectNegotiation(id) {
 }
 async function refresh(signal) {
   context.value = await read('contexto', {}, signal);
+  auditEvents.value = Array.isArray(context.value.auditEvents)
+    ? context.value.auditEvents
+    : [];
   detail.value = context.value.clienteId
     ? await read('cliente_detalhe', {}, signal)
     : null;
-  negotiations.value = context.value.clienteId
-    ? (await read('resumo_comercial', {}, signal)).negociacoes
-    : [];
+  if (context.value.clienteId) {
+    const summary = await read('resumo_comercial', {}, signal);
+    negotiations.value = summary.negociacoes;
+    if (Array.isArray(summary.auditEvents)) {
+      auditEvents.value = summary.auditEvents;
+    }
+  } else {
+    negotiations.value = [];
+  }
   proposal.value = '';
   copiedProposal.value = false;
   if (!negotiations.value.some(item => item.id === selected.value)) {
@@ -183,10 +217,13 @@ async function openNative(destino, signal, target = null) {
     signal
   );
   const url = new URL(result.url);
+  const allowedLocalHttp =
+    url.protocol === 'http:' &&
+    ['localhost', '127.0.0.1'].includes(url.hostname);
   if (
     result.mode === 'external' ||
     url.origin !== result.origin ||
-    url.protocol !== 'https:' ||
+    (url.protocol !== 'https:' && !allowedLocalHttp) ||
     !result.channel
   ) {
     error.value = t('VIARI.NATIVE_UNAVAILABLE');
@@ -202,9 +239,18 @@ async function closeNative() {
 async function find(signal) {
   candidates.value = (await read('cliente_buscar', {}, signal)).clientes;
 }
-async function savedNative() {
+async function savedNative(event) {
   session.value = null;
   await run(async signal => {
+    if (!context.value?.clienteId && event?.clienteId) {
+      await command(
+        'cliente_vincular',
+        { clienteId: event.clienteId, recemCriado: true },
+        signal
+      );
+      await refresh(signal);
+      return;
+    }
     await refresh(signal);
     if (!context.value.clienteId) {
       linking.value = true;
@@ -299,6 +345,7 @@ async function copyProposal(signal) {
     copiedProposal.value = true;
 }
 watch(session, value => {
+  emit('expand', Boolean(value));
   clearInterval(refreshTimer);
   if (value)
     refreshTimer = setInterval(() => {
@@ -310,330 +357,422 @@ onMounted(() => run(refresh));
 
 <template>
   <section
-    class="flex min-w-0 flex-col gap-3 text-sm"
+    class="flex min-w-0 flex-1 flex-col gap-3 text-sm"
     :aria-busy="request.isPending.value"
   >
     <p v-if="error" role="alert" class="m-0 text-n-ruby-9">{{ error }}</p>
     <p v-if="request.isPending.value" role="status" class="m-0">
       {{ t('VIARI.LOADING') }}
     </p>
-    <template v-if="context && !context.clienteId">
-      <p class="m-0">{{ t('VIARI.LINK_REQUIRED') }}</p>
-      <button
-        type="button"
-        class="text-start text-n-brand"
-        @click="
-          linking = true;
-          run(find);
-        "
+    <NativeModal
+      v-if="session && inlineNative"
+      :session="session"
+      inline
+      @saved="savedNative"
+      @navigate="navigateNative"
+      @refresh="run(refresh)"
+      @close="closeNative"
+    />
+    <template v-else>
+      <div
+        v-if="context?.viariActor?.nome || context?.agentName"
+        class="rounded-lg border border-n-weak bg-n-alpha-1 px-2.5 py-1.5 text-xs text-n-slate-11"
       >
-        {{ t('VIARI.SEARCH') }}
-      </button>
-      <button
-        v-if="can('cliente_criar')"
-        type="button"
-        class="text-start text-n-brand"
-        @click="run(signal => openNative('cliente_criar', signal))"
-      >
-        {{ t('VIARI.NEW_CUSTOMER') }}
-      </button>
-    </template>
-    <template v-if="detail">
-      <header class="flex items-center justify-between gap-2">
-        <strong class="truncate">{{ detail.cliente.nome }}</strong>
-        <button
-          v-if="can('cliente_editar')"
-          type="button"
-          class="text-n-brand"
-          @click="run(signal => openNative('cliente', signal))"
-        >
-          {{ t('VIARI.EDIT') }}
-        </button>
-      </header>
-      <label class="flex flex-col gap-1">
-        <span class="text-xs text-n-slate-11">{{
-          t('VIARI.NEGOTIATION')
-        }}</span>
-        <select
-          :value="selected"
-          class="w-full min-w-0"
-          @change="selectNegotiation($event.target.value)"
-        >
-          <option v-if="!negotiations.length" value="">
-            {{ t('VIARI.NO_QUOTES') }}
-          </option>
-          <option v-for="item in negotiations" :key="item.id" :value="item.id">
-            {{ item.codigo || item.id }} ·
-            {{ item.status || date(item.passeios[0]?.data) }}
-          </option>
-        </select>
-      </label>
-      <button
-        v-if="can('orcamento_criar')"
-        type="button"
-        class="text-start text-n-brand"
-        @click="run(signal => openNative('orcamento_novo', signal))"
-      >
-        {{ t('VIARI.QUOTE') }}
-      </button>
-      <button
-        v-if="can('reserva_criar')"
-        type="button"
-        class="text-start text-n-brand"
-        @click="run(signal => openNative('reserva_criar', signal))"
-      >
-        {{ t('VIARI.NEW_ORDER') }}
-      </button>
-      <template v-if="negotiation">
-        <nav class="flex gap-2" :aria-label="t('VIARI.STAGES')">
-          <button
-            type="button"
-            :disabled="!negotiation.orcamentoIds.length"
-            :aria-current="stage === 'quote' ? 'step' : undefined"
-            class="text-n-brand"
-            @click="stage = 'quote'"
-          >
-            {{ t('VIARI.QUOTE_STAGE') }}
-          </button>
-          <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
-          <button
-            type="button"
-            :disabled="
-              !negotiation.grupoIds.length && !negotiation.reservaIds.length
-            "
-            :aria-current="stage === 'order' ? 'step' : undefined"
-            class="text-n-brand disabled:opacity-50"
-            @click="stage = 'order'"
-          >
-            {{ t('VIARI.ORDER') }}
-          </button>
-          <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
-          <button
-            type="button"
-            :disabled="
-              !negotiation.grupoIds.length && !negotiation.reservaIds.length
-            "
-            :aria-current="stage === 'payment' ? 'step' : undefined"
-            class="text-n-brand disabled:opacity-50"
-            @click="stage = 'payment'"
-          >
-            {{ t('VIARI.PAYMENT_STAGE') }}
-          </button>
-        </nav>
-        <select
-          v-if="stage !== 'quote' && negotiation.grupoIds.length > 1"
-          v-model="selectedGroup"
-          :aria-label="t('VIARI.ORDER')"
-        >
-          <option v-for="id in negotiation.grupoIds" :key="id" :value="id">
-            {{
-              negotiations.find(
-                item => item.tipo === 'os' && item.grupoId === id
-              )?.codigo || id
-            }}
-          </option>
-        </select>
-        <select
-          v-if="stage === 'quote' && relatedQuotes.length > 1"
-          v-model="selectedQuote"
-          :aria-label="t('VIARI.QUOTE_STAGE')"
-        >
-          <option v-for="item in relatedQuotes" :key="item.id" :value="item.id">
-            {{ item.codigo || item.id }}
-          </option>
-        </select>
-        <select
-          v-if="
-            stage !== 'quote' &&
-            !negotiation.grupoIds.length &&
-            relatedReservations.length > 1
-          "
-          v-model="selectedReservation"
-          :aria-label="t('VIARI.ORDER')"
-        >
-          <option
-            v-for="item in relatedReservations"
-            :key="item.id"
-            :value="item.id"
-          >
-            {{ item.codigo || item.id }}
-          </option>
-        </select>
-        <ol
-          v-if="stage !== 'payment'"
-          class="m-0 flex list-none flex-col gap-2 p-0"
-        >
-          <li
-            v-for="item in items"
-            :key="item.id"
-            class="rounded-lg border border-n-weak p-2"
-          >
-            <p class="m-0 font-medium">
-              {{
-                item.produtoNome ||
-                item.produto?.nome ||
-                item.agenda?.produto?.nome ||
-                item.nome
-              }}
-            </p>
-            <p class="m-0 text-xs text-n-slate-11">
-              {{ date(item.data) }} {{ item.horario || '' }}
-            </p>
-            <p class="m-0 text-xs">
-              {{
-                pax
-                  .map(
-                    type => type.toUpperCase() + ' ' + (item['qtd' + type] ?? 0)
-                  )
-                  .join(' · ')
-              }}
-              <span class="ms-2">{{ t('VIARI.PAX') }} {{ item.totalPax }}</span>
-            </p>
-            <p v-if="item.status" class="m-0 text-xs">
-              {{
-                item.status === 'cancelada'
-                  ? t('VIARI.CANCELED_ACTIVITY')
-                  : item.status === 'noshow'
-                    ? t('VIARI.NO_SHOW_ACTIVITY')
-                    : item.status
-              }}
-            </p>
-            <p
-              v-if="['cancelada', 'noshow'].includes(item.status)"
-              class="m-0 text-end font-medium"
-            >
-              {{ t('VIARI.RETENTION_FINANCIAL') }}
-              {{ money(item.valorFinanceiro) }}
-            </p>
-            <p v-else-if="stage !== 'quote'" class="m-0 text-end font-medium">
-              {{ t('VIARI.CURRENT_AMOUNT') }} {{ money(item.valor) }}
-            </p>
-            <dl class="m-0 grid grid-cols-2 gap-1 text-xs">
-              <dt>
-                {{
-                  ['cancelada', 'noshow'].includes(item.status)
-                    ? t('VIARI.RECORDED_PIX')
-                    : t('VIARI.PIX_CASH')
-                }}
-              </dt>
-              <dd class="m-0 text-end">{{ money(item.valorPix) }}</dd>
-              <dt>
-                {{
-                  ['cancelada', 'noshow'].includes(item.status)
-                    ? t('VIARI.RECORDED_CARD')
-                    : t('VIARI.CARD_OTHER')
-                }}
-              </dt>
-              <dd class="m-0 text-end">{{ money(item.valorNormal) }}</dd>
-            </dl>
-          </li>
-        </ol>
-        <dl class="m-0 grid grid-cols-2 gap-1 rounded-lg bg-n-alpha-2 p-2">
-          <template v-if="stage !== 'quote' || totals?.condicao">
-            <dt>{{ t('VIARI.EFFECTIVE_TOTAL') }}</dt>
-            <dd class="m-0 text-end">{{ money(totals?.total) }}</dd>
-          </template>
-          <dt>
-            {{
-              stage === 'payment'
-                ? t('VIARI.RECORDED_CARD')
-                : t('VIARI.CARD_OTHER')
-            }}
-          </dt>
-          <dd class="m-0 text-end">{{ money(totals?.totalNormal) }}</dd>
-          <dt>
-            {{
-              stage === 'payment'
-                ? t('VIARI.RECORDED_PIX')
-                : t('VIARI.PIX_CASH')
-            }}
-          </dt>
-          <dd class="m-0 text-end">{{ money(totals?.totalPix) }}</dd>
-          <dt>{{ t('VIARI.TOTAL_PAID') }}</dt>
-          <dd class="m-0 text-end">{{ money(totals?.pago) }}</dd>
-          <dt>{{ t('VIARI.BALANCE') }}</dt>
-          <dd class="m-0 text-end">{{ money(totals?.saldo) }}</dd>
-        </dl>
-        <template v-if="stage === 'payment'">
-          <dl
-            class="m-0 grid grid-cols-2 gap-1 rounded-lg border border-n-weak p-2"
-          >
-            <dt>{{ t('VIARI.PIX_BALANCE') }}</dt>
-            <dd class="m-0 text-end">{{ money(totals?.saldoPix) }}</dd>
-            <dt>{{ t('VIARI.CARD_BALANCE') }}</dt>
-            <dd class="m-0 text-end">{{ money(totals?.saldoCartao) }}</dd>
-            <dt>{{ t('VIARI.APPLICABLE_PIX_TOTAL') }}</dt>
-            <dd class="m-0 text-end">{{ money(totals?.totalPixAplicavel) }}</dd>
-          </dl>
-          <p
-            v-if="totals?.condicao === 'normal'"
-            role="status"
-            class="m-0 text-xs"
-          >
-            {{ t('VIARI.NORMAL_APPLIED') }}
-          </p>
-        </template>
+        <span class="font-medium text-n-slate-12">
+          {{ t('VIARI.OPERATOR') }}
+        </span>
+        {{ context.agentName || '—' }}
+        <span v-if="context.viariActor?.nome">
+          {{ OPERATOR_SEPARATOR }} {{ context.viariActor.nome }}
+        </span>
+      </div>
+      <template v-if="context && !context.clienteId">
+        <p class="m-0">{{ t('VIARI.LINK_REQUIRED') }}</p>
         <button
           type="button"
           class="text-start text-n-brand"
           @click="
-            run(signal =>
-              openNative(
-                stage === 'quote'
-                  ? 'orcamento'
-                  : stage === 'payment'
-                    ? 'pagamento'
-                    : activeNegotiation.tipo === 'reserva'
-                      ? 'reserva'
-                      : 'os',
-                signal
-              )
-            )
+            linking = true;
+            run(find);
           "
         >
-          {{ t('VIARI.OPEN_NATIVE') }}
+          {{ t('VIARI.SEARCH') }}
         </button>
         <button
-          v-if="
-            stage === 'quote' &&
-            negotiation.orcamentoIds.length &&
-            activeNegotiation?.status === 'rascunho' &&
-            can('orcamento_enviar')
-          "
+          v-if="can('cliente_criar')"
           type="button"
           class="text-start text-n-brand"
-          @click="run(prepare)"
+          @click="run(signal => openNative('cliente_criar', signal))"
         >
-          {{ t('VIARI.MARK_PROPOSAL_SENT') }}
-        </button>
-        <button
-          v-if="
-            stage === 'quote' &&
-            activeNegotiation?.orcamentoIds.length &&
-            can('orcamento_texto')
-          "
-          type="button"
-          class="text-start text-n-brand"
-          @click="run(copyProposal)"
-        >
-          {{ t('VIARI.COPY_PROPOSAL') }}
-        </button>
-        <p v-if="copiedProposal" role="status" class="m-0 text-xs">
-          {{ t('VIARI.PROPOSAL_COPIED') }}
-        </p>
-        <button
-          v-if="proposal"
-          type="button"
-          class="text-start text-n-brand"
-          @click="emitter.emit(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, proposal)"
-        >
-          {{ t('VIARI.COMPOSER') }}
+          {{ t('VIARI.NEW_CUSTOMER') }}
         </button>
       </template>
+      <template v-if="detail">
+        <header class="flex items-center justify-between gap-2">
+          <strong class="truncate">{{ detail.cliente.nome }}</strong>
+          <button
+            v-if="can('cliente_editar')"
+            type="button"
+            class="text-n-brand"
+            @click="run(signal => openNative('cliente', signal))"
+          >
+            {{ t('VIARI.EDIT') }}
+          </button>
+        </header>
+        <label class="flex flex-col gap-1">
+          <span class="text-xs text-n-slate-11">{{
+            t('VIARI.NEGOTIATION')
+          }}</span>
+          <select
+            :value="selected"
+            class="w-full min-w-0"
+            @change="selectNegotiation($event.target.value)"
+          >
+            <option v-if="!negotiations.length" value="">
+              {{ t('VIARI.NO_QUOTES') }}
+            </option>
+            <option
+              v-for="item in negotiations"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.codigo || item.id }} ·
+              {{ item.status || date(item.passeios[0]?.data) }}
+            </option>
+          </select>
+        </label>
+        <button
+          v-if="can('orcamento_criar')"
+          type="button"
+          class="text-start text-n-brand"
+          @click="run(signal => openNative('orcamento_novo', signal))"
+        >
+          {{ t('VIARI.QUOTE') }}
+        </button>
+        <button
+          v-if="can('reserva_criar')"
+          type="button"
+          class="text-start text-n-brand"
+          @click="run(signal => openNative('reserva_criar', signal))"
+        >
+          {{ t('VIARI.NEW_ORDER') }}
+        </button>
+        <template v-if="negotiation">
+          <nav class="flex gap-2" :aria-label="t('VIARI.STAGES')">
+            <button
+              type="button"
+              :disabled="!negotiation.orcamentoIds.length"
+              :aria-current="stage === 'quote' ? 'step' : undefined"
+              class="text-n-brand"
+              @click="stage = 'quote'"
+            >
+              {{ t('VIARI.QUOTE_STAGE') }}
+            </button>
+            <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
+            <button
+              type="button"
+              :disabled="
+                !negotiation.grupoIds.length && !negotiation.reservaIds.length
+              "
+              :aria-current="stage === 'order' ? 'step' : undefined"
+              class="text-n-brand disabled:opacity-50"
+              @click="stage = 'order'"
+            >
+              {{ t('VIARI.ORDER') }}
+            </button>
+            <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
+            <button
+              type="button"
+              :disabled="
+                !negotiation.grupoIds.length && !negotiation.reservaIds.length
+              "
+              :aria-current="stage === 'payment' ? 'step' : undefined"
+              class="text-n-brand disabled:opacity-50"
+              @click="stage = 'payment'"
+            >
+              {{ t('VIARI.PAYMENT_STAGE') }}
+            </button>
+          </nav>
+          <select
+            v-if="stage !== 'quote' && negotiation.grupoIds.length > 1"
+            v-model="selectedGroup"
+            :aria-label="t('VIARI.ORDER')"
+          >
+            <option v-for="id in negotiation.grupoIds" :key="id" :value="id">
+              {{
+                negotiations.find(
+                  item => item.tipo === 'os' && item.grupoId === id
+                )?.codigo || id
+              }}
+            </option>
+          </select>
+          <select
+            v-if="stage === 'quote' && relatedQuotes.length > 1"
+            v-model="selectedQuote"
+            :aria-label="t('VIARI.QUOTE_STAGE')"
+          >
+            <option
+              v-for="item in relatedQuotes"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.codigo || item.id }}
+            </option>
+          </select>
+          <select
+            v-if="
+              stage !== 'quote' &&
+              !negotiation.grupoIds.length &&
+              relatedReservations.length > 1
+            "
+            v-model="selectedReservation"
+            :aria-label="t('VIARI.ORDER')"
+          >
+            <option
+              v-for="item in relatedReservations"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.codigo || item.id }}
+            </option>
+          </select>
+          <ol
+            v-if="stage !== 'payment'"
+            class="m-0 flex list-none flex-col gap-2 p-0"
+          >
+            <li
+              v-for="item in items"
+              :key="item.id"
+              class="rounded-lg border border-n-weak p-2"
+            >
+              <p class="m-0 font-medium">
+                {{
+                  item.produtoNome ||
+                  item.produto?.nome ||
+                  item.agenda?.produto?.nome ||
+                  item.nome
+                }}
+              </p>
+              <p class="m-0 text-xs text-n-slate-11">
+                {{ date(item.data) }} {{ item.horario || '' }}
+              </p>
+              <p class="m-0 text-xs">
+                {{
+                  pax
+                    .map(
+                      type =>
+                        type.toUpperCase() + ' ' + (item['qtd' + type] ?? 0)
+                    )
+                    .join(' · ')
+                }}
+                <span class="ms-2">
+                  {{ t('VIARI.PAX') }} {{ item.totalPax }}
+                </span>
+              </p>
+              <p v-if="item.status" class="m-0 text-xs">
+                {{
+                  item.status === 'cancelada'
+                    ? t('VIARI.CANCELED_ACTIVITY')
+                    : item.status === 'noshow'
+                      ? t('VIARI.NO_SHOW_ACTIVITY')
+                      : item.status
+                }}
+              </p>
+              <p
+                v-if="['cancelada', 'noshow'].includes(item.status)"
+                class="m-0 text-end font-medium"
+              >
+                {{ t('VIARI.RETENTION_FINANCIAL') }}
+                {{ money(item.valorFinanceiro) }}
+              </p>
+              <p v-else-if="stage !== 'quote'" class="m-0 text-end font-medium">
+                {{ t('VIARI.CURRENT_AMOUNT') }} {{ money(item.valor) }}
+              </p>
+              <dl class="m-0 grid grid-cols-2 gap-1 text-xs">
+                <dt>
+                  {{
+                    ['cancelada', 'noshow'].includes(item.status)
+                      ? t('VIARI.RECORDED_PIX')
+                      : t('VIARI.PIX_CASH')
+                  }}
+                </dt>
+                <dd class="m-0 text-end">{{ money(item.valorPix) }}</dd>
+                <dt>
+                  {{
+                    ['cancelada', 'noshow'].includes(item.status)
+                      ? t('VIARI.RECORDED_CARD')
+                      : t('VIARI.CARD_OTHER')
+                  }}
+                </dt>
+                <dd class="m-0 text-end">{{ money(item.valorNormal) }}</dd>
+              </dl>
+            </li>
+          </ol>
+          <dl class="m-0 grid grid-cols-2 gap-1 rounded-lg bg-n-alpha-2 p-2">
+            <template v-if="stage !== 'quote' || totals?.condicao">
+              <dt>{{ t('VIARI.EFFECTIVE_TOTAL') }}</dt>
+              <dd class="m-0 text-end">{{ money(totals?.total) }}</dd>
+            </template>
+            <dt>
+              {{
+                stage === 'payment'
+                  ? t('VIARI.RECORDED_CARD')
+                  : t('VIARI.CARD_OTHER')
+              }}
+            </dt>
+            <dd class="m-0 text-end">{{ money(totals?.totalNormal) }}</dd>
+            <dt>
+              {{
+                stage === 'payment'
+                  ? t('VIARI.RECORDED_PIX')
+                  : t('VIARI.PIX_CASH')
+              }}
+            </dt>
+            <dd class="m-0 text-end">{{ money(totals?.totalPix) }}</dd>
+            <dt>{{ t('VIARI.TOTAL_PAID') }}</dt>
+            <dd class="m-0 text-end">{{ money(totals?.pago) }}</dd>
+            <dt>{{ t('VIARI.BALANCE') }}</dt>
+            <dd class="m-0 text-end">{{ money(totals?.saldo) }}</dd>
+          </dl>
+          <dl
+            v-if="
+              activeNegotiation?.gerencial?.vendedorNome ||
+              activeNegotiation?.gerencial?.criadoEm
+            "
+            class="m-0 grid grid-cols-2 gap-1 rounded-lg border border-n-weak px-2.5 py-2 text-xs"
+          >
+            <template v-if="activeNegotiation?.gerencial?.vendedorNome">
+              <dt class="text-n-slate-11">{{ t('VIARI.CREATED_BY') }}</dt>
+              <dd class="m-0 text-end font-medium">
+                {{ activeNegotiation.gerencial.vendedorNome }}
+              </dd>
+            </template>
+            <template v-if="activeNegotiation?.gerencial?.criadoEm">
+              <dt class="text-n-slate-11">{{ t('VIARI.CREATED_AT') }}</dt>
+              <dd class="m-0 text-end">
+                {{ dateTime(activeNegotiation.gerencial.criadoEm) }}
+              </dd>
+            </template>
+          </dl>
+          <template v-if="stage === 'payment'">
+            <dl
+              class="m-0 grid grid-cols-2 gap-1 rounded-lg border border-n-weak p-2"
+            >
+              <dt>{{ t('VIARI.PIX_BALANCE') }}</dt>
+              <dd class="m-0 text-end">{{ money(totals?.saldoPix) }}</dd>
+              <dt>{{ t('VIARI.CARD_BALANCE') }}</dt>
+              <dd class="m-0 text-end">{{ money(totals?.saldoCartao) }}</dd>
+              <dt>{{ t('VIARI.APPLICABLE_PIX_TOTAL') }}</dt>
+              <dd class="m-0 text-end">
+                {{ money(totals?.totalPixAplicavel) }}
+              </dd>
+            </dl>
+            <p
+              v-if="totals?.condicao === 'normal'"
+              role="status"
+              class="m-0 text-xs"
+            >
+              {{ t('VIARI.NORMAL_APPLIED') }}
+            </p>
+          </template>
+          <button
+            type="button"
+            class="text-start text-n-brand"
+            @click="
+              run(signal =>
+                openNative(
+                  stage === 'quote'
+                    ? 'orcamento'
+                    : stage === 'payment'
+                      ? 'pagamento'
+                      : activeNegotiation.tipo === 'reserva'
+                        ? 'reserva'
+                        : 'os',
+                  signal
+                )
+              )
+            "
+          >
+            {{ t('VIARI.OPEN_NATIVE') }}
+          </button>
+          <button
+            v-if="
+              stage === 'quote' &&
+              negotiation.orcamentoIds.length &&
+              activeNegotiation?.status === 'rascunho' &&
+              can('orcamento_enviar')
+            "
+            type="button"
+            class="text-start text-n-brand"
+            @click="run(prepare)"
+          >
+            {{ t('VIARI.MARK_PROPOSAL_SENT') }}
+          </button>
+          <button
+            v-if="
+              stage === 'quote' &&
+              activeNegotiation?.orcamentoIds.length &&
+              can('orcamento_texto')
+            "
+            type="button"
+            class="text-start text-n-brand"
+            @click="run(copyProposal)"
+          >
+            {{ t('VIARI.COPY_PROPOSAL') }}
+          </button>
+          <p v-if="copiedProposal" role="status" class="m-0 text-xs">
+            {{ t('VIARI.PROPOSAL_COPIED') }}
+          </p>
+          <button
+            v-if="proposal"
+            type="button"
+            class="text-start text-n-brand"
+            @click="emitter.emit(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, proposal)"
+          >
+            {{ t('VIARI.COMPOSER') }}
+          </button>
+        </template>
+      </template>
+      <div
+        v-if="auditEvents.length"
+        class="flex flex-col gap-1.5 rounded-lg border border-n-weak bg-n-alpha-1 p-2.5 text-xs"
+      >
+        <p class="m-0 font-semibold text-n-slate-12">
+          {{ t('VIARI.TAGS_AUDIT') }}
+        </p>
+        <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+          <li
+            v-for="item in auditEvents"
+            :key="item.event"
+            class="flex flex-col gap-0.5 rounded border border-n-weak bg-n-background px-2 py-1.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-n-slate-12">
+                {{ eventLabel(item.event) }}
+              </span>
+              <span
+                class="rounded bg-n-alpha-2 px-1.5 py-0.5 font-mono text-[11px] text-n-brand"
+              >
+                #{{ item.tag }}
+              </span>
+            </div>
+            <p class="m-0 text-[11px] text-n-slate-11">
+              {{ t('VIARI.TAG_APPLIED_AT') }}: {{ dateTime(item.applied_at) }}
+              <span v-if="item.vendedor_nome || item.actor_name">
+                · {{ item.vendedor_nome || item.actor_name }}
+              </span>
+            </p>
+          </li>
+        </ul>
+      </div>
+      <button
+        type="button"
+        class="text-start text-n-brand"
+        @click="run(refresh)"
+      >
+        {{ t('VIARI.REFRESH') }}
+      </button>
     </template>
-    <button type="button" class="text-start text-n-brand" @click="run(refresh)">
-      {{ t('VIARI.REFRESH') }}
-    </button>
     <dialog
       ref="linkingDialog"
       class="fixed inset-0 z-50 rounded-xl border border-n-weak bg-n-background p-4"
@@ -660,7 +799,7 @@ onMounted(() => run(refresh));
       </div>
     </dialog>
     <NativeModal
-      v-if="session"
+      v-if="session && !inlineNative"
       :session="session"
       @saved="savedNative"
       @navigate="navigateNative"
