@@ -11,10 +11,12 @@ import { useI18n } from 'vue-i18n';
 
 import MessageFormatter from 'shared/helpers/MessageFormatter.js';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
-import { MESSAGE_VARIANTS, ORIENTATION } from '../constants';
+import { CONTENT_TYPES, MESSAGE_VARIANTS, ORIENTATION } from '../constants';
+import { isStickerAttachment } from '../helpers/sticker';
 
 const props = defineProps({
   hideMeta: { type: Boolean, default: false },
+  transparent: { type: Boolean, default: false },
 });
 
 const {
@@ -72,9 +74,11 @@ const flexOrientationClass = computed(() => {
 });
 
 const messageClass = computed(() => {
-  const baseClass = isDeletedByCustomer.value
-    ? 'bg-n-slate-3 text-n-slate-12'
-    : varaintBaseMap[variant.value];
+  const baseClass = (() => {
+    if (props.transparent) return 'bg-transparent text-n-slate-12';
+    if (isDeletedByCustomer.value) return 'bg-n-slate-3 text-n-slate-12';
+    return varaintBaseMap[variant.value];
+  })();
   const classToApply = [baseClass];
 
   if (variant.value !== MESSAGE_VARIANTS.ACTIVITY) {
@@ -100,13 +104,21 @@ const shouldShowMeta = computed(
 );
 
 const replyToPreview = computed(() => {
-  if (!inReplyTo) return '';
+  if (!inReplyTo?.value) return '';
 
-  const { content, attachments } = inReplyTo.value;
+  const { content, contentType, content_type, attachments } = inReplyTo.value;
+  const resolvedContentType = contentType ?? content_type;
 
+  if (resolvedContentType === CONTENT_TYPES.STICKER) {
+    return t('CHAT_LIST.ATTACHMENTS.sticker.CONTENT');
+  }
   if (content) return new MessageFormatter(content).formattedMessage;
   if (attachments?.length) {
     const firstAttachment = attachments[0];
+    if (isStickerAttachment(firstAttachment)) {
+      return t('CHAT_LIST.ATTACHMENTS.sticker.CONTENT');
+    }
+
     const fileType = firstAttachment.fileType ?? firstAttachment.file_type;
 
     return t(`CHAT_LIST.ATTACHMENTS.${fileType}.CONTENT`);
@@ -128,7 +140,8 @@ const replyToPreview = computed(() => {
   >
     <div
       v-if="inReplyTo"
-      class="p-2 -mx-1 mb-2 rounded-lg cursor-pointer bg-n-alpha-black1"
+      class="p-2 mb-2 rounded-lg cursor-pointer bg-n-alpha-black1"
+      :class="{ '-mx-1': !transparent }"
       @click="scrollToMessage"
     >
       <div

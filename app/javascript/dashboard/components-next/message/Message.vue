@@ -28,6 +28,7 @@ import Avatar from 'next/avatar/Avatar.vue';
 import TextBubble from './bubbles/Text/Index.vue';
 import ActivityBubble from './bubbles/Activity.vue';
 import ImageBubble from './bubbles/Image.vue';
+import StickerBubble from './bubbles/Sticker.vue';
 import FileBubble from './bubbles/File.vue';
 import AudioBubble from './bubbles/Audio.vue';
 import VideoBubble from './bubbles/Video.vue';
@@ -52,6 +53,11 @@ import ForwardedEmailBanner from './forward/ForwardedEmailBanner.vue';
 import ContextMenu from 'dashboard/modules/conversations/components/MessageContextMenu.vue';
 import { useBranding } from 'shared/composables/useBranding';
 import { useTranslations } from 'dashboard/composables/useTranslations';
+import {
+  getRyzeExternalErrorKey,
+  isStickerMessage,
+  RYZE_STICKER_ERROR_KEYS,
+} from './helpers/sticker';
 
 /**
  * @typedef {Object} Attachment
@@ -163,6 +169,8 @@ const route = useRoute();
 const inboxGetter = useMapGetter('inboxes/getInbox');
 const inbox = computed(() => inboxGetter.value(props.inboxId) || {});
 const isOnChatwootCloud = useMapGetter('globalConfig/isOnChatwootCloud');
+const currentRole = useMapGetter('getCurrentRole');
+const isAdmin = computed(() => currentRole.value === 'administrator');
 const { replaceInstallationName } = useBranding();
 const autoTranslate = useMapGetter('getAutoTranslate');
 const translationState = useMapGetter('getMessageTranslationState');
@@ -335,6 +343,15 @@ const shouldShowAvatar = computed(() => {
   return true;
 });
 
+const isSticker = computed(() =>
+  isStickerMessage({
+    contentType: props.contentType,
+    content: props.content,
+    attachments: props.attachments,
+    channelType: inbox.value?.channel_type ?? inbox.value?.channelType,
+  })
+);
+
 const componentToRender = computed(() => {
   if (props.isEmailInbox && !props.private) {
     const emailInboxTypes = [MESSAGE_TYPES.INCOMING, MESSAGE_TYPES.OUTGOING];
@@ -386,6 +403,8 @@ const componentToRender = computed(() => {
 
     if (fileType === ATTACHMENT_TYPES.FALLBACK) return FallbackBubble;
 
+    if (isSticker.value) return StickerBubble;
+
     if (!props.content) {
       if (fileType === ATTACHMENT_TYPES.IMAGE) return ImageBubble;
       if (fileType === ATTACHMENT_TYPES.FILE) return FileBubble;
@@ -417,20 +436,25 @@ const isForwardedEmail = computed(
   () => !!props.contentAttributes?.forwardedMessageId && !isMessageDeleted.value
 );
 
+const externalErrorCode = computed(
+  () => props.contentAttributes?.externalError
+);
+
+const isSpecificRyzeError = computed(
+  () =>
+    Boolean(externalErrorCode.value) &&
+    Object.hasOwn(RYZE_STICKER_ERROR_KEYS, externalErrorCode.value)
+);
+
 const deliveryUnconfirmed = computed(
-  () => props.contentAttributes?.externalError === 'ryze_delivery_unknown'
+  () => externalErrorCode.value === 'ryze_delivery_unknown'
 );
 
 const messageError = computed(() => {
-  if (deliveryUnconfirmed.value) {
-    return t('CONVERSATION.RYZE_SEND_UNCONFIRMED');
-  }
-  if (props.contentAttributes?.externalError === 'ryze_delivery_failed') {
-    return t('CONVERSATION.RYZE_SEND_FAILED');
-  }
-  return (
-    props.contentAttributes?.externalError || t('CONVERSATION.MESSAGE_ERROR')
-  );
+  const errorKey = getRyzeExternalErrorKey(externalErrorCode.value);
+  if (errorKey) return t(errorKey);
+
+  return externalErrorCode.value || t('CONVERSATION.MESSAGE_ERROR');
 });
 
 const shouldShowWhatsappReferral = computed(
@@ -447,6 +471,7 @@ const payloadForContextMenu = computed(() => {
     originalContent: props.content,
     createdAt: props.createdAt,
     conversation_id: props.conversationId,
+    attachments: props.attachments,
   };
 });
 
@@ -505,6 +530,11 @@ const contextMenuEnabledOptions = computed(() => {
       !props.private &&
       !isFailedOrProcessing &&
       !isMessageDeleted.value,
+    saveSticker:
+      isAdmin.value &&
+      isSticker.value &&
+      !isMessageDeleted.value &&
+      !isFailedOrProcessing,
     report:
       isOnChatwootCloud.value &&
       isCaptainMessage.value &&
@@ -738,6 +768,7 @@ provideMessageContext({
         :error="messageError"
         :has-pending-files="hasPendingFiles"
         :delivery-unconfirmed="deliveryUnconfirmed"
+        :show-error-inline="isSpecificRyzeError"
         @retry="emit('retry')"
       />
       <div
@@ -751,6 +782,7 @@ provideMessageContext({
           :message="payloadForContextMenu"
           :hide-button="
             !contextMenuEnabledOptions.edit &&
+            !contextMenuEnabledOptions.saveSticker &&
             !(
               ryzeDeleteScopes &&
               contextMenuEnabledOptions.delete &&

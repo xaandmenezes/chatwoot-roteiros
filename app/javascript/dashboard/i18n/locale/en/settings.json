@@ -307,6 +307,7 @@
     },
     "MEDIA": {
       "IMAGE_UNAVAILABLE": "This image is no longer available.",
+      "STICKER_UNAVAILABLE": "This sticker is no longer available.",
       "LOADING_FAILED": "Loading failed"
     }
   },
@@ -355,6 +356,7 @@
     "NOTIFICATIONS": "Notifications",
     "CANNED_RESPONSES": "Canned Responses",
     "CATALOGS": "Catalogs",
+    "STICKERS": "Stickers",
     "INTEGRATIONS": "Integrations",
     "DATA": "Data",
     "PROFILE_SETTINGS": "Profile Settings",

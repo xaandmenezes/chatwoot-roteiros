@@ -110,6 +110,9 @@
       },
       "embed": {
         "CONTENT": "Conteúdo incorporado"
+      },
+      "sticker": {
+        "CONTENT": "Figurinha"
       }
     },
     "CHAT_SORT_BY_FILTER": {

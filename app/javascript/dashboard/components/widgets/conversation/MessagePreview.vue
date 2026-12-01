@@ -2,6 +2,7 @@
 import { MESSAGE_TYPE } from 'widget/helpers/constants';
 import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
 import { ATTACHMENT_ICONS } from 'shared/constants/messages';
+import { isStickerPreview } from 'dashboard/components-next/message/helpers/sticker';
 
 export default {
   name: 'MessagePreview',
@@ -44,7 +45,7 @@ export default {
       return this.getPlainText(subject || this.message.content);
     },
     lastMessageFileType() {
-      const [{ file_type: fileType } = {}] = this.message.attachments;
+      const [{ file_type: fileType } = {}] = this.message.attachments || [];
       return fileType;
     },
     attachmentIcon() {
@@ -54,7 +55,7 @@ export default {
       return `CHAT_LIST.ATTACHMENTS.${this.lastMessageFileType}.CONTENT`;
     },
     isMessageSticker() {
-      return this.message && this.message.content_type === 'sticker';
+      return isStickerPreview(this.message);
     },
   },
 };
@@ -82,13 +83,13 @@ export default {
         icon="info"
       />
     </template>
-    <span v-if="message.content && isMessageSticker">
+    <span v-if="isMessageSticker">
       <fluent-icon
         size="16"
         class="-mt-0.5 align-middle inline-block text-n-slate-11"
         icon="image"
       />
-      {{ $t('CHAT_LIST.ATTACHMENTS.image.CONTENT') }}
+      {{ $t('CHAT_LIST.ATTACHMENTS.sticker.CONTENT') }}
     </span>
     <span v-else-if="message.content">
       {{ parsedLastMessage }}

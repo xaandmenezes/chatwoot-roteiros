@@ -402,6 +402,13 @@
     "RYZE_SEND_UNCONFIRMED": "The WhatsApp delivery could not be confirmed. Check the chat before sending this message again.",
     "RYZE_SEND_FAILED": "WhatsApp rejected this message. You can try sending it again.",
     "RYZE_DELIVERY_STATUS_UNKNOWN": "Delivery unconfirmed",
+    "RYZE_STICKER_ERRORS": {
+      "TOO_LARGE": "Sticker file exceeds WhatsApp's size limit.",
+      "INVALID_STICKER": "WhatsApp rejected this file as an invalid sticker.",
+      "DISCONNECTED": "WhatsApp instance is disconnected. Reconnect and try again.",
+      "DOWNLOAD_FAILED": "WhatsApp could not download the sticker image.",
+      "PUBLIC_URL_UNAVAILABLE": "A public HTTPS URL is required to deliver this sticker."
+    },
     "RYZE_HISTORY": {
       "LOAD_OLDER": "Load older WhatsApp messages",
       "NO_MORE": "No older messages available",
@@ -457,6 +464,7 @@
       "COPY": "Copy",
       "REPLY_TO": "Reply to this message",
       "FORWARD_EMAIL": "Forward email",
+      "SAVE_STICKER": "Save to sticker library",
       "DELETE": "Delete",
       "CREATE_A_CANNED_RESPONSE": "Add to canned responses",
       "TRANSLATE": "Translate",
