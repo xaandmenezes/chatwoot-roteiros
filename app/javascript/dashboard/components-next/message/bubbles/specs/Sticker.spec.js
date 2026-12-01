@@ -7,7 +7,7 @@ import { withFullI18n } from 'test-i18n';
 import StickerBubble from '../Sticker.vue';
 import SaveStickerDialog from 'dashboard/components/widgets/conversation/Stickers/SaveStickerDialog.vue';
 import { provideMessageContext } from '../../provider.js';
-import { ORIENTATION } from '../../constants';
+import { MESSAGE_STATUS, ORIENTATION } from '../../constants';
 
 withFullI18n('en');
 
@@ -41,6 +41,7 @@ const mountStickerBubble = ({
     height: 512,
   },
   contentAttributes = {},
+  status = MESSAGE_STATUS.SENT,
 } = {}) => {
   const store = createStore({
     getters: {
@@ -57,6 +58,7 @@ const mountStickerBubble = ({
         conversationId: ref(71),
         attachments: ref([attachment]),
         contentAttributes: ref(contentAttributes),
+        status: ref(status),
         inReplyTo: ref(null),
         shouldGroupWithNext: ref(false),
         isCaptainMessage: ref(false),
@@ -160,7 +162,7 @@ describe('Sticker bubble', () => {
     });
   });
 
-  it('allows administrators to open SaveStickerDialog and hides it for agents or deleted messages', async () => {
+  it('allows administrators to open SaveStickerDialog and hides it for agents, deleted, failed, or pending messages', async () => {
     const agentWrapper = mountStickerBubble({ role: 'agent' });
     expect(
       agentWrapper.find('button[aria-label="Save to library"]').exists()
@@ -172,6 +174,22 @@ describe('Sticker bubble', () => {
     });
     expect(
       deletedWrapper.find('button[aria-label="Save to library"]').exists()
+    ).toBe(false);
+
+    const failedWrapper = mountStickerBubble({
+      role: 'administrator',
+      status: MESSAGE_STATUS.FAILED,
+    });
+    expect(
+      failedWrapper.find('button[aria-label="Save to library"]').exists()
+    ).toBe(false);
+
+    const pendingWrapper = mountStickerBubble({
+      role: 'administrator',
+      status: MESSAGE_STATUS.PROGRESS,
+    });
+    expect(
+      pendingWrapper.find('button[aria-label="Save to library"]').exists()
     ).toBe(false);
 
     const adminWrapper = mountStickerBubble({ role: 'administrator' });

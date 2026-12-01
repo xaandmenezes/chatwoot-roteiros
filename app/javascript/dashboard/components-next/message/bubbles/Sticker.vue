@@ -5,6 +5,7 @@ import { downloadFile } from '@chatwoot/utils';
 import { useAlert } from 'dashboard/composables';
 import { useLoadWithRetry } from 'dashboard/composables/loadWithRetry';
 import { useMapGetter } from 'dashboard/composables/store';
+import { MESSAGE_STATUS } from '../constants';
 import { useMessageContext } from '../provider.js';
 import BaseBubble from './Base.vue';
 import Button from 'next/button/Button.vue';
@@ -18,6 +19,7 @@ const {
   conversationId,
   attachments,
   contentAttributes,
+  status,
 } = useMessageContext();
 
 const currentRole = useMapGetter('getCurrentRole');
@@ -25,8 +27,17 @@ const isAdmin = computed(() => currentRole.value === 'administrator');
 const isMessageDeleted = computed(() =>
   Boolean(contentAttributes?.value?.deleted)
 );
+const isFailedOrProcessing = computed(
+  () =>
+    status?.value === MESSAGE_STATUS.FAILED ||
+    status?.value === MESSAGE_STATUS.PROGRESS
+);
 const canSaveToLibrary = computed(
-  () => isAdmin.value && !isMessageDeleted.value && Boolean(messageId?.value)
+  () =>
+    isAdmin.value &&
+    !isMessageDeleted.value &&
+    !isFailedOrProcessing.value &&
+    Boolean(messageId?.value)
 );
 
 const attachment = computed(() => attachments.value?.[0] || {});
