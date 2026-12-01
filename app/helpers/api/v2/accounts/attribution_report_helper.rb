@@ -11,7 +11,7 @@ module Api::V2::Accounts::AttributionReportHelper
 
   def attribution_params
     permitted = params.permit(
-      :since, :until, :group_by, :attribution_scope, :origin_channel,
+      :since, :until, :group_by, :date_mode, :attribution_scope, :origin_channel,
       :assignee_id, :label, :sort_by, :sort_order, :page, :per_page,
       :timezone, :timezone_offset, inbox_ids: []
     ).to_h.symbolize_keys

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { addDays, format, fromUnixTime, subDays } from 'date-fns';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
@@ -22,7 +23,7 @@ import Select from 'dashboard/components-next/select/Select.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import BarChart from 'shared/components/charts/BarChart.vue';
 import ReportHeader from './components/ReportHeader.vue';
-import ReportMetricCard from './components/ReportMetricCard.vue';
+import FunnelKpiCard from './components/FunnelKpiCard.vue';
 
 const DEFAULT_PER_PAGE = 25;
 const DEFAULT_SORT_BY = 'conversations_count';
@@ -47,6 +48,33 @@ const createEmptyReportData = () => ({
       tracked_link: 0,
       untracked: 0,
     },
+    total_leads: 0,
+    tracked_leads: 0,
+    tracking_rate: 0,
+    open_quote_count: 0,
+    converted_count: 0,
+    conversion_rate: 0,
+    previous: {
+      total_leads: 0,
+      tracked_leads: 0,
+      tracking_rate: 0,
+      open_quote_count: 0,
+      converted_count: 0,
+      conversion_rate: 0,
+    },
+    deltas: {
+      total_leads: 0,
+      tracked_leads: 0,
+      tracking_rate: 0,
+      open_quote_count: 0,
+      converted_count: 0,
+      conversion_rate: 0,
+    },
+  },
+  funnel: {
+    date_mode: 'cohort',
+    configured: true,
+    stages: [],
   },
   timeseries: [],
   rows: [],
@@ -54,10 +82,12 @@ const createEmptyReportData = () => ({
     total_rows: 0,
     page: 1,
     per_page: DEFAULT_PER_PAGE,
+    date_mode: 'cohort',
   },
 });
 
 const { t } = useI18n();
+const router = useRouter();
 const store = useStore();
 const { run, isPending } = useAbortableRequest();
 
@@ -67,6 +97,8 @@ const labels = useMapGetter('labels/getLabels');
 
 const dateRange = ref([subDays(new Date(), 6), new Date()]);
 const selectedRangeType = shallowRef(DATE_RANGE_TYPES.LAST_7_DAYS);
+const dateMode = shallowRef('cohort');
+const loadedDateMode = shallowRef('cohort');
 const groupBy = shallowRef('day');
 const loadedGroupBy = shallowRef('day');
 const attributionScope = shallowRef('session');
@@ -157,6 +189,7 @@ const labelOptions = computed(() => [
 
 const hasActiveFilters = computed(
   () =>
+    dateMode.value !== 'cohort' ||
     attributionScope.value !== 'session' ||
     groupBy.value !== 'day' ||
     originChannel.value !== 'all' ||
@@ -166,6 +199,10 @@ const hasActiveFilters = computed(
 );
 
 const summary = computed(() => reportData.value.summary || {});
+const funnel = computed(() => reportData.value.funnel || null);
+const isFunnelUnconfigured = computed(
+  () => Boolean(funnel.value) && funnel.value.configured === false
+);
 const rows = computed(() => reportData.value.rows || []);
 const totalRows = computed(() =>
   Number(reportData.value.meta?.total_rows || 0)
@@ -184,42 +221,88 @@ const formatDetailList = (values, totalCount) => {
     : list;
 };
 
+const totalLeadsValue = computed(() =>
+  Number(summary.value.total_leads ?? summary.value.total_conversations ?? 0)
+);
+const trackedLeadsValue = computed(() =>
+  Number(
+    summary.value.tracked_leads ?? summary.value.attributed_conversations ?? 0
+  )
+);
+const trackingRateValue = computed(() =>
+  Number(summary.value.tracking_rate ?? summary.value.attribution_rate ?? 0)
+);
+const openQuoteValue = computed(() =>
+  Number(summary.value.open_quote_count ?? 0)
+);
+const convertedValue = computed(() =>
+  Number(summary.value.converted_count ?? 0)
+);
+const conversionRateValue = computed(() =>
+  Number(summary.value.conversion_rate ?? 0)
+);
+const openQuoteShare = computed(() =>
+  totalLeadsValue.value > 0
+    ? (openQuoteValue.value / totalLeadsValue.value) * 100
+    : 0
+);
+const deltas = computed(() => summary.value.deltas || {});
+
 const kpiCards = computed(() => [
   {
-    key: 'total_conversations',
-    label: t('ATTRIBUTION_REPORTS.KPIS.TOTAL_CONVERSATIONS.LABEL'),
-    value: formatCount(summary.value.total_conversations),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.TOTAL_CONVERSATIONS.INFO'),
+    key: 'converted_count',
+    label: t('ATTRIBUTION_REPORTS.KPIS.CONVERTED.LABEL'),
+    value: formatCount(convertedValue.value),
+    infoText: t('ATTRIBUTION_REPORTS.KPIS.CONVERTED.INFO'),
+    subtitle: t('ATTRIBUTION_REPORTS.KPIS.OF_LEADS', {
+      rate: formatRate(conversionRateValue.value),
+    }),
+    delta: deltas.value.converted_count ?? null,
+    meterValue: conversionRateValue.value,
+    meterLabel: t('ATTRIBUTION_REPORTS.KPIS.CONVERTED.METER_LABEL'),
+    highlight: true,
   },
   {
-    key: 'attributed_conversations',
-    label: t('ATTRIBUTION_REPORTS.KPIS.ATTRIBUTED_LEADS.LABEL'),
-    value: formatCount(summary.value.attributed_conversations),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.ATTRIBUTED_LEADS.INFO'),
+    key: 'open_quote_count',
+    label: t('ATTRIBUTION_REPORTS.KPIS.OPEN_QUOTE.LABEL'),
+    value: formatCount(openQuoteValue.value),
+    infoText: t('ATTRIBUTION_REPORTS.KPIS.OPEN_QUOTE.INFO'),
+    subtitle: t('ATTRIBUTION_REPORTS.KPIS.OF_LEADS', {
+      rate: formatRate(openQuoteShare.value),
+    }),
+    delta: deltas.value.open_quote_count ?? null,
   },
   {
-    key: 'attribution_rate',
-    label: t('ATTRIBUTION_REPORTS.KPIS.ATTRIBUTION_RATE.LABEL'),
-    value: formatRate(summary.value.attribution_rate),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.ATTRIBUTION_RATE.INFO'),
+    key: 'tracked_leads',
+    label: t('ATTRIBUTION_REPORTS.KPIS.TRACKED_LEADS.LABEL'),
+    value: formatCount(trackedLeadsValue.value),
+    infoText: t('ATTRIBUTION_REPORTS.KPIS.TRACKED_LEADS.INFO'),
+    subtitle: t('ATTRIBUTION_REPORTS.KPIS.TRACKED_LEADS.SUBTITLE', {
+      rate: formatRate(trackingRateValue.value),
+    }),
+    delta: deltas.value.tracked_leads ?? null,
   },
   {
-    key: 'meta_ads',
-    label: t('ATTRIBUTION_REPORTS.KPIS.META_ADS.LABEL'),
-    value: formatCount(summary.value.by_channel?.meta_ads),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.META_ADS.INFO'),
+    key: 'total_leads',
+    label: t('ATTRIBUTION_REPORTS.KPIS.TOTAL_LEADS.LABEL'),
+    value: formatCount(totalLeadsValue.value),
+    infoText: t('ATTRIBUTION_REPORTS.KPIS.TOTAL_LEADS.INFO'),
+    subtitle: t('ATTRIBUTION_REPORTS.KPIS.TOTAL_LEADS.SUBTITLE', {
+      meta: formatCount(summary.value.by_channel?.meta_ads),
+      links: formatCount(summary.value.by_channel?.tracked_link),
+    }),
+    delta: deltas.value.total_leads ?? null,
   },
   {
-    key: 'tracked_link',
-    label: t('ATTRIBUTION_REPORTS.KPIS.TRACKED_LINKS.LABEL'),
-    value: formatCount(summary.value.by_channel?.tracked_link),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.TRACKED_LINKS.INFO'),
-  },
-  {
-    key: 'untracked',
-    label: t('ATTRIBUTION_REPORTS.KPIS.UNTRACKED.LABEL'),
-    value: formatCount(summary.value.by_channel?.untracked),
-    infoText: t('ATTRIBUTION_REPORTS.KPIS.UNTRACKED.INFO'),
+    key: 'conversion_rate',
+    label: t('ATTRIBUTION_REPORTS.KPIS.CONVERSION_RATE.LABEL'),
+    value: formatRate(conversionRateValue.value),
+    infoText: t('ATTRIBUTION_REPORTS.KPIS.CONVERSION_RATE.INFO'),
+    subtitle: t('ATTRIBUTION_REPORTS.KPIS.CONVERSION_RATE.SUBTITLE', {
+      converted: formatCount(convertedValue.value),
+      total: formatCount(totalLeadsValue.value),
+    }),
+    delta: deltas.value.conversion_rate ?? null,
   },
 ]);
 
@@ -234,49 +317,79 @@ const formatBucketCategory = timestamp => {
   return format(bucketDate, 'dd-MMM');
 };
 
-const channelSeries = computed(() => [
-  {
-    key: 'meta_ads',
-    label: t('ATTRIBUTION_REPORTS.CHANNELS.META_ADS'),
-    color: 'rgb(var(--blue-9))',
-    dotClass: 'bg-n-blue-9',
-  },
-  {
-    key: 'tracked_link',
-    label: t('ATTRIBUTION_REPORTS.CHANNELS.TRACKED_LINK'),
-    color: 'rgb(var(--teal-9))',
-    dotClass: 'bg-n-teal-9',
-  },
-  {
-    key: 'untracked',
-    label: t('ATTRIBUTION_REPORTS.CHANNELS.UNTRACKED'),
-    color: 'rgb(var(--slate-7))',
-    dotClass: 'bg-n-slate-7',
-  },
-]);
+const activeSeries = computed(() => {
+  if (loadedDateMode.value === 'closed_at') {
+    return [
+      {
+        key: 'converted',
+        label: t('ATTRIBUTION_REPORTS.CHART.SERIES.CONVERTED'),
+        color: 'rgb(var(--teal-9))',
+        dotClass: 'bg-n-teal-9',
+      },
+    ];
+  }
 
-const chartLegend = computed(() => channelSeries.value);
+  return [
+    {
+      key: 'converted',
+      label: t('ATTRIBUTION_REPORTS.CHART.SERIES.CONVERTED'),
+      color: 'rgb(var(--teal-9))',
+      dotClass: 'bg-n-teal-9',
+    },
+    {
+      key: 'open_quote',
+      label: t('ATTRIBUTION_REPORTS.CHART.SERIES.OPEN_QUOTE'),
+      color: 'rgb(var(--amber-9))',
+      dotClass: 'bg-n-amber-9',
+    },
+    {
+      key: 'other_leads',
+      label: t('ATTRIBUTION_REPORTS.CHART.SERIES.OTHER_LEADS'),
+      color: 'rgb(var(--blue-9))',
+      dotClass: 'bg-n-blue-9',
+    },
+  ];
+});
+
+const chartTitle = computed(() =>
+  loadedDateMode.value === 'closed_at'
+    ? t('ATTRIBUTION_REPORTS.CHART.CLOSED_AT_TITLE')
+    : t('ATTRIBUTION_REPORTS.CHART.COHORT_TITLE')
+);
+
+const chartLegend = computed(() => activeSeries.value);
+
+const resolveBucketSeriesValue = (bucket, seriesKey) => {
+  if (bucket[seriesKey] !== undefined) {
+    return Number(bucket[seriesKey] || 0);
+  }
+  if (seriesKey === 'other_leads') {
+    const total = Number(bucket.leads ?? bucket.total ?? 0);
+    const converted = Number(bucket.converted || 0);
+    const openQuote = Number(bucket.open_quote || 0);
+    return Math.max(total - converted - openQuote, 0);
+  }
+  return 0;
+};
 
 const chartData = computed(() => {
   const buckets = reportData.value.timeseries || [];
   return {
     categories: buckets.map(bucket => formatBucketCategory(bucket.timestamp)),
-    series: channelSeries.value.map(channel => ({
-      id: channel.key,
-      label: channel.label,
-      color: channel.color,
-      data: buckets.map(bucket => Number(bucket[channel.key] || 0)),
+    series: activeSeries.value.map(series => ({
+      id: series.key,
+      label: series.label,
+      color: series.color,
+      data: buckets.map(bucket => resolveBucketSeriesValue(bucket, series.key)),
     })),
   };
 });
 
 const hasChartData = computed(() =>
-  (reportData.value.timeseries || []).some(
-    bucket =>
-      Number(bucket.total || 0) > 0 ||
-      Number(bucket.meta_ads || 0) > 0 ||
-      Number(bucket.tracked_link || 0) > 0 ||
-      Number(bucket.untracked || 0) > 0
+  (reportData.value.timeseries || []).some(bucket =>
+    activeSeries.value.some(
+      series => resolveBucketSeriesValue(bucket, series.key) > 0
+    )
   )
 );
 
@@ -324,15 +437,21 @@ const tableColumns = computed(() => [
     alignEnd: true,
   },
   {
-    key: 'open',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.OPEN'),
-    sortKey: 'open_count',
+    key: 'open_quote',
+    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.OPEN_QUOTE'),
+    sortKey: 'open_quote_count',
     alignEnd: true,
   },
   {
-    key: 'resolved',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.RESOLVED'),
-    sortKey: 'resolved_count',
+    key: 'converted',
+    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CONVERTED'),
+    sortKey: 'converted_count',
+    alignEnd: true,
+  },
+  {
+    key: 'conversion_rate',
+    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CVR'),
+    sortKey: 'conversion_rate',
     alignEnd: true,
   },
 ]);
@@ -368,6 +487,7 @@ const buildQueryPayload = () => ({
   from: from.value,
   to: to.value,
   groupBy: groupBy.value,
+  dateMode: dateMode.value,
   attributionScope: attributionScope.value,
   originChannel: normalizedOriginChannel.value,
   inboxIds: normalizedInboxIds.value,
@@ -391,12 +511,23 @@ const fetchReport = async () => {
     });
     if (!response) return;
     loadedGroupBy.value = groupBy.value;
+    loadedDateMode.value = dateMode.value;
     reportData.value = response.data || createEmptyReportData();
   } catch {
     hasError.value = true;
     reportData.value = createEmptyReportData();
     useAlert(t('ATTRIBUTION_REPORTS.ERRORS.FETCH_FAILED'));
   }
+};
+
+const setDateMode = nextMode => {
+  if (dateMode.value === nextMode) return;
+  dateMode.value = nextMode;
+  page.value = 1;
+};
+
+const openFunnelSettings = () => {
+  router?.push({ name: 'funnel_tracking_settings' });
 };
 
 const onDateRangeChange = ([startDate, endDate, rangeType]) => {
@@ -421,6 +552,7 @@ const updateFilter = (key, value) => {
 };
 
 const resetFilters = () => {
+  dateMode.value = 'cohort';
   attributionScope.value = 'session';
   groupBy.value = 'day';
   originChannel.value = 'all';
@@ -452,6 +584,7 @@ const downloadReport = async () => {
     const response = await ReportsAPI.downloadAttributionReport({
       from: from.value,
       to: to.value,
+      dateMode: dateMode.value,
       attributionScope: attributionScope.value,
       originChannel: normalizedOriginChannel.value,
       inboxIds: normalizedInboxIds.value,
@@ -475,6 +608,7 @@ watch(
   [
     from,
     to,
+    dateMode,
     groupBy,
     attributionScope,
     originChannel,
@@ -520,6 +654,41 @@ onMounted(() => {
         v-model:range-type="selectedRangeType"
         @date-range-changed="onDateRangeChange"
       />
+      <div
+        role="group"
+        :aria-label="t('ATTRIBUTION_REPORTS.FILTERS.DATE_MODE_LABEL')"
+        class="inline-flex items-center rounded-lg bg-n-slate-3 p-0.5"
+        data-test-id="date-mode-toggle"
+      >
+        <button
+          type="button"
+          data-test-id="date-mode-cohort"
+          :aria-pressed="dateMode === 'cohort'"
+          class="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+          :class="
+            dateMode === 'cohort'
+              ? 'bg-n-solid-1 text-n-slate-12 shadow-sm'
+              : 'text-n-slate-11 hover:text-n-slate-12'
+          "
+          @click="setDateMode('cohort')"
+        >
+          {{ t('ATTRIBUTION_REPORTS.FILTERS.DATE_MODES.COHORT') }}
+        </button>
+        <button
+          type="button"
+          data-test-id="date-mode-closed-at"
+          :aria-pressed="dateMode === 'closed_at'"
+          class="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+          :class="
+            dateMode === 'closed_at'
+              ? 'bg-n-solid-1 text-n-slate-12 shadow-sm'
+              : 'text-n-slate-11 hover:text-n-slate-12'
+          "
+          @click="setDateMode('closed_at')"
+        >
+          {{ t('ATTRIBUTION_REPORTS.FILTERS.DATE_MODES.CLOSED_AT') }}
+        </button>
+      </div>
       <Select
         :model-value="attributionScope"
         :options="scopeOptions"
@@ -584,15 +753,32 @@ onMounted(() => {
       {{ t('ATTRIBUTION_REPORTS.ERRORS.FETCH_FAILED') }}
     </Banner>
 
-    <section
-      class="grid grid-cols-1 gap-4 rounded-xl bg-n-solid-2 p-5 shadow outline-1 outline outline-n-container sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+    <Banner
+      v-else-if="!isPending && isFunnelUnconfigured"
+      color="blue"
+      data-test-id="funnel-unconfigured-banner"
+      :action-label="t('ATTRIBUTION_REPORTS.FUNNEL.CONFIGURE_ACTION')"
+      @action="openFunnelSettings"
     >
-      <ReportMetricCard
+      {{ t('ATTRIBUTION_REPORTS.FUNNEL.NOT_CONFIGURED') }}
+    </Banner>
+
+    <section
+      class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+      data-test-id="funnel-kpi-grid"
+    >
+      <FunnelKpiCard
         v-for="card in kpiCards"
         :key="card.key"
         :label="card.label"
         :value="card.value"
         :info-text="card.infoText"
+        :subtitle="card.subtitle"
+        :delta="card.delta"
+        :delta-label="t('ATTRIBUTION_REPORTS.KPIS.DELTA_TOOLTIP')"
+        :meter-value="card.meterValue ?? null"
+        :meter-label="card.meterLabel || ''"
+        :highlight="Boolean(card.highlight)"
         :disabled="isPending"
       />
     </section>
@@ -601,8 +787,11 @@ onMounted(() => {
       class="rounded-xl bg-n-solid-2 p-5 shadow outline-1 outline outline-n-container"
     >
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 class="m-0 text-heading-3 text-n-slate-12">
-          {{ t('ATTRIBUTION_REPORTS.CHART.TITLE') }}
+        <h2
+          class="m-0 text-heading-3 text-n-slate-12"
+          data-test-id="chart-title"
+        >
+          {{ chartTitle }}
         </h2>
         <div class="flex flex-wrap items-center gap-4">
           <div
@@ -753,12 +942,17 @@ onMounted(() => {
               <td
                 class="whitespace-nowrap px-5 py-3.5 text-end tabular-nums text-n-slate-11"
               >
-                {{ formatCount(row.open_count) }}
+                {{ formatCount(row.open_quote_count) }}
+              </td>
+              <td
+                class="whitespace-nowrap px-5 py-3.5 text-end font-medium tabular-nums text-n-teal-11"
+              >
+                {{ formatCount(row.converted_count) }}
               </td>
               <td
                 class="whitespace-nowrap px-5 py-3.5 text-end tabular-nums text-n-slate-11"
               >
-                {{ formatCount(row.resolved_count) }}
+                {{ formatRate(row.conversion_rate) }}
               </td>
             </tr>
           </tbody>

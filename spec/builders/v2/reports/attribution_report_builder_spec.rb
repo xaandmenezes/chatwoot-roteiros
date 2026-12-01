@@ -72,16 +72,22 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
       it 'aggregates summary, rows, and meta using session attributes by default' do
         result = described_class.new(account: account, user: admin, params: default_params).build
 
-        expect(result[:summary]).to eq(
+        expect(result[:summary]).to include(
           total_conversations: 3,
           attributed_conversations: 2,
           untracked_conversations: 1,
           attribution_rate: 66.67,
           open_conversations: 1,
           resolved_conversations: 1,
-          by_channel: { meta_ads: 1, tracked_link: 1, untracked: 1 }
+          by_channel: { meta_ads: 1, tracked_link: 1, untracked: 1 },
+          total_leads: 3,
+          tracked_leads: 2,
+          tracking_rate: 66.67,
+          open_quote_count: 0,
+          converted_count: 0,
+          conversion_rate: 0.0
         )
-        expect(result[:meta]).to eq(total_rows: 3, page: 1, per_page: 25)
+        expect(result[:meta]).to eq(total_rows: 3, page: 1, per_page: 25, date_mode: 'cohort')
         tracked_row = result[:rows].find { |r| r[:channel] == 'tracked_link' }
         expect(tracked_row).to include(campaign: 'session_camp', ref_codes: ['ref-abc'], open_count: 1, conversations_count: 1)
       end
@@ -275,7 +281,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         }
         result = described_class.new(account: account, user: admin, params: params).build
 
-        expect(result[:meta]).to eq(total_rows: 3, page: 2, per_page: 1)
+        expect(result[:meta]).to eq(total_rows: 3, page: 2, per_page: 1, date_mode: 'cohort')
         expect(result[:rows].first[:campaign]).to eq('beta')
       end
 
@@ -314,6 +320,10 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         end.to raise_error(ArgumentError)
         expect { described_class.new(account: account, user: admin, params: { group_by: 'year' }) }.to raise_error(ArgumentError)
         expect { described_class.new(account: account, user: admin, params: { origin_channel: 'google' }) }.to raise_error(ArgumentError)
+      end
+
+      it 'raises ArgumentError for invalid date_mode' do
+        expect { described_class.new(account: account, user: admin, params: { date_mode: 'unknown' }) }.to raise_error(ArgumentError)
       end
 
       it 'accepts inclusive 6-month and 12-month picker ranges and computes default_range in timezone' do
@@ -368,6 +378,212 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
       campaigns = parsed.map { |row| row['Campaign'] }
 
       expect(campaigns).to all(start_with("'"))
+    end
+  end
+
+  describe 'commercial funnel, cohort vs closed_at modes, and period deltas (PSR-106)' do
+    let!(:quote_stage) do
+      account.psr_funnel_stages.create!(
+        name: 'Em orçamento',
+        slug: 'em-orcamento',
+        role: 'open_quote',
+        position: 1,
+        color: '#f59e0b',
+        label_titles: ['orcamento']
+      )
+    end
+    let!(:paid_stage) do
+      account.psr_funnel_stages.create!(
+        name: 'Pago',
+        slug: 'pago',
+        role: 'converted',
+        position: 2,
+        color: '#10b981',
+        label_titles: ['pago']
+      )
+    end
+
+    let(:period_params) do
+      {
+        since: Time.utc(2026, 11, 10, 0, 0, 0).to_i.to_s,
+        until: Time.utc(2026, 11, 16, 23, 59, 59).to_i.to_s,
+        group_by: 'day',
+        timezone: 'America/Sao_Paulo'
+      }
+    end
+
+    context 'with cohort leads, structured attribution, and previous period data' do
+      before do
+        prev_paid = create_attributed_conversation(created_at: Time.utc(2026, 11, 5, 15, 0, 0))
+        Psr::ConversationAttribution.create!(
+          conversation: prev_paid, resolution_method: 'ref_code', confidence: 99,
+          origin_channel: 'tracked_link', utm_source: 'site', utm_campaign: 'verao'
+        )
+        Psr::ConversationStageTransition.create!(
+          account: account, conversation: prev_paid, stage: paid_stage,
+          source: 'label', trigger_label: 'pago', entered_at: Time.utc(2026, 11, 6, 15, 0, 0)
+        )
+        create_attributed_conversation(created_at: Time.utc(2026, 11, 7, 15, 0, 0))
+
+        conv_paid_one = create_attributed_conversation(created_at: Time.utc(2026, 11, 11, 14, 0, 0))
+        Psr::ConversationAttribution.create!(
+          conversation: conv_paid_one, resolution_method: 'ad_payload', confidence: 95,
+          origin_channel: 'meta_ads', utm_source: 'facebook', utm_campaign: 'verao'
+        )
+        Psr::ConversationStageTransition.create!(
+          account: account, conversation: conv_paid_one, stage: quote_stage,
+          source: 'label', trigger_label: 'orcamento', entered_at: Time.utc(2026, 11, 11, 15, 0, 0)
+        )
+        Psr::ConversationStageTransition.create!(
+          account: account, conversation: conv_paid_one, stage: paid_stage,
+          source: 'viari', entered_at: Time.utc(2026, 11, 12, 14, 0, 0)
+        )
+
+        conv_paid_two = create_attributed_conversation(created_at: Time.utc(2026, 11, 11, 16, 0, 0))
+        Psr::ConversationAttribution.create!(
+          conversation: conv_paid_two, resolution_method: 'tag_map', confidence: 55,
+          origin_channel: 'google_ads', utm_source: 'google', utm_campaign: 'search'
+        )
+        conv_paid_two.update_labels(['pago'])
+
+        conv_quote = create_attributed_conversation(created_at: Time.utc(2026, 11, 12, 14, 0, 0))
+        Psr::ConversationAttribution.create!(
+          conversation: conv_quote, resolution_method: 'ref_code', confidence: 99,
+          origin_channel: 'tracked_link', utm_source: 'instagram', utm_campaign: 'verao'
+        )
+        conv_quote.update_labels(['orcamento'])
+
+        create_attributed_conversation(created_at: Time.utc(2026, 11, 12, 16, 0, 0))
+      end
+
+      it 'computes cohort funnel KPIs, structured attribution, and previous-period deltas' do
+        result = described_class.new(account: account, user: admin, params: period_params).build
+
+        expect(result[:funnel]).to include(configured: true, date_mode: 'cohort')
+        expect(result[:summary]).to include(
+          total_leads: 4, tracked_leads: 3, tracking_rate: 75.0,
+          open_quote_count: 1, converted_count: 2, conversion_rate: 50.0
+        )
+        expect(result[:summary][:previous]).to include(
+          total_leads: 2, tracked_leads: 1, open_quote_count: 0, converted_count: 1, conversion_rate: 50.0
+        )
+        expect(result[:summary][:deltas]).to include(
+          total_leads: 100.0, tracked_leads: 200.0, open_quote_count: nil, converted_count: 100.0, conversion_rate: 0.0
+        )
+      end
+
+      it 'builds cohort funnel timeseries buckets and exports funnel columns in CSV' do
+        builder = described_class.new(account: account, user: admin, params: period_params)
+        result = builder.build
+
+        nov11 = result[:timeseries].find { |b| Time.zone.at(b[:timestamp]).in_time_zone('America/Sao_Paulo').to_date == Date.new(2026, 11, 11) }
+        nov12 = result[:timeseries].find { |b| Time.zone.at(b[:timestamp]).in_time_zone('America/Sao_Paulo').to_date == Date.new(2026, 11, 12) }
+        expect(nov11).to include(leads: 2, converted: 2, open_quote: 0, other_leads: 0)
+        expect(nov12).to include(leads: 2, converted: 0, open_quote: 1, other_leads: 1)
+
+        parsed_csv = CSV.parse(builder.csv_export, headers: true)
+        expect(parsed_csv.headers).to include('Open Quote', 'Converted', 'Conversion Rate (%)')
+        meta_row = parsed_csv.find { |row| row['Channel'] == 'meta_ads' }
+        expect(meta_row.to_h).to include('Converted' => '1', 'Conversion Rate (%)' => '100.0')
+      end
+    end
+
+    it 'plots sales by payment date in closed_at mode regardless of lead creation date and respects timezone' do
+      old_lead = create_attributed_conversation(
+        created_at: Time.utc(2026, 10, 25, 12, 0, 0),
+        custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'campanha_antiga' }
+      )
+      Psr::ConversationStageTransition.create!(
+        account: account, conversation: old_lead, stage: paid_stage,
+        source: 'viari', entered_at: Time.utc(2026, 11, 12, 1, 30, 0)
+      )
+
+      cohort_result = described_class.new(account: account, user: admin, params: period_params.merge(date_mode: 'cohort')).build
+      closed_result = described_class.new(account: account, user: admin, params: period_params.merge(date_mode: 'closed_at')).build
+
+      expect(cohort_result[:summary][:converted_count]).to eq(0)
+      expect(cohort_result[:rows]).to be_empty
+      expect(closed_result[:funnel][:date_mode]).to eq('closed_at')
+      expect(closed_result[:summary]).to include(converted_count: 1, total_leads: 0, conversion_rate: 0.0)
+      expect(closed_result[:rows].first).to include(campaign: 'campanha_antiga', converted_count: 1)
+
+      nov11 = closed_result[:timeseries].find { |b| Time.zone.at(b[:timestamp]).in_time_zone('America/Sao_Paulo').to_date == Date.new(2026, 11, 11) }
+      nov12 = closed_result[:timeseries].find { |b| Time.zone.at(b[:timestamp]).in_time_zone('America/Sao_Paulo').to_date == Date.new(2026, 11, 12) }
+      expect([nov11[:converted], nov12[:converted]]).to eq([1, 0])
+    end
+
+    it 'reflects funnel label configuration changes immediately without code changes' do
+      conv_old_label = create_attributed_conversation(created_at: Time.utc(2026, 11, 12, 14, 0, 0))
+      conv_old_label.update_labels(['pago'])
+      Psr::ConversationStageTransition.create!(
+        account: account,
+        conversation: conv_old_label,
+        stage: paid_stage,
+        source: 'label',
+        trigger_label: 'pago',
+        entered_at: Time.utc(2026, 11, 12, 15, 0, 0)
+      )
+
+      conv_new_label = create_attributed_conversation(created_at: Time.utc(2026, 11, 12, 16, 0, 0))
+      conv_new_label.update_labels(['confirmado'])
+
+      before_update = described_class.new(account: account, user: admin, params: period_params).build
+      expect(before_update[:summary][:converted_count]).to eq(1)
+
+      paid_stage.update!(label_titles: ['confirmado'])
+
+      after_update = described_class.new(account: account, user: admin, params: period_params).build
+      expect(after_update[:summary][:converted_count]).to eq(1)
+
+      paid_stage.update!(label_titles: %w[pago confirmado])
+      after_both = described_class.new(account: account, user: admin, params: period_params).build
+      expect(after_both[:summary][:converted_count]).to eq(2)
+    end
+
+    it 'handles empty states and unconfigured funnels safely without division by zero' do
+      account.psr_funnel_stages.destroy_all
+
+      result = described_class.new(account: account, user: admin, params: period_params).build
+
+      expect(result[:funnel][:configured]).to be(false)
+      expect(result[:summary]).to include(
+        total_leads: 0,
+        tracked_leads: 0,
+        tracking_rate: 0.0,
+        open_quote_count: 0,
+        converted_count: 0,
+        conversion_rate: 0.0
+      )
+      expect(result[:summary][:deltas]).to eq(
+        total_leads: 0.0,
+        tracked_leads: 0.0,
+        tracking_rate: 0.0,
+        open_quote_count: 0.0,
+        converted_count: 0.0,
+        conversion_rate: 0.0
+      )
+    end
+
+    it 'keeps closed_at by_channel aligned with cohort leads and avoids double-counting multiple active transitions' do
+      second_paid_stage = account.psr_funnel_stages.create!(
+        name: 'Pago Viari', slug: 'pago-viari', role: 'converted', position: 3, color: '#059669', label_titles: ['pago-viari']
+      )
+      old_lead = create_attributed_conversation(
+        created_at: Time.utc(2026, 10, 20, 12, 0, 0),
+        custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_campaign' => 'legacy_meta' }
+      )
+      Psr::ConversationStageTransition.create!(
+        account: account, conversation: old_lead, stage: paid_stage, source: 'viari', entered_at: Time.utc(2026, 11, 11, 14, 0, 0)
+      )
+      Psr::ConversationStageTransition.create!(
+        account: account, conversation: old_lead, stage: second_paid_stage, source: 'viari', entered_at: Time.utc(2026, 11, 13, 14, 0, 0)
+      )
+
+      closed_result = described_class.new(account: account, user: admin, params: period_params.merge(date_mode: 'closed_at')).build
+
+      expect(closed_result[:summary][:by_channel]).to eq(meta_ads: 0, tracked_link: 0, untracked: 0)
+      expect(closed_result[:summary][:converted_count]).to eq(1)
+      expect(closed_result[:timeseries].sum { |bucket| bucket[:converted] }).to eq(1)
     end
   end
 end

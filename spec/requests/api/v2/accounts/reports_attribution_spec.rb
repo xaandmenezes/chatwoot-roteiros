@@ -83,6 +83,7 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
         { since: 13.months.ago.to_i.to_s, until: Time.current.to_i.to_s },
         { since: '99999999999999999999999', until: Time.current.to_i.to_s },
         { since: since_epoch, until: until_epoch, group_by: 'hour' },
+        { since: since_epoch, until: until_epoch, date_mode: 'invalid_mode' },
         { since: since_epoch, until: until_epoch, origin_channel: 'invalid_channel' }
       ]
 
@@ -92,6 +93,36 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
             headers: admin.create_new_auth_token, as: :json
         expect(response).to have_http_status(:unprocessable_entity)
       end
+    end
+
+    it 'supports date_mode=closed_at and enforces permission scoping on closed conversions' do
+      paid_stage = account.psr_funnel_stages.create!(
+        name: 'Pago', slug: 'pago', role: 'converted', position: 1, color: '#10b981', label_titles: ['pago']
+      )
+      other_inbox = create(:inbox, account: account)
+      visible_conv = create(:conversation, account: account, inbox: inbox, created_at: 20.days.ago)
+      hidden_conv = create(:conversation, account: account, inbox: other_inbox, created_at: 20.days.ago)
+
+      Psr::ConversationStageTransition.create!(
+        account: account, conversation: visible_conv, stage: paid_stage, source: 'viari', entered_at: 1.day.ago
+      )
+      Psr::ConversationStageTransition.create!(
+        account: account, conversation: hidden_conv, stage: paid_stage, source: 'viari', entered_at: 1.day.ago
+      )
+
+      custom_role = create(:custom_role, account: account, permissions: %w[report_manage conversation_manage])
+      AccountUser.find_by!(account: account, user: agent).update!(custom_role: custom_role)
+      create(:inbox_member, inbox: inbox, user: agent)
+
+      get "/api/v2/accounts/#{account.id}/reports/attribution",
+          params: { since: since_epoch, until: until_epoch, date_mode: 'closed_at' },
+          headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      body = response.parsed_body
+      expect(body['funnel']['date_mode']).to eq('closed_at')
+      expect(body['funnel']['configured']).to be(true)
+      expect(body['summary']['converted_count']).to eq(1)
     end
   end
 

@@ -1,8 +1,11 @@
 class V2::Reports::Attribution::Params
   ALLOWED_GROUP_BY = %w[day week month].freeze
+  ALLOWED_DATE_MODES = %w[cohort closed_at].freeze
   ALLOWED_ATTRIBUTION_SCOPES = %w[session first_touch].freeze
   ALLOWED_ORIGIN_CHANNELS = %w[meta_ads tracked_link untracked].freeze
-  ALLOWED_SORT_BY = %w[conversations_count resolved_count open_count channel campaign].freeze
+  ALLOWED_SORT_BY = %w[
+    conversations_count resolved_count open_count open_quote_count converted_count conversion_rate channel campaign
+  ].freeze
   ALLOWED_SORT_ORDER = %w[desc asc].freeze
   DEFAULT_LOOKBACK_DAYS = 7
   MAX_RANGE_MONTHS = 12
@@ -22,8 +25,19 @@ class V2::Reports::Attribution::Params
     @range ||= resolve_range
   end
 
+  def previous_range
+    @previous_range ||= begin
+      duration = (range.end.to_i - range.begin.to_i) + 1
+      (range.begin - duration.seconds)...range.begin
+    end
+  end
+
   def group_by
     @group_by ||= validate_choice(params[:group_by], ALLOWED_GROUP_BY, 'day', :group_by)
+  end
+
+  def date_mode
+    @date_mode ||= validate_choice(params[:date_mode], ALLOWED_DATE_MODES, 'cohort', :date_mode)
   end
 
   def attribution_scope
@@ -71,6 +85,7 @@ class V2::Reports::Attribution::Params
   def validate!
     range
     group_by
+    date_mode
     attribution_scope
     origin_channel
     sort_by

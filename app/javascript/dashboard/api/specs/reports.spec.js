@@ -230,6 +230,7 @@ describe('#Reports API', () => {
         from: 1700000000,
         to: 1700604800,
         groupBy: 'day',
+        dateMode: 'closed_at',
         attributionScope: 'first_touch',
         originChannel: 'meta_ads',
         inboxIds: [1, 2],
@@ -249,6 +250,7 @@ describe('#Reports API', () => {
             since: 1700000000,
             until: 1700604800,
             group_by: 'day',
+            date_mode: 'closed_at',
             attribution_scope: 'first_touch',
             origin_channel: 'meta_ads',
             inbox_ids: [1, 2],
@@ -270,6 +272,7 @@ describe('#Reports API', () => {
       reportsAPI.downloadAttributionReport({
         from: 1700000000,
         to: 1700604800,
+        dateMode: 'cohort',
         attributionScope: 'session',
         originChannel: 'tracked_link',
         inboxIds: [3],
@@ -285,6 +288,7 @@ describe('#Reports API', () => {
           params: {
             since: 1700000000,
             until: 1700604800,
+            date_mode: 'cohort',
             attribution_scope: 'session',
             origin_channel: 'tracked_link',
             inbox_ids: [3],
