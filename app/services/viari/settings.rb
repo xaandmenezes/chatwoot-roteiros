@@ -1,6 +1,7 @@
 class Viari::Settings
   KEY = 'viari_integration'.freeze
   UUID = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i
+  TENANT_ID = /\A[0-9a-zA-Z_-]{1,64}\z/
 
   def initialize(account)
     @account = account
@@ -55,7 +56,7 @@ class Viari::Settings
 
     connection = Viari::Client.new(Viari::Configuration.new(config), actors.values.first)
     status, result = connection.get('capacidades')
-    raise ArgumentError unless status == 200 && UUID.match?(result.dig('data', 'tenantId').to_s)
+    raise ArgumentError unless status == 200 && TENANT_ID.match?(result.dig('data', 'tenantId').to_s)
 
     config['encrypted_key'] = encryptor.encrypt_and_sign(config.delete('api_key'), purpose: purpose)
     @account.with_lock do
@@ -65,25 +66,43 @@ class Viari::Settings
     end
   end
 
-  def fetch_users_for(origin:, api_key: nil)
+  def fetch_users_for(origin:, api_key: nil, namespace: nil)
     resolved_origin = origin.to_s.strip
     raise ArgumentError unless origins.include?(resolved_origin)
 
+    prior = @account.internal_attributes[KEY]
     old = entry || {}
     resolved_key = api_key.presence || old['api_key']
     raise ArgumentError if resolved_key.blank?
 
+    resolved_namespace = namespace.to_s.strip.presence || old['namespace'].presence || 'lookup'
     config = Viari::Configuration.new(
       'origin' => resolved_origin,
       'api_key' => resolved_key,
-      'namespace' => old['namespace'].presence || 'lookup',
-      'actors' => {}
+      'namespace' => resolved_namespace,
+      'actors' => old['actors'].is_a?(Hash) ? old['actors'] : {}
     )
     status, result = Viari::Client.new(config, nil).get('usuarios_tenant')
-    raise ArgumentError unless status == 200 && result['ok']
+    tenant_id = result.dig('data', 'tenantId').to_s
+    raise ArgumentError unless status == 200 && result['ok'] && TENANT_ID.match?(tenant_id)
+
+    final_namespace = namespace.to_s.strip.presence || old['namespace'].presence || tenant_id
+    persisted = {
+      'origin' => resolved_origin,
+      'namespace' => final_namespace,
+      'actors' => old['actors'].is_a?(Hash) ? old['actors'] : {},
+      'encrypted_key' => encryptor.encrypt_and_sign(resolved_key, purpose: purpose)
+    }
+    persisted['event_tags'] = old['event_tags'] if old['event_tags'].is_a?(Hash) && old['event_tags'].present?
+
+    @account.with_lock do
+      persist(persisted) if @account.internal_attributes[KEY] == prior
+    end
 
     {
-      'tenant_id' => result.dig('data', 'tenantId'),
+      'tenant_id' => tenant_id,
+      'namespace' => final_namespace,
+      'has_key' => true,
       'viari_users' => Array(result.dig('data', 'usuarios'))
     }
   end
