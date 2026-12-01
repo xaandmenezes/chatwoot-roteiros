@@ -96,7 +96,7 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
 
     @capabilities = response_data.fetch('data')
     tenant_id = @capabilities['tenantId']
-    raise Viari::Client::Unavailable unless Viari::Settings::UUID.match?(tenant_id.to_s)
+    raise Viari::Client::Unavailable unless Viari::Settings::TENANT_ID.match?(tenant_id.to_s)
 
     @binding = Viari::ContactBinding.new(@conversation.contact, configuration.binding_scope(tenant_id))
     response.headers['Cache-Control'] = 'no-store'

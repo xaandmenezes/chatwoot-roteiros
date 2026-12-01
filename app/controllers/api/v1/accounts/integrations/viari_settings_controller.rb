@@ -14,7 +14,7 @@ class Api::V1::Accounts::Integrations::ViariSettingsController < Api::V1::Accoun
   end
 
   def viari_users
-    render json: settings.fetch_users_for(origin: params[:origin], api_key: params[:api_key])
+    render json: settings.fetch_users_for(origin: params[:origin], api_key: params[:api_key], namespace: params[:namespace])
   end
 
   def destroy
