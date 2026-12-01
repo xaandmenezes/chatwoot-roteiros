@@ -50,8 +50,9 @@ class Viari::CommercialEventSync
     detected = detect_events(list)
     return if detected.empty?
 
+    latest_event = EVENTS.reverse.find { |key| detected.key?(key) }
     detected.each do |event_key, details|
-      record_event(event_key, details)
+      record_event(event_key, details, apply_label: event_key == latest_event)
     end
   end
 
@@ -67,7 +68,7 @@ class Viari::CommercialEventSync
                    record_id: result_data['id'] || result_data['orcamentoId'] || result_data['grupoId'],
                    codigo: result_data['codigo'],
                    record_created_at: Time.current.iso8601
-                 })
+                 }, apply_label: true)
   end
 
   private
@@ -101,16 +102,21 @@ class Viari::CommercialEventSync
     }
   end
 
-  def record_event(event_key, details)
-    tag = self.class.resolved_tags(@account)[event_key]
+  def record_event(event_key, details, apply_label: true)
+    tags_map = self.class.resolved_tags(@account)
+    tag = tags_map[event_key]
     return if tag.blank?
 
     now = Time.current
-    ensure_account_label(tag, event_key)
-    @conversation.add_labels([tag]) unless @conversation.label_list.include?(tag)
+    if apply_label
+      ensure_account_label(tag, event_key)
+      other_viari_tags = tags_map.except(event_key).values.compact_blank - [tag]
+      desired_labels = (@conversation.label_list - other_viari_tags) | [tag]
+      @conversation.update_labels(desired_labels) if desired_labels != @conversation.label_list
+    end
 
     persist_audit_entry(event_key, tag, now, details)
-    record_funnel_transition(event_key, tag, now, details)
+    record_funnel_transition(event_key, tag, now, details, close_previous: apply_label)
   rescue StandardError => e
     Rails.logger.warn("Viari::CommercialEventSync failed for conversation #{@conversation.id} (#{event_key}): #{e.message}")
   end
@@ -151,9 +157,13 @@ class Viari::CommercialEventSync
     @conversation.update!(custom_attributes: attrs)
   end
 
-  def record_funnel_transition(event_key, tag, now, details)
+  def record_funnel_transition(event_key, tag, now, details, close_previous: false)
     stage = matching_stage(event_key, tag)
     return unless stage
+
+    if close_previous
+      @conversation.psr_stage_transitions.active.where(source: 'viari').where.not(stage_id: stage.id).update_all(exited_at: now)
+    end
 
     Psr::StageTransitionRecorder.record_external(
       conversation: @conversation,
