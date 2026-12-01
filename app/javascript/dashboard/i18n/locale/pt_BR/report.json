@@ -843,6 +843,11 @@
     "DESCRIPTION": "Acompanhe a origem de conversas e leads entre anúncios da Meta, links rastreados e canais diretos.",
     "DOWNLOAD_CSV": "Baixar CSV",
     "FILTERS": {
+      "DATE_MODE_LABEL": "Base de data",
+      "DATE_MODES": {
+        "COHORT": "Por entrada (coorte)",
+        "CLOSED_AT": "Por Pago (fechamento)"
+      },
       "SCOPE_LABEL": "Escopo de atribuição",
       "SCOPES": {
         "SESSION": "Sessão (por conversa)",
@@ -870,6 +875,32 @@
       "CLEAR_FILTERS": "Limpar filtros"
     },
     "KPIS": {
+      "CONVERTED": {
+        "LABEL": "Compras (Pago)",
+        "INFO": "Conversas que atingiram um estágio de conversão (Pago) no funil configurado.",
+        "METER_LABEL": "Proporção de leads convertidos em Pago"
+      },
+      "OPEN_QUOTE": {
+        "LABEL": "Em orçamento",
+        "INFO": "Conversas atualmente em estágio de orçamento aberto (ainda não pagas)."
+      },
+      "TRACKED_LEADS": {
+        "LABEL": "Rastreadas",
+        "INFO": "Leads com origem identificada pela atribuição estruturada ou canal.",
+        "SUBTITLE": "{rate} rastreadas"
+      },
+      "TOTAL_LEADS": {
+        "LABEL": "Total de leads",
+        "INFO": "Total de conversas criadas no período e filtros selecionados.",
+        "SUBTITLE": "{meta} Meta · {links} Links"
+      },
+      "CONVERSION_RATE": {
+        "LABEL": "Taxa de conversão (CVR)",
+        "INFO": "Percentual do total de leads convertidos em Pago.",
+        "SUBTITLE": "{converted} de {total} leads"
+      },
+      "DELTA_TOOLTIP": "Comparativo com o período anterior equivalente",
+      "OF_LEADS": "{rate} dos leads",
       "TOTAL_CONVERSATIONS": {
         "LABEL": "Total de Conversas",
         "INFO": "Total de conversas criadas no período e filtros selecionados."
@@ -900,11 +931,22 @@
       "TRACKED_LINK": "Link Rastreado",
       "UNTRACKED": "Não rastreado"
     },
+    "FUNNEL": {
+      "NOT_CONFIGURED": "Configure os estágios do funil comercial (Orçamento e Pago) para acompanhar conversões automaticamente.",
+      "CONFIGURE_ACTION": "Configurar funil"
+    },
     "CHART": {
       "TITLE": "Volume de Atribuição ao Longo do Tempo",
-      "ARIA_LABEL": "Volume de atribuição de leads ao longo do tempo por canal de origem",
+      "COHORT_TITLE": "Funil Comercial por Entrada (Coorte)",
+      "CLOSED_AT_TITLE": "Vendas Fechadas por Data de Pagamento",
+      "ARIA_LABEL": "Volume do funil comercial e atribuição de leads ao longo do tempo",
       "LOADING": "Carregando gráfico de atribuição...",
-      "EMPTY": "Nenhuma conversa encontrada para os filtros selecionados."
+      "EMPTY": "Nenhuma conversa encontrada para os filtros selecionados.",
+      "SERIES": {
+        "CONVERTED": "Compras (Pago)",
+        "OPEN_QUOTE": "Em orçamento",
+        "OTHER_LEADS": "Demais leads"
+      }
     },
     "TABLE": {
       "TITLE": "Detalhamento por Campanha e Origem",
@@ -917,7 +959,10 @@
         "DETAILS": "Conteúdo",
         "REF_CODES": "Refs",
         "AD_IDS": "Anúncios",
-        "CONVERSATIONS": "Conversas",
+        "CONVERSATIONS": "Leads",
+        "OPEN_QUOTE": "Em orçamento",
+        "CONVERTED": "Pago",
+        "CVR": "CVR %",
         "OPEN": "Abertas",
         "RESOLVED": "Resolvidas"
       },

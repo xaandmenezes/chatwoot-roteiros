@@ -856,6 +856,11 @@
     "DESCRIPTION": "Track where conversations and leads originate across Meta Ads, tracked links, and direct channels.",
     "DOWNLOAD_CSV": "Download CSV",
     "FILTERS": {
+      "DATE_MODE_LABEL": "Date basis",
+      "DATE_MODES": {
+        "COHORT": "By entry (cohort)",
+        "CLOSED_AT": "By Paid (closing date)"
+      },
       "SCOPE_LABEL": "Attribution scope",
       "SCOPES": {
         "SESSION": "Session (per conversation)",
@@ -883,6 +888,32 @@
       "CLEAR_FILTERS": "Reset filters"
     },
     "KPIS": {
+      "CONVERTED": {
+        "LABEL": "Purchases (Paid)",
+        "INFO": "Conversations that reached a converted (Paid) funnel stage.",
+        "METER_LABEL": "Share of total leads converted to Paid"
+      },
+      "OPEN_QUOTE": {
+        "LABEL": "In Quote",
+        "INFO": "Conversations currently in an open quote funnel stage (not yet Paid)."
+      },
+      "TRACKED_LEADS": {
+        "LABEL": "Tracked",
+        "INFO": "Leads with structured or channel attribution identified.",
+        "SUBTITLE": "{rate} tracked"
+      },
+      "TOTAL_LEADS": {
+        "LABEL": "Total Leads",
+        "INFO": "Total conversations created in the selected period and filters.",
+        "SUBTITLE": "{meta} Meta · {links} Links"
+      },
+      "CONVERSION_RATE": {
+        "LABEL": "Conversion Rate (CVR)",
+        "INFO": "Percentage of total leads that converted to Paid.",
+        "SUBTITLE": "{converted} of {total} leads"
+      },
+      "DELTA_TOOLTIP": "Comparison with the previous equivalent period",
+      "OF_LEADS": "{rate} of leads",
       "TOTAL_CONVERSATIONS": {
         "LABEL": "Total Conversations",
         "INFO": "Total conversations created in the selected period and filters."
@@ -913,11 +944,22 @@
       "TRACKED_LINK": "Tracked Link",
       "UNTRACKED": "Untracked"
     },
+    "FUNNEL": {
+      "NOT_CONFIGURED": "Configure your commercial funnel stages (Quote and Paid) to track conversions automatically.",
+      "CONFIGURE_ACTION": "Configure funnel"
+    },
     "CHART": {
       "TITLE": "Attribution Volume Over Time",
-      "ARIA_LABEL": "Lead attribution volume over time by origin channel",
+      "COHORT_TITLE": "Commercial Funnel by Entry Date (Cohort)",
+      "CLOSED_AT_TITLE": "Closed Purchases by Payment Date",
+      "ARIA_LABEL": "Commercial funnel and lead attribution volume over time",
       "LOADING": "Loading attribution chart...",
-      "EMPTY": "No conversations found for the selected filters."
+      "EMPTY": "No conversations found for the selected filters.",
+      "SERIES": {
+        "CONVERTED": "Purchases (Paid)",
+        "OPEN_QUOTE": "In Quote",
+        "OTHER_LEADS": "Other Leads"
+      }
     },
     "TABLE": {
       "TITLE": "Campaign & Source Breakdown",
@@ -930,7 +972,10 @@
         "DETAILS": "Content",
         "REF_CODES": "Refs",
         "AD_IDS": "Ads",
-        "CONVERSATIONS": "Conversations",
+        "CONVERSATIONS": "Leads",
+        "OPEN_QUOTE": "In Quote",
+        "CONVERTED": "Paid",
+        "CVR": "CVR %",
         "OPEN": "Open",
         "RESOLVED": "Resolved"
       },

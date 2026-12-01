@@ -12,6 +12,16 @@ import reportMessages from 'dashboard/i18n/locale/en/report.json';
 
 withFullI18n();
 
+vi.mock('vue-router', async importOriginal => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useRouter: () => ({
+      push: vi.fn(),
+    }),
+  };
+});
+
 vi.mock('dashboard/api/reports', () => ({
   default: {
     getAttributionReport: vi.fn(),
@@ -41,10 +51,44 @@ const createSamplePayload = (overrides = {}) => ({
       tracked_link: 25,
       untracked: 45,
     },
+    total_leads: 120,
+    tracked_leads: 75,
+    tracking_rate: 62.5,
+    open_quote_count: 24,
+    converted_count: 18,
+    conversion_rate: 15,
+    previous: {
+      total_leads: 100,
+      tracked_leads: 60,
+      tracking_rate: 60,
+      open_quote_count: 30,
+      converted_count: 12,
+      conversion_rate: 12,
+    },
+    deltas: {
+      total_leads: 20,
+      tracked_leads: 25,
+      tracking_rate: 4.2,
+      open_quote_count: -20,
+      converted_count: 50,
+      conversion_rate: 25,
+    },
+  },
+  funnel: {
+    date_mode: 'cohort',
+    configured: true,
+    stages: [
+      { id: 1, name: 'Em orçamento', slug: 'em-orcamento', role: 'open_quote' },
+      { id: 2, name: 'Pago', slug: 'pago', role: 'converted' },
+    ],
   },
   timeseries: [
     {
       timestamp: 1700006400,
+      leads: 45,
+      open_quote: 10,
+      converted: 6,
+      other_leads: 29,
       meta_ads: 20,
       tracked_link: 10,
       untracked: 15,
@@ -52,6 +96,10 @@ const createSamplePayload = (overrides = {}) => ({
     },
     {
       timestamp: 1700092800,
+      leads: 75,
+      open_quote: 14,
+      converted: 12,
+      other_leads: 49,
       meta_ads: 30,
       tracked_link: 15,
       untracked: 30,
@@ -73,6 +121,9 @@ const createSamplePayload = (overrides = {}) => ({
       open_count: 12,
       resolved_count: 38,
       pending_count: 0,
+      open_quote_count: 10,
+      converted_count: 10,
+      conversion_rate: 20,
     },
     {
       channel: 'tracked_link',
@@ -88,12 +139,16 @@ const createSamplePayload = (overrides = {}) => ({
       open_count: 8,
       resolved_count: 17,
       pending_count: 0,
+      open_quote_count: 5,
+      converted_count: 4,
+      conversion_rate: 16,
     },
   ],
   meta: {
     total_rows: 2,
     page: 1,
     per_page: 25,
+    date_mode: 'cohort',
   },
   ...overrides,
 });
@@ -193,27 +248,43 @@ describe('AttributionReports.vue', () => {
     );
   });
 
-  it('renders KPI cards, stacked timeseries chart, and breakdown rows', async () => {
+  it('renders executive funnel KPI cards, meter, deltas, stacked cohort chart, and breakdown rows', async () => {
     wrapper = mountComponent();
     await flushPromises();
 
     const metricValues = wrapper
-      .findAll('[data-test-id="reportMetricValue"]')
+      .findAll('[data-test-id="funnel-kpi-value"]')
       .map(node => node.text());
-    expect(metricValues).toEqual(['120', '75', '62.5%', '50', '25', '45']);
+    expect(metricValues).toEqual(['18', '24', '75', '120', '15%']);
+
+    const deltaTexts = wrapper
+      .findAll('[data-test-id="funnel-kpi-delta"]')
+      .map(node => node.text());
+    expect(deltaTexts).toEqual([
+      '▲ +50%',
+      '▼ -20%',
+      '▲ +25%',
+      '▲ +20%',
+      '▲ +25%',
+    ]);
+
+    const meter = wrapper.find('[data-test-id="funnel-kpi-meter"]');
+    expect(meter.exists()).toBe(true);
+    expect(meter.attributes('role')).toBe('meter');
+    expect(meter.attributes('aria-valuenow')).toBe('15');
 
     const barChart = wrapper.findComponent({ name: 'BarChart' });
     expect(barChart.exists()).toBe(true);
     expect(barChart.props('stacked')).toBe(true);
     expect(barChart.props('timeseries')).toBe(true);
     expect(barChart.props('data').series.map(s => s.id)).toEqual([
-      'meta_ads',
-      'tracked_link',
-      'untracked',
+      'converted',
+      'open_quote',
+      'other_leads',
     ]);
-    expect(barChart.props('data').series[0].data).toEqual([20, 30]);
-    expect(barChart.props('data').series[1].data).toEqual([10, 15]);
-    expect(barChart.props('data').series[2].data).toEqual([15, 30]);
+    expect(barChart.props('data').series[0].data).toEqual([6, 12]);
+    expect(barChart.props('data').series[1].data).toEqual([10, 14]);
+    expect(barChart.props('data').series[2].data).toEqual([29, 49]);
 
     const rows = wrapper.findAll('[data-test-id="attribution-table-row"]');
     expect(rows).toHaveLength(2);
@@ -222,10 +293,79 @@ describe('AttributionReports.vue', () => {
     expect(rows[0].text()).toContain(
       'ad_123, ad_456, ad_789, ad_101, ad_112 +1'
     );
+    expect(rows[0].text()).toContain('20%');
     expect(rows[1].text()).toContain('Tracked Link');
     expect(rows[1].text()).toContain('ref_bf26');
     expect(wrapper.find('thead').text()).toContain('Refs');
     expect(wrapper.find('thead').text()).toContain('Ads');
+    expect(wrapper.find('thead').text()).toContain('Paid');
+    expect(wrapper.find('thead').text()).toContain('CVR %');
+  });
+
+  it('switches between cohort and closed_at modes and updates chart series and title', async () => {
+    wrapper = mountComponent();
+    await flushPromises();
+
+    expect(wrapper.find('[data-test-id="chart-title"]').text()).toBe(
+      reportMessages.ATTRIBUTION_REPORTS.CHART.COHORT_TITLE
+    );
+
+    ReportsAPI.getAttributionReport.mockResolvedValueOnce({
+      data: createSamplePayload({
+        funnel: { date_mode: 'closed_at', configured: true, stages: [] },
+        timeseries: [
+          { timestamp: 1700006400, converted: 3, open_quote: 1, total: 3 },
+          { timestamp: 1700092800, converted: 7, open_quote: 2, total: 7 },
+        ],
+      }),
+    });
+
+    await wrapper.find('[data-test-id="date-mode-closed-at"]').trigger('click');
+    await flushPromises();
+
+    expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        dateMode: 'closed_at',
+        page: 1,
+      })
+    );
+    expect(wrapper.find('[data-test-id="chart-title"]').text()).toBe(
+      reportMessages.ATTRIBUTION_REPORTS.CHART.CLOSED_AT_TITLE
+    );
+
+    const barChart = wrapper.findComponent({ name: 'BarChart' });
+    expect(barChart.props('data').series.map(s => s.id)).toEqual(['converted']);
+    expect(barChart.props('data').series[0].data).toEqual([3, 7]);
+  });
+
+  it('shows unconfigured funnel banner and handles null deltas without division artifacts', async () => {
+    ReportsAPI.getAttributionReport.mockResolvedValue({
+      data: createSamplePayload({
+        funnel: { date_mode: 'cohort', configured: false, stages: [] },
+        summary: {
+          ...createSamplePayload().summary,
+          deltas: {
+            total_leads: null,
+            tracked_leads: 0,
+            tracking_rate: 0,
+            open_quote_count: null,
+            converted_count: null,
+            conversion_rate: null,
+          },
+        },
+      }),
+    });
+
+    wrapper = mountComponent();
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-test-id="funnel-unconfigured-banner"]').exists()
+    ).toBe(true);
+    const deltaTexts = wrapper
+      .findAll('[data-test-id="funnel-kpi-delta"]')
+      .map(node => node.text());
+    expect(deltaTexts).toEqual(['—', '—', '0%', '—', '—']);
   });
 
   it('shows the empty value in content when it duplicates an ad id', async () => {
@@ -323,6 +463,7 @@ describe('AttributionReports.vue', () => {
 
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        dateMode: 'cohort',
         attributionScope: 'session',
         groupBy: 'day',
         originChannel: undefined,
@@ -409,6 +550,7 @@ describe('AttributionReports.vue', () => {
 
     expect(ReportsAPI.downloadAttributionReport).toHaveBeenCalledWith(
       expect.objectContaining({
+        dateMode: 'cohort',
         attributionScope: 'session',
         originChannel: 'tracked_link',
       })
@@ -551,9 +693,9 @@ describe('AttributionReports.vue', () => {
     await flushPromises();
 
     const metricValues = wrapper
-      .findAll('[data-test-id="reportMetricValue"]')
+      .findAll('[data-test-id="funnel-kpi-value"]')
       .map(node => node.text());
-    expect(metricValues[0]).toBe('10');
+    expect(metricValues[3]).toBe('10');
   });
 
   it('clears stale report data and preserves loadedGroupBy formatting when a subsequent fetch fails', async () => {

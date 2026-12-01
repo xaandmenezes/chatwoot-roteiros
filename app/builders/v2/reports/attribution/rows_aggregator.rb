@@ -1,14 +1,7 @@
-require 'csv-safe'
-
 class V2::Reports::Attribution::RowsAggregator
   ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link].freeze
   STRING_SORT_COLUMNS = %w[channel campaign].freeze
-  MAX_EXPORT_ROWS = 5000
   MAX_DETAILS = 5
-  CSV_HEADERS = [
-    'Channel', 'Source', 'Medium', 'Campaign', 'Content',
-    'Ref Codes (top 5)', 'Ad IDs (top 5)', 'Conversations', 'Open', 'Resolved', 'Pending'
-  ].freeze
   STATUS_MAP = {
     'open' => :open,
     0 => :open,
@@ -23,6 +16,7 @@ class V2::Reports::Attribution::RowsAggregator
   def initialize(counts:, sort_by:, sort_order:, page:, per_page:)
     @grouped_counts = counts.fetch(:rows)
     @detail_counts = counts.fetch(:details)
+    @funnel_counts = counts[:funnel] || {}
     @sort_by = sort_by.to_sym
     @sort_order = sort_order
     @page = page
@@ -43,12 +37,7 @@ class V2::Reports::Attribution::RowsAggregator
   end
 
   def to_csv
-    CSVSafe.generate(headers: true) do |csv|
-      csv << CSV_HEADERS
-      sorted_rows.first(MAX_EXPORT_ROWS).each do |row|
-        csv << csv_row_values(row)
-      end
-    end
+    V2::Reports::Attribution::CsvExporter.generate(sorted_rows)
   end
 
   def sorted_rows
@@ -81,6 +70,7 @@ class V2::Reports::Attribution::RowsAggregator
     end
 
     add_details(rows_by_key)
+    add_funnel_counts(rows_by_key)
     rows_by_key.values
   end
 
@@ -105,6 +95,24 @@ class V2::Reports::Attribution::RowsAggregator
     end
   end
 
+  def add_funnel_counts(rows_by_key)
+    apply_funnel_role_counts(rows_by_key, :open_quote_count, @funnel_counts[:open_quote])
+    apply_funnel_role_counts(rows_by_key, :converted_count, @funnel_counts[:converted])
+    rows_by_key.each_value do |row|
+      total = row[:conversations_count]
+      row[:conversion_rate] = total.positive? ? ((row[:converted_count].to_f / total) * 100).round(2) : 0.0
+    end
+  end
+
+  def apply_funnel_role_counts(rows_by_key, field, counts)
+    return if counts.blank?
+
+    counts.each do |dimensions, count|
+      row = rows_by_key[normalized_dimension_key(dimensions)]
+      row[field] += count if row
+    end
+  end
+
   def top_values(values)
     values.sort_by { |value, count| [-count, value] }.first(MAX_DETAILS).map(&:first)
   end
@@ -122,19 +130,10 @@ class V2::Reports::Attribution::RowsAggregator
 
   def build_empty_row(key)
     {
-      channel: key[0],
-      source: key[1],
-      medium: key[2],
-      campaign: key[3],
-      content: key[4],
-      ref_codes: [],
-      ref_codes_count: 0,
-      ad_ids: [],
-      ad_ids_count: 0,
-      conversations_count: 0,
-      open_count: 0,
-      resolved_count: 0,
-      pending_count: 0
+      channel: key[0], source: key[1], medium: key[2], campaign: key[3], content: key[4],
+      ref_codes: [], ref_codes_count: 0, ad_ids: [], ad_ids_count: 0,
+      conversations_count: 0, open_count: 0, resolved_count: 0, pending_count: 0,
+      open_quote_count: 0, converted_count: 0, conversion_rate: 0.0
     }
   end
 
@@ -174,26 +173,5 @@ class V2::Reports::Attribution::RowsAggregator
 
     cmp = left_val.downcase <=> right_val.downcase
     @sort_order == 'desc' ? -cmp : cmp
-  end
-
-  def csv_row_values(row)
-    [
-      row[:channel],
-      row[:source],
-      row[:medium],
-      row[:campaign],
-      row[:content],
-      csv_details(row[:ref_codes], row[:ref_codes_count]),
-      csv_details(row[:ad_ids], row[:ad_ids_count]),
-      row[:conversations_count],
-      row[:open_count],
-      row[:resolved_count],
-      row[:pending_count]
-    ]
-  end
-
-  def csv_details(values, count)
-    result = values.join(', ')
-    count > MAX_DETAILS ? "#{result} +#{count - MAX_DETAILS}" : result
   end
 end
