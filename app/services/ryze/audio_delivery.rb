@@ -8,6 +8,7 @@ class Ryze::AudioDelivery
   UNCERTAIN_CAUSES = [Net::ReadTimeout, EOFError, Errno::EPIPE, Errno::ECONNRESET, Errno::ECONNABORTED].freeze
 
   def self.applies?(message)
+    return false if Ryze::OutboundDelivery.direct?(message)
     return false unless message.inbox_id.to_s == ENV['RYZE_INBOX_ID'] && message.outgoing? && !message.private?
     return false unless message.inbox.api?
 

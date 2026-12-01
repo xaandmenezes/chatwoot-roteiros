@@ -183,4 +183,20 @@ RSpec.describe Ryze::OutboundDelivery do
     expect { WebhookListener.instance.message_created(message_created) }.to have_enqueued_job(Ryze::DeliverOutboundMessageJob).with(message.id, 1)
     expect { WebhookListener.instance.message_updated(message_updated) }.not_to have_enqueued_job(Ryze::DeliverOutboundMessageJob)
   end
+
+  it 'ignores sticker webhook confirmations when confirming a tracked text delivery' do
+    allow(client).to receive(:post).and_raise(Ryze::Client::ConnectionError)
+    send_message
+
+    mismatched_event = instance_double(
+      Ryze::WebhookEvent,
+      source_id: provider_id,
+      tracking_source: tracking_source,
+      content: content,
+      chat_ids: [chat_id],
+      message_type: 'sticker'
+    )
+    expect(described_class.confirm_event!(inbox: inbox, event: mismatched_event, pilot_chat_id: chat_id)).to eq(:ignored)
+    expect(message.reload.source_id).to be_nil
+  end
 end

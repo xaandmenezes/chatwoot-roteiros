@@ -29,24 +29,38 @@ class Ryze::OutboundMessageCorrelation
     TRACKING_PREFIX + @message.signed_id(purpose: TRACKING_PURPOSE)
   end
 
-  def confirm!(source_id, source, content)
+  def confirm!(source_id, source, content, message_type: nil)
     @message.conversation.with_lock do
-      @message.with_lock { confirm_locked(source_id, source, content) }
+      @message.with_lock { confirm_locked(source_id, source, content, message_type: message_type) }
     end
   end
 
   private
 
-  def confirm_locked(source_id, source, content)
+  def confirm_locked(source_id, source, content, message_type: nil)
     return :ignored unless source == tracking_source && Ryze::OutboundDelivery.configured_for?(@message)
     return @message.source_id == source_id ? :confirmed : :conflict if delivery['state'] == 'confirmed'
-    return :ignored unless expected_message?(content)
+    return :ignored unless expected_message?(content, message_type: message_type)
 
     coalesce!(source_id)
   end
 
-  def expected_message?(content)
-    %w[sending unknown].include?(delivery['state']) && !@message.deleted && @message.webhook_content == content
+  def sticker_delivery?
+    delivery['kind'] == 'sticker' || @message.sticker?
+  end
+
+  def expected_message?(content, message_type: nil)
+    return false unless %w[sending unknown].include?(delivery['state']) && !@message.deleted
+
+    sticker_delivery? ? expected_sticker?(content, message_type) : expected_text?(content, message_type)
+  end
+
+  def expected_sticker?(content, message_type)
+    (message_type.nil? || message_type == 'sticker') && content.blank? && @message.attachments.exists?
+  end
+
+  def expected_text?(content, message_type)
+    (message_type.nil? || message_type == 'text') && @message.webhook_content == content
   end
 
   def coalesce!(source_id)
@@ -72,8 +86,20 @@ class Ryze::OutboundMessageCorrelation
   end
 
   def safe_mirror?(mirror)
-    self.class.native_mirror?(mirror) && mirror.outgoing? && mirror.text? && !mirror.private? &&
-      !mirror.deleted && same_content_without_dependencies?(mirror)
+    return false unless self.class.native_mirror?(mirror) && mirror.outgoing? && !mirror.private? && !mirror.deleted
+
+    sticker_delivery? ? safe_sticker_mirror?(mirror) : safe_text_mirror?(mirror)
+  end
+
+  def safe_sticker_mirror?(mirror)
+    return false unless mirror.content.blank? && (mirror.sticker? || mirror.text?) && !mirror.referenced_in_conversation?
+
+    attachments = mirror.attachments.to_a
+    attachments.size <= 1 && attachments.all?(&:image?)
+  end
+
+  def safe_text_mirror?(mirror)
+    mirror.text? && same_content_without_dependencies?(mirror)
   end
 
   def same_content_without_dependencies?(mirror)

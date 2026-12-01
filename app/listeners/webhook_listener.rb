@@ -40,7 +40,8 @@ class WebhookListener < BaseListener
     return unless message.webhook_sendable?
 
     payload = message.webhook_data.merge(event: __method__.to_s)
-    deliver_message_webhooks(payload, message, suppress_inbox_webhook: suppress_audio_metadata_echo?(message, event))
+    suppress_inbox = suppress_audio_metadata_echo?(message, event) || suppress_sticker_metadata_echo?(message, event)
+    deliver_message_webhooks(payload, message, suppress_inbox_webhook: suppress_inbox)
   end
 
   def webwidget_triggered(event)
@@ -131,12 +132,33 @@ class WebhookListener < BaseListener
 
   def deliver_message_webhooks(payload, message, suppress_inbox_webhook: false)
     inbox = message.inbox
-    suppress_bridge = message.suppress_ryze_bridge_event?
-    excluded_url = inbox.channel.webhook_url if suppress_bridge || suppress_inbox_webhook
+    suppress_bridge_webhook = message.suppress_ryze_bridge_event? || suppress_inbox_webhook ||
+                              Ryze::OutboundDelivery.direct?(message) || Ryze::OutboundDelivery.native_mirror?(message)
+    excluded_url = inbox.channel.webhook_url if suppress_bridge_webhook && inbox.channel_type == 'Channel::Api'
     deliver_account_webhooks(payload, inbox.account, except_url: excluded_url)
-    return if suppress_bridge || suppress_inbox_webhook || Ryze::OutboundDelivery.direct?(message) || Ryze::OutboundDelivery.native_mirror?(message)
+    return if suppress_bridge_webhook
 
     deliver_api_inbox_webhooks(payload, inbox)
+  end
+
+  def suppress_sticker_metadata_echo?(message, event)
+    return false unless message.incoming? && message.sticker?
+
+    changes = event.data[:previous_changes]
+    return false unless changes.is_a?(Hash)
+
+    changes.stringify_keys.all? { |attribute, values| sticker_metadata_change?(attribute, values) }
+  end
+
+  def sticker_metadata_change?(attribute, values)
+    case attribute
+    when 'updated_at', 'content_type'
+      true
+    when 'additional_attributes'
+      values.last&.key?('ryze_sticker') && only_metadata_key_changed?(values, 'ryze_sticker')
+    else
+      false
+    end
   end
 
   def suppress_audio_metadata_echo?(message, event)

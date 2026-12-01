@@ -7,6 +7,11 @@ class Ryze::OutboundDelivery
   PILOT_JID = /\A\d{8,20}@(s\.whatsapp\.net|lid)\z/
   REJECTED_CODES = %w[400 401 403 404 422 429].freeze
   SEND_DEADLINE = 2.minutes
+  STICKER_DEFAULT_PACK_NAME = Ryze::OutboundStickerDelivery::DEFAULT_PACK_NAME
+  STICKER_DEFAULT_PACK_PUBLISHER = Ryze::OutboundStickerDelivery::DEFAULT_PACK_PUBLISHER
+  STICKER_READ_TIMEOUT = Ryze::OutboundStickerDelivery::READ_TIMEOUT
+  STICKER_REQUEST_BUDGET = Ryze::OutboundStickerDelivery::REQUEST_BUDGET
+  RYZE_ERROR_CODE_MAP = Ryze::OutboundStickerDelivery::ERROR_CODE_MAP
   SCOPE_KEYS = %w[RYZE_INSTANCE_NAME RYZE_EDIT_API_TOKEN RYZE_INBOX_ID RYZE_PILOT_CHAT_JID RYZE_EDIT_CONVERSATION_ID
                   RYZE_NATIVE_BRIDGE_USER_ID].freeze
   DIRECT_SCOPE_KEYS = %w[RYZE_INSTANCE_NAME RYZE_EDIT_API_TOKEN RYZE_INBOX_ID RYZE_NATIVE_BRIDGE_USER_ID].freeze
@@ -23,7 +28,7 @@ class Ryze::OutboundDelivery
       return true if scope == scope_fingerprint
 
       Ryze::OutgoingEditEligibility.direct_inbox_enabled? && legacy_pilot_conversation?(conversation) &&
-        scope == legacy_pilot_scope_fingerprint
+        scope == hmac_scope(ENV.values_at(*SCOPE_KEYS))
     end
 
     def bridge_user?(user)
@@ -51,9 +56,13 @@ class Ryze::OutboundDelivery
       value.is_a?(String) && value.match?(PROVIDER_ID)
     end
 
-    def prepare(message)
-      delivery = { 'state' => 'queued', 'scope' => scope_fingerprint, 'attempt' => 1 }
+    def prepare(message, extra = {})
+      delivery = { 'state' => 'queued', 'scope' => scope_fingerprint, 'attempt' => 1 }.merge(extra)
       message.additional_attributes = (message.additional_attributes || {}).merge(DELIVERY_KEY => delivery)
+    end
+
+    def prepare_sticker(message, pack_name:, pack_publisher:)
+      prepare(message, 'kind' => 'sticker', 'pack_name' => pack_name, 'pack_publisher' => pack_publisher)
     end
 
     def enqueue(message_id, attempt)
@@ -67,7 +76,8 @@ class Ryze::OutboundDelivery
       message = Ryze::OutboundMessageCorrelation.find_tracked_message(inbox, event.tracking_source)
       return :ignored unless confirmable_event_message?(message, event, pilot_chat_id)
 
-      Ryze::OutboundMessageCorrelation.new(message).confirm!(event.source_id, event.tracking_source, event.content)
+      message_type = event.respond_to?(:message_type) ? event.message_type : 'text'
+      Ryze::OutboundMessageCorrelation.new(message).confirm!(event.source_id, event.tracking_source, event.content, message_type: message_type)
     end
 
     def confirmable_event_message?(message, event, pilot_chat_id)
@@ -86,16 +96,8 @@ class Ryze::OutboundDelivery
     private
 
     def scope_fingerprint
-      values = if Ryze::OutgoingEditEligibility.direct_inbox_enabled?
-                 [*ENV.values_at(*DIRECT_SCOPE_KEYS), 'direct_inbox']
-               else
-                 ENV.values_at(*SCOPE_KEYS)
-               end
+      values = Ryze::OutgoingEditEligibility.direct_inbox_enabled? ? [*ENV.values_at(*DIRECT_SCOPE_KEYS), 'direct_inbox'] : ENV.values_at(*SCOPE_KEYS)
       hmac_scope(values)
-    end
-
-    def legacy_pilot_scope_fingerprint
-      hmac_scope(ENV.values_at(*SCOPE_KEYS))
     end
 
     def legacy_pilot_conversation?(conversation)
@@ -121,11 +123,9 @@ class Ryze::OutboundDelivery
     chat_jid = Ryze::OutgoingEditEligibility.conversation_jid(@message.conversation)
     return finish_attempt(attempt, 'rejected') unless chat_jid
 
-    client = Ryze::Client.new(instance: ENV.fetch('RYZE_INSTANCE_NAME'), token: ENV.fetch('RYZE_EDIT_API_TOKEN'))
-    response = client.post(
-      'message/text',
-      { number: chat_jid, message: @message.webhook_content, source: @correlation.tracking_source }
-    )
+    response = post_provider_message(chat_jid)
+    return finish_attempt(attempt, 'rejected', error_code: 'ryze_sticker_public_url_unavailable') unless response
+
     handle_response(response, attempt)
   rescue Ryze::Client::ConnectionError, JSON::ParserError
     finish_attempt(attempt, 'unknown')
@@ -133,12 +133,9 @@ class Ryze::OutboundDelivery
 
   def expire!(attempt)
     @message.with_lock do
-      next unless matching_attempt?(attempt)
+      next unless matching_attempt?(attempt) && %w[queued sending].include?(delivery['state'])
 
-      case delivery['state']
-      when 'queued' then fail_delivery!('rejected')
-      when 'sending' then fail_delivery!('unknown')
-      end
+      fail_delivery!(delivery['state'] == 'queued' ? 'rejected' : 'unknown')
     end
   end
 
@@ -180,39 +177,39 @@ class Ryze::OutboundDelivery
     delivery&.fetch('attempt') == attempt && !@message.deleted
   end
 
+  def sticker_delivery?
+    delivery&.fetch('kind', nil) == 'sticker' || @message.sticker?
+  end
+
+  def post_provider_message(chat_jid)
+    if sticker_delivery?
+      return Ryze::OutboundStickerDelivery.new(@message, delivery: delivery, tracking_source: @correlation.tracking_source).post(chat_jid)
+    end
+
+    Ryze::Client.new(instance: ENV.fetch('RYZE_INSTANCE_NAME'), token: ENV.fetch('RYZE_EDIT_API_TOKEN'))
+                .post('message/text', { number: chat_jid, message: @message.webhook_content, source: @correlation.tracking_source })
+  end
+
   def handle_response(response, attempt)
     body = JSON.parse(response.body.to_s)
     return finish_attempt(attempt, 'unknown') unless body.is_a?(Hash)
-    return if accepted?(response, body) && confirm_response(body['data']) == :confirmed
 
-    finish_attempt(attempt, definite_rejection?(response, body) ? 'rejected' : 'unknown')
+    data = Ryze::OutboundStickerDelivery.accepted_response_data(response, body, conversation: @message.conversation, sticker: sticker_delivery?)
+    message_type = sticker_delivery? ? data&.fetch('messageType', nil) : 'text'
+    return if data && @correlation.confirm!(data['messageId'], data['source'], data['content'], message_type: message_type) == :confirmed
+
+    state, error_code = Ryze::OutboundStickerDelivery.rejection_outcome(response, body)
+    finish_attempt(attempt, state, error_code: error_code)
   end
 
-  def accepted?(response, body)
-    response.code == '200' && body['success'] == true && body['status'] == 'sent' && body['data'].is_a?(Hash)
-  end
-
-  def confirm_response(data)
-    chat_jid = Ryze::OutgoingEditEligibility.conversation_jid(@message.conversation)
-    return unless data['direction'] == 'outgoing' && data['messageType'] == 'text' && data['chat'].is_a?(Hash)
-    return unless chat_jid && [data['chat']['jid'], data['chat']['lid']].include?(chat_jid)
-    return unless self.class.provider_id?(data['messageId'])
-
-    @correlation.confirm!(data['messageId'], data['source'], data['content'])
-  end
-
-  def definite_rejection?(response, body)
-    body['success'] == false && (REJECTED_CODES.include?(response.code) || (response.code == '503' && body['status'] == 'disconnected'))
-  end
-
-  def finish_attempt(attempt, state)
+  def finish_attempt(attempt, state, error_code: nil)
     @message.with_lock do
-      fail_delivery!(state) if matching_attempt?(attempt) && delivery['state'] == 'sending'
+      fail_delivery!(state, error_code: error_code) if matching_attempt?(attempt) && delivery['state'] == 'sending'
     end
   end
 
-  def fail_delivery!(state)
-    error = state == 'rejected' ? 'ryze_delivery_failed' : 'ryze_delivery_unknown'
+  def fail_delivery!(state, error_code: nil)
+    error = error_code || (state == 'rejected' ? 'ryze_delivery_failed' : 'ryze_delivery_unknown')
     @message.update!(additional_attributes: attributes_with_state(state), status: :failed, external_error: error)
   end
 

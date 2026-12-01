@@ -57,8 +57,23 @@ class Webhooks::RyzeController < ActionController::API
     return process_outgoing(event) if event.outgoing_change?
     return process_event(event) if event.message_change?
 
+    enqueue_incoming_sticker_marker(event)
     Ryze::SyncProfileAvatarJob.enqueue_for(event)
     head :ok
+  end
+
+  def enqueue_incoming_sticker_marker(event)
+    inbox_id = configured_ryze_inbox_id
+    return unless event.incoming_sticker? && eligible_chat?(event) && inbox_id
+
+    dedup_key = "PSR_RYZE_INCOMING_STICKER:#{Digest::SHA256.hexdigest(event.source_id)}"
+    dedup_acquired = Redis::Alfred.set(dedup_key, true, nx: true, ex: 1.day.to_i)
+    return unless dedup_acquired
+
+    Ryze::MarkIncomingStickerJob.perform_later(inbox_id, event.chat_ids, event.source_id, event.sticker_animated?)
+  rescue Redis::BaseError, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
+    release_dedup_key(dedup_key) if dedup_acquired
+    Rails.logger.warn("Ryze incoming sticker marker could not be queued (#{e.class})")
   end
 
   def process_action(*args)

@@ -43,9 +43,11 @@ RSpec.describe 'Ryze direct inbox rollout', type: :request do
   it 'excludes group conversations from direct inbox features' do
     get api_v1_account_conversation_path(account.id, other_conversation.display_id), headers: agent.create_new_auth_token
     expect(response.parsed_body['ryze_presence_enabled']).to be(true)
+    expect(response.parsed_body['ryze_stickers_enabled']).to be(true)
 
     get api_v1_account_conversation_path(account.id, group_conversation.display_id), headers: agent.create_new_auth_token
     expect(response.parsed_body['ryze_presence_enabled']).to be(false)
+    expect(response.parsed_body['ryze_stickers_enabled']).to be(false)
 
     group_msg = create(:message, account: account, inbox: inbox, conversation: group_conversation, sender: agent,
                                  message_type: :outgoing, content: 'Msg grupo')
