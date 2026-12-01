@@ -188,6 +188,16 @@ Rails.application.routes.draw do
               post :unarchive
             end
           end
+          resources :stickers, only: [:index, :show, :create, :update] do
+            collection do
+              patch :settings, action: :update_settings
+            end
+            member do
+              get :download, to: 'stickers/downloads#show'
+              post :archive
+              post :unarchive
+            end
+          end
           resources :sla_policies, only: [:index, :create, :show, :update, :destroy]
           resources :custom_roles, only: [:index, :create, :show, :update, :destroy]
           resources :agent_capacity_policies, only: [:index, :create, :show, :update, :destroy] do
@@ -224,11 +234,13 @@ Rails.application.routes.draw do
                   post :reaction
                   post :delete_for_everyone
                   post :delete_only_in_chatwoot
+                  post :save_sticker, to: 'message_stickers#create'
                 end
               end
               resource :viari, only: [:show, :create], controller: :viari
               resource :psr_attribution, only: [:show], controller: :psr_attribution
               resources :catalog_deliveries, only: [:create]
+              resources :sticker_deliveries, only: [:create]
               resource :contact_info_request, only: [:show, :create]
               resources :assignments, only: [:create]
               resources :labels, only: [:create, :index]

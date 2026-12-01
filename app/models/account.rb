@@ -245,6 +245,7 @@ class Account < ApplicationRecord
 end
 
 Account.include(Psr::AccountAssociations)
+Account.include(AccountStickers)
 Account.prepend_mod_with('Account')
 Account.prepend_mod_with('Account::PlanUsageAndLimits')
 Account.include_mod_with('AccountBillingIdentity')
