@@ -89,9 +89,17 @@ async function fetchViariUsers() {
   try {
     const { data } = await window.axios.post(`${api.url}/viari_users`, {
       origin: form.origin,
+      namespace: form.namespace,
       api_key: form.api_key,
     });
     viariUsers.value = data.viari_users || [];
+    if (data.has_key) {
+      savedKey.value = true;
+      form.api_key = '';
+    }
+    if (data.namespace) {
+      form.namespace = data.namespace;
+    }
     if (!mappings.value.length && viariUsers.value.length) {
       mappings.value.push({ agent: '', actor: '' });
     }
