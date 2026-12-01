@@ -38,7 +38,8 @@ RSpec.describe Viari::CommercialEventSync do
     sync.sync_from_summary(negociacoes)
     conversation.reload
 
-    expect(conversation.label_list).to include('orcamento-enviado', 'viari-reserva', 'viari-os', 'venda-paga')
+    expect(conversation.label_list).to include('venda-paga')
+    expect(conversation.label_list).not_to include('orcamento-enviado', 'viari-reserva', 'viari-os')
     audit = described_class.audit_for(conversation)
     expect(audit.map { |e| e['event'] }).to eq(%w[orcamento reserva os pagamento])
     expect(audit.first['tag']).to eq('orcamento-enviado')
@@ -47,5 +48,6 @@ RSpec.describe Viari::CommercialEventSync do
 
     transitions = conversation.psr_stage_transitions.where(source: 'viari')
     expect(transitions.pluck(:stage_id)).to contain_exactly(quote_stage.id, paid_stage.id)
+    expect(transitions.active.pluck(:stage_id)).to eq([paid_stage.id])
   end
 end

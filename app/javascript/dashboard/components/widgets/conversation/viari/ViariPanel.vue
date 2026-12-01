@@ -15,7 +15,15 @@ const props = defineProps({
   inlineNative: { type: Boolean, default: false },
 });
 const emit = defineEmits(['expand']);
-const { t, n } = useI18n();
+const { t, locale } = useI18n();
+const resolvedLocale = computed(() => {
+  const raw = String(locale?.value || 'pt-BR').replace(/_/g, '-');
+  try {
+    return Intl.NumberFormat.supportedLocalesOf([raw]).length ? raw : 'pt-BR';
+  } catch {
+    return 'pt-BR';
+  }
+});
 const request = useAbortableRequest();
 const context = ref(null);
 const detail = ref(null);
@@ -82,14 +90,17 @@ const pax = ['Adt', 'Chd', 'Inf', 'Sen', 'Free'];
 const money = value =>
   value == null
     ? '—'
-    : n(Number(value), { style: 'currency', currency: 'BRL' });
+    : new Intl.NumberFormat(resolvedLocale.value, {
+        style: 'currency',
+        currency: 'BRL',
+      }).format(Number(value));
 const date = value =>
   value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
 const dateTime = value => {
   if (!value) return '—';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return date(value);
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(resolvedLocale.value, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
