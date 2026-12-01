@@ -38,12 +38,28 @@ en:
             file:
               invalid_file_type: 'must be a PDF'
               too_large: 'must be 30 MB or smaller'
+        sticker:
+          attributes:
+            file:
+              invalid_file_type: 'must be a valid PNG, JPEG, GIF, or WebP image'
+              too_large: 'must be 16 MB or smaller'
+              animated_webp_too_large: 'animated WebP stickers must be 1 MB or smaller'
+              animated_webp_invalid_dimensions: 'animated WebP stickers must be 512x512 pixels'
   catalogs:
     errors:
       catalog_archived: 'This catalog is archived and cannot be sent.'
       catalog_attempt_mismatch: 'This send attempt was already used for another catalog or version.'
       catalog_changed: 'This catalog file has changed. Refresh the list and try again.'
       catalog_delivery_failed: 'The catalog could not be sent.'
+  stickers:
+    errors:
+      sticker_archived: 'This sticker is archived and cannot be sent.'
+      sticker_changed: 'This sticker file has changed. Refresh the list and try again.'
+      sticker_attempt_mismatch: 'This send attempt was already used for another sticker or version.'
+      sticker_channel_unsupported: 'Stickers can only be sent in supported WhatsApp conversations.'
+      sticker_invalid_reply_target: 'The message you are replying to cannot be quoted.'
+      sticker_delivery_failed: 'The sticker could not be sent.'
+      sticker_source_invalid: 'Only messages with a single image attachment can be saved as a sticker.'
   instagram:
     no_accounts: 'No Instagram accounts were shared. Connect again and select an Instagram professional account.'
     connection_expired: 'This Instagram connection has expired. Please start again.'

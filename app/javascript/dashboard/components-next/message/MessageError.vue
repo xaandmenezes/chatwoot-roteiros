@@ -10,6 +10,7 @@ const props = defineProps({
   error: { type: String, required: true },
   hasPendingFiles: { type: Boolean, default: false },
   deliveryUnconfirmed: { type: Boolean, default: false },
+  showErrorInline: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['retry']);
@@ -18,6 +19,16 @@ const { orientation, status, createdAt, content, attachments } =
   useMessageContext();
 
 const { t } = useI18n();
+
+const inlineLabel = computed(() => {
+  if (props.deliveryUnconfirmed) {
+    return t('CONVERSATION.RYZE_DELIVERY_STATUS_UNKNOWN');
+  }
+  if (props.showErrorInline) {
+    return props.error;
+  }
+  return t('CHAT_LIST.FAILED_TO_SEND');
+});
 
 const canRetry = computed(() => {
   const hasContent = content.value !== null;
@@ -33,11 +44,7 @@ const canRetry = computed(() => {
 <template>
   <div class="text-xs text-n-ruby-11 flex items-center gap-1.5">
     <span>
-      {{
-        deliveryUnconfirmed
-          ? t('CONVERSATION.RYZE_DELIVERY_STATUS_UNKNOWN')
-          : t('CHAT_LIST.FAILED_TO_SEND')
-      }}
+      {{ inlineLabel }}
     </span>
     <div class="relative group">
       <div

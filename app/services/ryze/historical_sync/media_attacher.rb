@@ -39,6 +39,7 @@ class Ryze::HistoricalSync::MediaAttacher
       return
     end
 
+    message.content_type = :sticker if type == 'sticker'
     message.content = item['caption'].presence || item['content'].presence
     return fallback(message, item, type) unless blob
 
@@ -86,11 +87,16 @@ class Ryze::HistoricalSync::MediaAttacher
         return
       end
 
-      attach_blob(message, item.fetch('type'), blob)
-      message.content = nil if item.fetch('placeholder') && !message.additional_attributes['ryze_edited_at']
+      apply_repaired_blob(message, item, blob)
     end
     message.additional_attributes.delete(PENDING_KEY)
     message.save!
+  end
+
+  def apply_repaired_blob(message, item, blob)
+    attach_blob(message, item.fetch('type'), blob)
+    message.content_type = :sticker if item['type'] == 'sticker'
+    message.content = nil if item.fetch('placeholder') && !message.additional_attributes['ryze_edited_at']
   end
 
   def downloadable?(item, type)
@@ -106,8 +112,8 @@ class Ryze::HistoricalSync::MediaAttacher
     return unless bytes
 
     file_type = MEDIA_FILE_TYPES.fetch(type)
-    mime = media_mime_type(payload, item, file_type)
-    filename = resolve_filename(item, id, mime, file_type)
+    mime = media_mime_type(payload, item, file_type, type)
+    filename = resolve_filename(item, id, mime, file_type, type)
     upload(bytes, filename, mime)
   rescue Ryze::Client::ConnectionError, JSON::ParserError, ArgumentError => e
     Rails.logger.warn("Ryze historical media download failed for #{id}: #{e.message}")
@@ -147,21 +153,23 @@ class Ryze::HistoricalSync::MediaAttacher
     data if data.is_a?(Hash) && data['success'] == true && data['base64'].is_a?(String)
   end
 
-  def media_mime_type(payload, item, file_type)
+  def media_mime_type(payload, item, file_type, type = nil)
     mime_type = payload.values_at('mime_type', 'mimeType', 'mimetype').compact_blank.first
     mime_type ||= item.values_at('mediaMimeType', 'mimeType', 'mimetype').compact_blank.first
-    mime_type.to_s.split(';').first&.strip.presence || default_mime_type(file_type)
+    mime_type.to_s.split(';').first&.strip.presence || default_mime_type(file_type, type)
   end
 
-  def resolve_filename(item, id, mime_type, file_type)
+  def resolve_filename(item, id, mime_type, file_type, type = nil)
     filename = item['fileName'] || item['filename']
     return filename if filename.present?
 
-    ext = Rack::Mime::MIME_TYPES.invert[mime_type] || default_extension(file_type)
+    ext = Rack::Mime::MIME_TYPES.invert[mime_type] || default_extension(file_type, type)
     "#{file_type}_#{id}.#{ext.delete_prefix('.')}"
   end
 
-  def default_extension(file_type)
+  def default_extension(file_type, type = nil)
+    return 'webp' if type == 'sticker'
+
     case file_type
     when :image then 'jpg'
     when :video then 'mp4'
@@ -170,7 +178,9 @@ class Ryze::HistoricalSync::MediaAttacher
     end
   end
 
-  def default_mime_type(file_type)
+  def default_mime_type(file_type, type = nil)
+    return 'image/webp' if type == 'sticker'
+
     case file_type
     when :image then 'image/jpeg'
     when :video then 'video/mp4'

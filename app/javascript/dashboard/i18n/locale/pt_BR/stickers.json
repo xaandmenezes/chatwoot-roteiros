@@ -1,0 +1,136 @@
+{
+  "STICKERS": {
+    "HEADER": "Figurinhas",
+    "HEADER_BTN_TXT": "Nova figurinha",
+    "SEARCH_PLACEHOLDER": "Buscar figurinhas...",
+    "COUNT": "{n} figurinha | {n} figurinhas",
+    "LOADING": "Carregando figurinhas...",
+    "TABS": {
+      "ACTIVE": "Ativas",
+      "ARCHIVED": "Arquivadas",
+      "ALL": "Todas"
+    },
+    "SETTINGS": {
+      "TITLE": "Metadados padrão do pacote no WhatsApp",
+      "DESCRIPTION": "Usado quando a figurinha não define nome de pacote ou publicador próprio.",
+      "PACK_NAME_LABEL": "Nome padrão do pacote",
+      "PACK_NAME_PLACEHOLDER": "ex.: Porto Seguro Roteiros",
+      "PACK_PUBLISHER_LABEL": "Publicador padrão do pacote",
+      "PACK_PUBLISHER_PLACEHOLDER": "ex.: Porto Seguro Roteiros",
+      "SAVE": "Salvar padrões",
+      "SAVED": "Padrões do pacote salvos.",
+      "SAVE_FAILED": "Não foi possível salvar os padrões do pacote."
+    },
+    "LIST": {
+      "404": "Nenhuma figurinha cadastrada.",
+      "404_ARCHIVED": "Nenhuma figurinha arquivada.",
+      "404_ALL": "Nenhuma figurinha cadastrada.",
+      "NO_RESULTS": "Nenhuma figurinha encontrada para esta busca.",
+      "ERROR": "Não foi possível carregar as figurinhas.",
+      "RETRY": "Tentar novamente",
+      "ARCHIVED_BADGE": "Arquivada",
+      "ANIMATED_BADGE": "Animada",
+      "PACK_LABEL": "Pacote: {name} · {publisher}",
+      "ACTIONS": {
+        "EDIT": "Editar figurinha",
+        "ARCHIVE": "Arquivar figurinha",
+        "UNARCHIVE": "Restaurar figurinha"
+      }
+    },
+    "FORM": {
+      "ADD_TITLE": "Nova figurinha",
+      "EDIT_TITLE": "Editar figurinha",
+      "TITLE": {
+        "LABEL": "Título",
+        "PLACEHOLDER": "Título da figurinha",
+        "REQUIRED": "O título é obrigatório."
+      },
+      "CATEGORY": {
+        "LABEL": "Categoria",
+        "PLACEHOLDER": "ex.: Saudações, Destinos"
+      },
+      "PACK_NAME": {
+        "LABEL": "Nome do pacote (opcional)",
+        "PLACEHOLDER": "Deixe em branco para usar o padrão da conta"
+      },
+      "PACK_PUBLISHER": {
+        "LABEL": "Publicador do pacote (opcional)",
+        "PLACEHOLDER": "Deixe em branco para usar o padrão da conta"
+      },
+      "FILE": {
+        "LABEL": "Imagem da figurinha",
+        "CHOOSE": "Selecionar imagem",
+        "REPLACE": "Substituir imagem",
+        "REMOVE": "Remover imagem selecionada",
+        "NONE": "Nenhuma imagem selecionada",
+        "HINT": "PNG, JPG, GIF ou WebP · máx. 16 MB (WebP animado: 512×512, máx. 1 MB)",
+        "REQUIRED": "A imagem é obrigatória.",
+        "INVALID_TYPE": "Selecione um arquivo PNG, JPG, GIF ou WebP válido.",
+        "TOO_LARGE": "A imagem deve ter no máximo 16 MB.",
+        "ANIMATED_TOO_LARGE": "Figurinhas WebP animadas devem ter no máximo 1 MB.",
+        "ANIMATED_INVALID_DIMENSIONS": "Figurinhas WebP animadas devem ter exatamente 512×512 pixels."
+      },
+      "SUBMIT": "Salvar",
+      "UPLOADING": "Enviando {percent}%"
+    },
+    "ALERTS": {
+      "SAVED": "Figurinha salva.",
+      "SAVE_FAILED": "Não foi possível salvar a figurinha.",
+      "ARCHIVED": "Figurinha arquivada.",
+      "UNARCHIVED": "Figurinha restaurada.",
+      "ARCHIVE_FAILED": "Não foi possível atualizar a figurinha."
+    }
+  },
+  "STICKER_PICKER": {
+    "TITLE": "Enviar figurinha",
+    "OPEN": "Enviar figurinha",
+    "SEARCH_PLACEHOLDER": "Buscar figurinhas...",
+    "LOADING": "Carregando figurinhas...",
+    "LOAD_ERROR": "Não foi possível carregar as figurinhas.",
+    "RETRY": "Tentar novamente",
+    "EMPTY": "Nenhuma figurinha disponível.",
+    "NO_RESULTS": "Nenhuma figurinha encontrada para esta busca.",
+    "CLOSE": "Fechar",
+    "ANIMATED_BADGE": "Animada",
+    "REPLYING_TO": "Respondendo a",
+    "SEND_ERROR": {
+      "ARCHIVED": "Esta figurinha está arquivada e não pode ser enviada.",
+      "CHANGED": "Esta figurinha foi atualizada. Clique novamente para enviar.",
+      "ATTEMPT_MISMATCH": "Esta tentativa de envio já foi utilizada. Clique novamente para enviar.",
+      "CHANNEL_UNSUPPORTED": "O envio de figurinhas não está habilitado para esta conversa.",
+      "INVALID_REPLY_TARGET": "A mensagem respondida não está mais disponível.",
+      "FAILED": "Não foi possível enviar a figurinha."
+    }
+  },
+  "SAVE_STICKER": {
+    "TITLE": "Salvar figurinha na biblioteca",
+    "OPEN": "Salvar na biblioteca",
+    "SUBMIT": "Salvar figurinha",
+    "FORM": {
+      "TITLE": {
+        "LABEL": "Título",
+        "PLACEHOLDER": "Título da figurinha",
+        "REQUIRED": "O título é obrigatório."
+      },
+      "CATEGORY": {
+        "LABEL": "Categoria",
+        "PLACEHOLDER": "ex.: Reações, Saudações"
+      },
+      "PACK_NAME": {
+        "LABEL": "Nome do pacote (opcional)",
+        "PLACEHOLDER": "Deixe em branco para usar o padrão da conta"
+      },
+      "PACK_PUBLISHER": {
+        "LABEL": "Publicador do pacote (opcional)",
+        "PLACEHOLDER": "Deixe em branco para usar o padrão da conta"
+      }
+    },
+    "ALERTS": {
+      "SAVED": "Figurinha salva na biblioteca.",
+      "SAVE_FAILED": "Não foi possível salvar a figurinha na biblioteca."
+    },
+    "ERRORS": {
+      "SOURCE_INVALID": "Esta mensagem não possui uma imagem válida para salvar como figurinha."
+    }
+  }
+}

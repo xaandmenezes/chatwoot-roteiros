@@ -14,6 +14,7 @@ import auditlogs from './auditlogs/audit.routes';
 import billing from './billing/billing.routes';
 import canned from './canned/canned.routes';
 import catalogs from './catalogs/catalogs.routes';
+import stickers from './stickers/stickers.routes';
 import inbox from './inbox/inbox.routes';
 import templates from './templates/templates.routes';
 import integrations from './integrations/integrations.routes';
@@ -60,6 +61,7 @@ export default {
     ...billing.routes,
     ...canned.routes,
     ...catalogs.routes,
+    ...stickers.routes,
     ...inbox.routes,
     ...templates.routes,
     ...integrations.routes,

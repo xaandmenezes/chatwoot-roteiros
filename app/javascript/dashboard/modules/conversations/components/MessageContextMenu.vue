@@ -19,12 +19,14 @@ import ReportCaptainMessageDialog from './ReportCaptainMessageDialog.vue';
 import EditMessageDialog from './EditMessageDialog.vue';
 
 import RyzeDeleteMessageDialog from './RyzeDeleteMessageDialog.vue';
+import SaveStickerDialog from 'dashboard/components/widgets/conversation/Stickers/SaveStickerDialog.vue';
 
 export default {
   components: {
     AddCannedModal,
     EditMessageDialog,
     RyzeDeleteMessageDialog,
+    SaveStickerDialog,
     MenuItem,
     ContextMenu,
     NextButton,
@@ -65,6 +67,7 @@ export default {
       isCannedResponseModalOpen: false,
       isEditDialogOpen: false,
       showDeleteModal: false,
+      showSaveStickerDialog: false,
     };
   },
   computed: {
@@ -89,6 +92,10 @@ export default {
       return useSnakeCase(
         this.message.content_attributes ?? this.message.contentAttributes
       );
+    },
+    stickerPreviewUrl() {
+      const [firstAttachment] = this.message.attachments || [];
+      return firstAttachment?.dataUrl ?? firstAttachment?.data_url ?? '';
     },
   },
   methods: {
@@ -195,6 +202,14 @@ export default {
     openReportDialog() {
       this.handleClose();
       this.$refs.reportDialog?.open();
+    },
+    openSaveStickerDialog() {
+      this.handleClose();
+      this.showSaveStickerDialog = true;
+    },
+    closeSaveStickerDialog() {
+      this.showSaveStickerDialog = false;
+      this.$nextTick(() => this.$refs.menuButton?.$el?.focus());
     },
   },
 };
@@ -314,6 +329,15 @@ export default {
           variant="icon"
           @click.stop="showCannedResponseModal"
         />
+        <MenuItem
+          v-if="enabledOptions['saveSticker']"
+          :option="{
+            icon: 'save',
+            label: $t('CONVERSATION.CONTEXT_MENU.SAVE_STICKER'),
+          }"
+          variant="icon"
+          @click.stop="openSaveStickerDialog"
+        />
         <hr v-if="enabledOptions['report']" />
         <MenuItem
           v-if="enabledOptions['report']"
@@ -366,6 +390,14 @@ export default {
       v-if="enabledOptions['report']"
       ref="reportDialog"
       :message-id="messageId"
+    />
+    <SaveStickerDialog
+      v-if="showSaveStickerDialog"
+      :conversation-id="conversationId"
+      :message-id="messageId"
+      :image-url="stickerPreviewUrl"
+      @close="closeSaveStickerDialog"
+      @saved="closeSaveStickerDialog"
     />
   </div>
 </template>

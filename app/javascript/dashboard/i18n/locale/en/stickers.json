@@ -1,0 +1,136 @@
+{
+  "STICKERS": {
+    "HEADER": "Stickers",
+    "HEADER_BTN_TXT": "New sticker",
+    "SEARCH_PLACEHOLDER": "Search stickers...",
+    "COUNT": "{n} sticker | {n} stickers",
+    "LOADING": "Loading stickers...",
+    "TABS": {
+      "ACTIVE": "Active",
+      "ARCHIVED": "Archived",
+      "ALL": "All"
+    },
+    "SETTINGS": {
+      "TITLE": "Default WhatsApp pack metadata",
+      "DESCRIPTION": "Used when a sticker does not specify its own pack name or publisher.",
+      "PACK_NAME_LABEL": "Default pack name",
+      "PACK_NAME_PLACEHOLDER": "e.g. Porto Seguro Roteiros",
+      "PACK_PUBLISHER_LABEL": "Default pack publisher",
+      "PACK_PUBLISHER_PLACEHOLDER": "e.g. Porto Seguro Roteiros",
+      "SAVE": "Save pack defaults",
+      "SAVED": "Pack defaults saved.",
+      "SAVE_FAILED": "Pack defaults could not be saved."
+    },
+    "LIST": {
+      "404": "No stickers yet.",
+      "404_ARCHIVED": "No archived stickers.",
+      "404_ALL": "No stickers yet.",
+      "NO_RESULTS": "No stickers match this search.",
+      "ERROR": "Stickers could not be loaded.",
+      "RETRY": "Try again",
+      "ARCHIVED_BADGE": "Archived",
+      "ANIMATED_BADGE": "Animated",
+      "PACK_LABEL": "Pack: {name} · {publisher}",
+      "ACTIONS": {
+        "EDIT": "Edit sticker",
+        "ARCHIVE": "Archive sticker",
+        "UNARCHIVE": "Restore sticker"
+      }
+    },
+    "FORM": {
+      "ADD_TITLE": "New sticker",
+      "EDIT_TITLE": "Edit sticker",
+      "TITLE": {
+        "LABEL": "Title",
+        "PLACEHOLDER": "Sticker title",
+        "REQUIRED": "Title is required."
+      },
+      "CATEGORY": {
+        "LABEL": "Category",
+        "PLACEHOLDER": "e.g. Greetings, Destinations"
+      },
+      "PACK_NAME": {
+        "LABEL": "Pack name (optional)",
+        "PLACEHOLDER": "Leave blank to use account default"
+      },
+      "PACK_PUBLISHER": {
+        "LABEL": "Pack publisher (optional)",
+        "PLACEHOLDER": "Leave blank to use account default"
+      },
+      "FILE": {
+        "LABEL": "Sticker image",
+        "CHOOSE": "Choose image",
+        "REPLACE": "Replace image",
+        "REMOVE": "Remove selected image",
+        "NONE": "No image selected",
+        "HINT": "PNG, JPG, GIF or WebP · 16 MB max (animated WebP: 512×512, 1 MB max)",
+        "REQUIRED": "An image file is required.",
+        "INVALID_TYPE": "Select a valid PNG, JPG, GIF or WebP file.",
+        "TOO_LARGE": "Image must be 16 MB or smaller.",
+        "ANIMATED_TOO_LARGE": "Animated WebP stickers must be 1 MB or smaller.",
+        "ANIMATED_INVALID_DIMENSIONS": "Animated WebP stickers must be 512×512 pixels."
+      },
+      "SUBMIT": "Save",
+      "UPLOADING": "Uploading {percent}%"
+    },
+    "ALERTS": {
+      "SAVED": "Sticker saved.",
+      "SAVE_FAILED": "Sticker could not be saved.",
+      "ARCHIVED": "Sticker archived.",
+      "UNARCHIVED": "Sticker restored.",
+      "ARCHIVE_FAILED": "Sticker could not be updated."
+    }
+  },
+  "STICKER_PICKER": {
+    "TITLE": "Send sticker",
+    "OPEN": "Send sticker",
+    "SEARCH_PLACEHOLDER": "Search stickers...",
+    "LOADING": "Loading stickers...",
+    "LOAD_ERROR": "Stickers could not be loaded.",
+    "RETRY": "Try again",
+    "EMPTY": "No stickers available.",
+    "NO_RESULTS": "No stickers match this search.",
+    "CLOSE": "Close",
+    "ANIMATED_BADGE": "Animated",
+    "REPLYING_TO": "Replying to",
+    "SEND_ERROR": {
+      "ARCHIVED": "This sticker is archived and cannot be sent.",
+      "CHANGED": "This sticker was updated. Click it again to send.",
+      "ATTEMPT_MISMATCH": "This send attempt was already used. Click again to send.",
+      "CHANNEL_UNSUPPORTED": "Stickers are not enabled for this conversation.",
+      "INVALID_REPLY_TARGET": "The message you are replying to is no longer available.",
+      "FAILED": "The sticker could not be sent."
+    }
+  },
+  "SAVE_STICKER": {
+    "TITLE": "Save sticker to library",
+    "OPEN": "Save to library",
+    "SUBMIT": "Save sticker",
+    "FORM": {
+      "TITLE": {
+        "LABEL": "Title",
+        "PLACEHOLDER": "Sticker title",
+        "REQUIRED": "Title is required."
+      },
+      "CATEGORY": {
+        "LABEL": "Category",
+        "PLACEHOLDER": "e.g. Reactions, Greetings"
+      },
+      "PACK_NAME": {
+        "LABEL": "Pack name (optional)",
+        "PLACEHOLDER": "Leave blank to use account default"
+      },
+      "PACK_PUBLISHER": {
+        "LABEL": "Pack publisher (optional)",
+        "PLACEHOLDER": "Leave blank to use account default"
+      }
+    },
+    "ALERTS": {
+      "SAVED": "Sticker saved to library.",
+      "SAVE_FAILED": "Could not save this sticker to library."
+    },
+    "ERRORS": {
+      "SOURCE_INVALID": "This message no longer has a valid image for saving as a sticker."
+    }
+  }
+}
