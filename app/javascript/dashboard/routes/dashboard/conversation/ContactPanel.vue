@@ -1,5 +1,4 @@
 <script setup>
-import ViariPanel from 'dashboard/components/widgets/conversation/viari/ViariPanel.vue';
 import { computed, watch, onMounted, ref } from 'vue';
 import {
   useMapGetter,
@@ -70,7 +69,7 @@ const isShopifyFeatureEnabled = computed(
   () => shopifyIntegration.value.enabled
 );
 
-const { isCloudFeatureEnabled, currentAccount } = useAccount();
+const { isCloudFeatureEnabled } = useAccount();
 
 const isLinearFeatureEnabled = computed(() =>
   isCloudFeatureEnabled(FEATURE_FLAGS.LINEAR)
@@ -146,6 +145,7 @@ const closeContactPanel = () => {
   updateUISettings({
     is_contact_sidebar_open: false,
     is_copilot_panel_open: false,
+    is_viari_sidebar_open: false,
   });
 };
 
@@ -233,24 +233,6 @@ onMounted(() => {
               <ConversationInfo
                 :conversation-attributes="conversationAdditionalAttributes"
                 :contact-attributes="contactAdditionalAttributes"
-              />
-            </AccordionItem>
-          </div>
-          <div
-            v-else-if="
-              element.name === 'viari' && currentAccount?.viari_enabled
-            "
-          >
-            <AccordionItem
-              :title="$t('VIARI.TITLE')"
-              :is-open="isContactSidebarItemOpen('is_viari_open')"
-              @toggle="value => toggleSidebarUIState('is_viari_open', value)"
-            >
-              <ViariPanel
-                v-if="isContactSidebarItemOpen('is_viari_open') && contact?.id"
-                :key="`${currentAccount.id}/${conversationId}/${contact.id}`"
-                :conversation-id="conversationId"
-                :contact="contact"
               />
             </AccordionItem>
           </div>

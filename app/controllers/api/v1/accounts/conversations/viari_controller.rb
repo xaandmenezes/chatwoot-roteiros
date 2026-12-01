@@ -43,13 +43,18 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
 
   def show
     action = params[:acao]
-    return render json: { ok: true, data: { clienteId: @binding.customer_id, accountId: Current.account.id, userId: Current.user.id, acoes: @capabilities['acoes'] } } if action == 'contexto'
+    return render_context if action == 'contexto'
     return render json: { ok: true, data: @capabilities.slice('acoes') } if action == 'capacidades'
     return search_customer if action == 'cliente_buscar'
     return head :bad_request unless READS.key?(action)
     return head :conflict unless @binding.customer_id || %w[capacidades catalogo parceiros tarifas agendas].include?(action)
 
-    relay(@client.get(action, params.permit(*READS.fetch(action)).to_h.merge('clienteId' => @binding.customer_id)))
+    status, result = @client.get(action, params.permit(*READS.fetch(action)).to_h.merge('clienteId' => @binding.customer_id))
+    if action == 'resumo_comercial' && result['ok']
+      event_sync.sync_from_summary(result.dig('data', 'negociacoes'))
+      result['data'] = result['data'].merge('auditEvents' => Viari::CommercialEventSync.audit_for(@conversation))
+    end
+    relay([status, result])
   end
 
   def create
@@ -72,6 +77,7 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
     if action == 'cliente_criar' && result['ok']
       @binding.bind(result.fetch('data').fetch('id'), creation_key: key)
     end
+    event_sync.sync_command(action, result['data']) if result['ok'] && result['data'].is_a?(Hash)
     relay([status, result])
   end
 
@@ -113,10 +119,13 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
 
   def link_customer
     id = params.require(:clienteId)
+    recently_created = ActiveModel::Type::Boolean.new.cast(params[:recemCriado])
     phone = @conversation.contact.phone_number
-    return head :unprocessable_entity if phone.blank?
+    return head :unprocessable_entity if phone.blank? && !recently_created
 
-    status, result = @client.post('cliente_vincular', { clienteId: id, dados: { telefone: phone } }, request.headers['Idempotency-Key'])
+    payload = recently_created ? { recemCriado: true } : { telefone: phone }
+    payload[:telefone] = phone if phone.present?
+    status, result = @client.post('cliente_vincular', { clienteId: id, dados: payload }, request.headers['Idempotency-Key'])
     return relay([status, result]) unless result['ok']
 
     @binding.bind(id)
@@ -126,6 +135,11 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
   def launch_native
     data = params.fetch(:dados, ActionController::Parameters.new).permit(:destino, :orcamentoId, :reservaId, :grupoId).to_h
     return head :conflict if @binding.customer_id.blank? && data['destino'] != 'cliente_criar'
+
+    if data['destino'] == 'cliente_criar'
+      prefill = contact_prefill
+      data['prefill'] = prefill if prefill.present?
+    end
     attributes = params.permit(:orcamentoId, :reservaId, :grupoId).to_h
     attributes[:clienteId] = @binding.customer_id if @binding.customer_id
     status, result = @client.post('abrir_nativo', attributes.merge(dados: data), request.headers['Idempotency-Key'])
@@ -133,6 +147,35 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
 
     launch = Viari::NativeLaunch.new(@configuration.origin, result.fetch('data')).data
     render json: { ok: true, data: launch }, status: status
+  end
+
+  def render_context
+    render json: {
+      ok: true,
+      data: {
+        clienteId: @binding.customer_id,
+        accountId: Current.account.id,
+        userId: Current.user.id,
+        agentName: Current.user.name,
+        viariActorId: @viari_actor,
+        viariActor: @capabilities['ator'],
+        acoes: @capabilities['acoes'],
+        auditEvents: Viari::CommercialEventSync.audit_for(@conversation)
+      }
+    }
+  end
+
+  def contact_prefill
+    contact = @conversation.contact
+    {
+      'nome' => contact.name.to_s.strip.presence,
+      'telefone' => contact.phone_number.to_s.strip.presence,
+      'email' => contact.email.to_s.strip.presence
+    }.compact
+  end
+
+  def event_sync
+    @event_sync ||= Viari::CommercialEventSync.new(@conversation, user: Current.user, viari_actor: @viari_actor)
   end
 
   def relay(result)

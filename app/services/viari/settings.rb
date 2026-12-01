@@ -18,9 +18,22 @@ class Viari::Settings
     (ENV.fetch('VIARI_CHATWOOT_ALLOWED_ORIGINS', '').split(',').map(&:strip) + [bootstrap&.fetch('origin', nil)]).compact.uniq
   end
 
+  def event_tags
+    stored = entry&.dig('event_tags')
+    return {} unless stored.is_a?(Hash)
+
+    stored.slice(*Viari::CommercialEventSync::EVENTS)
+  end
+
   def public_settings
     current = entry || {}
-    current.slice('origin', 'namespace', 'actors').merge('origins' => origins, 'has_key' => current['api_key'].present?)
+    current.slice('origin', 'namespace', 'actors').merge(
+      'origins' => origins,
+      'has_key' => current['api_key'].present?,
+      'event_tags' => Viari::CommercialEventSync.resolved_tags(@account),
+      'chatwoot_agents' => chatwoot_agents,
+      'viari_users' => fetch_viari_users(current)
+    )
   end
 
   def save(input)
@@ -36,6 +49,9 @@ class Viari::Settings
                                @account.account_users.where(user_id: actors.keys).count == actors.size
 
     raise ArgumentError if actors.empty?
+
+    normalized_tags = normalize_event_tags(input['event_tags'])
+    config['event_tags'] = normalized_tags if normalized_tags.present?
 
     connection = Viari::Client.new(Viari::Configuration.new(config), actors.values.first)
     status, result = connection.get('capacidades')
@@ -70,5 +86,36 @@ class Viari::Settings
 
   def purpose
     "viari-account-#{@account.id}"
+  end
+
+  def chatwoot_agents
+    @account.account_users.includes(:user).filter_map do |au|
+      next unless au.user
+
+      { 'id' => au.user.id.to_s, 'name' => au.user.name, 'email' => au.user.email, 'role' => au.role }
+    end.sort_by { |agent| agent['name'].to_s.downcase }
+  end
+
+  def fetch_viari_users(current)
+    return [] if current['api_key'].blank? || current['actors'].blank?
+
+    actor = current['actors'].values.first
+    return [] if actor.blank?
+
+    status, result = Viari::Client.new(Viari::Configuration.new(current), actor).get('usuarios')
+    return [] unless status == 200 && result['ok']
+
+    Array(result.dig('data', 'usuarios'))
+  rescue StandardError
+    []
+  end
+
+  def normalize_event_tags(raw)
+    return {} unless raw.is_a?(Hash)
+
+    raw.slice(*Viari::CommercialEventSync::EVENTS).each_with_object({}) do |(key, value), acc|
+      normalized = value.to_s.strip.downcase.gsub(/\s+/, '-')
+      acc[key] = normalized if normalized.present?
+    end
   end
 end

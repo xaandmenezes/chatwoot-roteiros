@@ -157,6 +157,23 @@
     "NORMAL_TOTAL": "Total normal",
     "PIX_TOTAL": "Total Pix",
     "NEW_ORDER": "Nova OS",
-    "EFFECTIVE_TOTAL": "Total efetivo"
+    "EFFECTIVE_TOTAL": "Total efetivo",
+    "OPERATOR": "Operador vinculado",
+    "CREATED_BY": "Responsável",
+    "CREATED_AT": "Criado em",
+    "TAGS_AUDIT": "Tags aplicadas na conversa",
+    "TAG_APPLIED_AT": "Aplicada em",
+    "BACK_TO_SUMMARY": "Voltar ao resumo",
+    "AUTO_TAGS_TITLE": "Tags automáticas no Chatwoot",
+    "TAG_ORCAMENTO": "Tag ao criar orçamento",
+    "TAG_RESERVA": "Tag ao criar reserva",
+    "TAG_OS": "Tag ao criar OS",
+    "TAG_PAGAMENTO": "Tag ao registrar pagamento",
+    "SELECT_AGENT": "Selecione o agente do Chatwoot",
+    "SELECT_VIARI_USER": "Selecione o usuário do Viari",
+    "EVENT_ORCAMENTO": "Orçamento",
+    "EVENT_RESERVA": "Reserva",
+    "EVENT_OS": "OS",
+    "EVENT_PAGAMENTO": "Pagamento"
   }
 }
