@@ -105,7 +105,9 @@ RSpec.describe 'Conversation sticker deliveries API', type: :request do
     end
 
     it 'returns 422 for unsupported conversations, invalid reply targets, and invalid attempt keys' do
-      other_conv = create(:conversation, account: account, inbox: create(:inbox, account: account))
+      other_inbox = create(:inbox, account: account)
+      create(:inbox_member, inbox: other_inbox, user: agent)
+      other_conv = create(:conversation, account: account, inbox: other_inbox)
       post api_v1_account_conversation_sticker_deliveries_path(account.id, other_conv.display_id),
            params: delivery_params, headers: headers, as: :json
       expect(response).to have_http_status(:unprocessable_entity)
@@ -127,6 +129,7 @@ RSpec.describe 'Conversation sticker deliveries API', type: :request do
       deliver(sticker_id: other_sticker.id, file_version: other_sticker.file_version)
       expect(response).to have_http_status(:not_found)
 
+      create(:conversation, account: other_account)
       other_conv = create(:conversation, account: other_account)
       post api_v1_account_conversation_sticker_deliveries_path(account.id, other_conv.display_id),
            params: delivery_params, headers: headers, as: :json

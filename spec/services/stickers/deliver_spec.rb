@@ -118,7 +118,7 @@ RSpec.describe Stickers::Deliver do
     expect { archived_service.perform }.to raise_error(Stickers::Deliver::StickerArchived)
     expect(StickerDelivery.count).to eq(0)
 
-    sticker.update!(archived_at: nil)
+    sticker.reload.update!(archived_at: nil)
     changed_service = build_service
     allow(changed_service).to receive(:sticker_upload).and_wrap_original do |original|
       upload = original.call
@@ -162,7 +162,11 @@ RSpec.describe Stickers::Deliver do
     tempfile_path = tempfile.path
     allow(Tempfile).to receive(:new).and_call_original
     allow(Tempfile).to receive(:new).with(['sticker', '.webp']).and_return(tempfile)
-    allow_any_instance_of(Message).to receive(:save!).and_raise(StandardError, 'delivery failed') # rubocop:disable RSpec/AnyInstance
+    allow(conversation.messages).to receive(:build).and_wrap_original do |method, *args|
+      msg = method.call(*args)
+      allow(msg).to receive(:save!).and_raise(StandardError, 'delivery failed')
+      msg
+    end
 
     expect { build_service.perform }.to raise_error(StandardError, 'delivery failed')
     expect(StickerDelivery.count).to eq(0)
