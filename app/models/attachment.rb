@@ -71,6 +71,7 @@ class Attachment < ApplicationRecord
 
   def thumb_url
     return '' unless file.attached? && image?
+    return file_url if message&.sticker?
     return restricted_file_url(thumbnail: true) if restricted_file?
 
     begin

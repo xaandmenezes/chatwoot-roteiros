@@ -32,6 +32,7 @@ import { getUndefinedVariablesInMessage } from '@chatwoot/utils';
 import WhatsappTemplates from './WhatsappTemplates/Modal.vue';
 import ContentTemplates from './ContentTemplates/ContentTemplatesModal.vue';
 import CatalogPickerModal from './Catalogs/CatalogPickerModal.vue';
+import StickerPickerModal from './Stickers/StickerPickerModal.vue';
 import { MESSAGE_MAX_LENGTH } from 'shared/helpers/MessageTypeHelper';
 import { isComposing } from 'shared/helpers/KeyboardHelpers';
 import inboxMixin, { INBOX_FEATURES } from 'shared/mixins/inboxMixin';
@@ -86,6 +87,7 @@ export default {
     ReplyToMessage,
     ReplyTopPanel,
     CatalogPickerModal,
+    StickerPickerModal,
     ContentTemplates,
     WhatsappTemplates,
     WootMessageEditor,
@@ -197,6 +199,7 @@ export default {
       requestContactInfoTemplatesOnly: false,
       showContentTemplatesModal: false,
       showCatalogPickerModal: false,
+      showStickerPickerModal: false,
       updateEditorSelectionWith: '',
       undefinedVariableMessage: '',
       showMentions: false,
@@ -307,6 +310,14 @@ export default {
             isOnPrivateNote: false,
           }
         )
+      );
+    },
+    canSendSticker() {
+      return (
+        Boolean(this.currentChat?.ryze_stickers_enabled) &&
+        this.canSendPublicReply &&
+        !this.isOnPrivateNote &&
+        !this.isEditorDisabled
       );
     },
     effectiveReplyMode() {
@@ -644,6 +655,7 @@ export default {
         this.switchDraftContext(conversationId, this.effectiveReplyMode);
         this.resetRecorderAndClearAttachments();
         this.hideCatalogPicker();
+        this.hideStickerPicker();
         this.isQuoteRemoved = false;
       }
     },
@@ -659,6 +671,9 @@ export default {
     },
     canSendCatalog(isAvailable) {
       if (!isAvailable) this.hideCatalogPicker();
+    },
+    canSendSticker(isAvailable) {
+      if (!isAvailable) this.hideStickerPicker();
     },
     ryzePresenceDestination: {
       immediate: true,
@@ -957,6 +972,17 @@ export default {
     onCatalogSent(message) {
       this.hideCatalogPicker();
       if (message) this.$store.dispatch('addMessage', message);
+    },
+    openStickerPicker() {
+      this.showStickerPickerModal = true;
+    },
+    hideStickerPicker() {
+      this.showStickerPickerModal = false;
+    },
+    onStickerSent(message) {
+      this.hideStickerPicker();
+      if (message) this.$store.dispatch('addMessage', message);
+      if (this.inReplyTo?.id) this.resetReplyToMessage();
     },
     confirmOnSendReply() {
       if (this.isReplyButtonDisabled) {
@@ -1652,6 +1678,7 @@ export default {
         key="reply-bottom-panel"
         :conversation-id="conversationId"
         :can-send-catalog="canSendCatalog"
+        :can-send-sticker="canSendSticker"
         :enable-multiple-file-upload="enableMultipleFileUpload"
         :enable-whats-app-templates="showWhatsappTemplates"
         :enable-content-templates="showContentTemplates"
@@ -1677,6 +1704,7 @@ export default {
         :portal-slug="connectedPortalSlug"
         :new-conversation-modal-active="newConversationModalActive"
         @select-catalog="openCatalogPicker"
+        @select-sticker="openStickerPicker"
         @select-whatsapp-template="openWhatsappTemplateModal"
         @select-content-template="openContentTemplateModal"
         @toggle-insert-article="toggleInsertArticle"
@@ -1707,6 +1735,14 @@ export default {
       :conversation-id="conversationId"
       @close="hideCatalogPicker"
       @sent="onCatalogSent"
+    />
+
+    <StickerPickerModal
+      v-if="showStickerPickerModal"
+      :conversation-id="conversationId"
+      :in-reply-to="shouldShowReplyToMessage ? inReplyTo : null"
+      @close="hideStickerPicker"
+      @sent="onStickerSent"
     />
 
     <ConversationResolveAttributesModal

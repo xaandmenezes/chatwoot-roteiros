@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { MESSAGE_TYPE } from 'widget/helpers/constants';
 import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
+import { isStickerPreview } from 'dashboard/components-next/message/helpers/sticker';
 
 const props = defineProps({
   message: {
@@ -56,7 +57,7 @@ const parsedLastMessage = computed(() => {
 });
 
 const lastMessageFileType = computed(() => {
-  const [{ file_type: fileType } = {}] = props.message.attachments;
+  const [{ file_type: fileType } = {}] = props.message.attachments || [];
   return fileType;
 });
 
@@ -68,9 +69,7 @@ const attachmentMessageContent = computed(() => {
   return `CHAT_LIST.ATTACHMENTS.${lastMessageFileType.value}.CONTENT`;
 });
 
-const isMessageSticker = computed(() => {
-  return props.message && props.message.content_type === 'sticker';
-});
+const isMessageSticker = computed(() => isStickerPreview(props.message));
 </script>
 
 <template>
@@ -123,11 +122,11 @@ const isMessageSticker = computed(() => {
         />
       </template>
       <span
-        v-if="message.content && isMessageSticker"
+        v-if="isMessageSticker"
         class="inline-grid grid-flow-col auto-cols-max items-center gap-1"
       >
-        <Icon icon="i-lucide-image" class="size-3.5" />
-        {{ $t('CHAT_LIST.ATTACHMENTS.image.CONTENT') }}
+        <Icon icon="i-lucide-sticker" class="size-3.5" />
+        {{ $t('CHAT_LIST.ATTACHMENTS.sticker.CONTENT') }}
       </span>
 
       <template v-else-if="message.content">

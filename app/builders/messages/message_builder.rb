@@ -35,6 +35,7 @@ class Messages::MessageBuilder
 
   def deliver_message(replay_incoming_attachments)
     return receive_native_mirror if native_mirror?
+    return receive_native_sticker_mirror if native_sticker_mirror?
     return create_message unless replayable_incoming_delivery?
     return replay_incoming_attachments ? receive_incoming_attachments : create_message if @attachments.present?
 
@@ -86,8 +87,45 @@ class Messages::MessageBuilder
   end
 
   def native_mirror?
-    @api_token_request == true && plain_outgoing_text? && Ryze::OutboundDelivery.provider_id?(@params[:source_id]) &&
-      Ryze::OutboundDelivery.bridge_user?(@user) && Ryze::OutboundDelivery.configured_pilot?(@conversation)
+    @api_token_request == true && plain_outgoing_text? && native_ryze_mirror_actor?
+  end
+
+  def native_sticker_mirror?
+    @api_token_request == true && native_sticker_payload? && native_ryze_mirror_actor?
+  end
+
+  def native_sticker_payload?
+    !@private && @message_type == 'outgoing' && @params[:content].blank? && sticker_mirror_shape?
+  end
+
+  def sticker_mirror_shape?
+    content_type = @params[:content_type]&.to_s
+    [nil, 'text', 'sticker'].include?(content_type) && (single_image_upload? || content_type == 'sticker')
+  end
+
+  def native_ryze_mirror_actor?
+    Ryze::OutboundDelivery.provider_id?(@params[:source_id]) &&
+      Ryze::OutboundDelivery.bridge_user?(@user) &&
+      Ryze::OutboundDelivery.configured_pilot?(@conversation)
+  end
+
+  def single_image_upload?
+    uploads = Array(@attachments)
+    uploads.one? && attachment_file_type(uploads.first) == :image
+  end
+
+  def webp_upload?
+    uploads = Array(@attachments)
+    uploads.one? && attachment_content_type(uploads.first) == 'image/webp'
+  end
+
+  def attachment_content_type(uploaded_attachment)
+    content_type = if uploaded_attachment.is_a?(String)
+                     ActiveStorage::Blob.find_signed(uploaded_attachment)&.content_type
+                   else
+                     uploaded_attachment&.content_type
+                   end
+    content_type.to_s.split(';').first&.strip&.downcase
   end
 
   def direct_outgoing?
@@ -119,6 +157,12 @@ class Messages::MessageBuilder
     end
   end
 
+  def receive_native_sticker_mirror
+    @message = @conversation.with_lock do
+      Ryze::OutboundMessageCorrelation.matching_message(@conversation, @params[:source_id]) || create_message(native_mirror: true)
+    end
+  end
+
   def replayable_incoming_delivery?
     return false unless @message_type == 'incoming' && !@private && @conversation.inbox.api?
     return false unless text_content_delivery?
@@ -127,11 +171,11 @@ class Messages::MessageBuilder
   end
 
   def text_content_delivery?
-    [nil, 'text'].include?(@params[:content_type]) && forwarded_message_id.blank?
+    [nil, 'text', 'sticker'].include?(@params[:content_type]&.to_s) && forwarded_message_id.blank?
   end
 
   def plain_text_delivery?
-    @attachments.blank? && text_content_delivery?
+    @attachments.blank? && [nil, 'text'].include?(@params[:content_type]&.to_s) && forwarded_message_id.blank?
   end
 
   def existing_incoming_text
@@ -141,7 +185,7 @@ class Messages::MessageBuilder
   end
 
   def incoming_delivery_candidates
-    @conversation.messages.incoming.where(private: false, content_type: :text, source_id: @params[:source_id])
+    @conversation.messages.incoming.where(private: false, content_type: %i[text sticker], source_id: @params[:source_id])
   end
 
   def receive_incoming_attachments
@@ -164,6 +208,7 @@ class Messages::MessageBuilder
 
   def build_message
     @message = @conversation.messages.build(message_params)
+    @message.content_type = :sticker if native_sticker_mirror? && webp_upload?
     process_attachments
     process_emails
     # When the message has no quoted content, it will just be rendered as a regular message

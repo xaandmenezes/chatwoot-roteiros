@@ -19,7 +19,12 @@ withFullI18n('pt_BR');
 const NOW = Math.floor(Date.now() / 1000);
 const CONVERSATION_ID = 71;
 
-const mountConversation = (message, stubs = {}, chat = {}) => {
+const mountConversation = (
+  message,
+  stubs = {},
+  chat = {},
+  extraGetters = {}
+) => {
   const currentChat = {
     id: CONVERSATION_ID,
     inbox_id: 2,
@@ -43,6 +48,7 @@ const mountConversation = (message, stubs = {}, chat = {}) => {
                 currentChat.ryze_audio_transcription_enabled === true,
             }
           : {},
+      ...extraGetters,
     },
     actions: {
       sendMessageWithData: actions.sendMessageWithData,
@@ -772,4 +778,150 @@ describe('conversation messages', () => {
 
     wrapper.unmount();
   });
+
+  it('renders transparent StickerBubble for sticker messages and keeps Line markdown stickers on TextBubble', () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        set src(_value) {
+          this.onload?.();
+        }
+      }
+    );
+
+    const stickerMessage = {
+      id: 201,
+      status: 'sent',
+      message_type: 0,
+      content_type: 'sticker',
+      content: null,
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      attachments: [
+        {
+          id: 901,
+          file_type: 'image',
+          extension: 'webp',
+          data_url: 'https://example.test/sticker.webp',
+          thumb_url: 'https://example.test/thumb.webp',
+        },
+      ],
+    };
+
+    const stickerWrapper = mountConversation(
+      stickerMessage,
+      {},
+      {},
+      { getCurrentRole: () => 'administrator' }
+    );
+
+    const bubble = stickerWrapper.get('[data-bubble-name="sticker"]');
+    expect(bubble.classes()).toContain('bg-transparent');
+    expect(bubble.classes()).not.toContain('bg-n-slate-4');
+    expect(bubble.get('img').attributes('src')).toBe(
+      'https://example.test/sticker.webp'
+    );
+    expect(
+      stickerWrapper
+        .getComponent({ name: 'ContextMenu' })
+        .props('enabledOptions').saveSticker
+    ).toBe(true);
+    expect(
+      stickerWrapper.getComponent({ name: 'ContextMenu' }).props('hideButton')
+    ).toBe(false);
+    stickerWrapper.unmount();
+
+    const lineWrapper = mountConversation(
+      {
+        ...stickerMessage,
+        id: 202,
+        content: '![sticker](https://example.test/line.png)',
+      },
+      { TextBubble: false }
+    );
+    expect(lineWrapper.find('[data-bubble-name="sticker"]').exists()).toBe(
+      false
+    );
+    expect(lineWrapper.find('[data-bubble-name="text"]').exists()).toBe(true);
+    lineWrapper.unmount();
+  });
+
+  it('renders Figurinha in replyToPreview when replying to a sticker message', () => {
+    const stickerTarget = {
+      id: 301,
+      status: 'sent',
+      message_type: 0,
+      content_type: 'sticker',
+      content: null,
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW - 30,
+      attachments: [{ id: 1, file_type: 'image', extension: 'webp' }],
+    };
+    const reply = {
+      id: 302,
+      status: 'sent',
+      message_type: 1,
+      content: 'Adorei!',
+      content_attributes: { in_reply_to: 301 },
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      attachments: [],
+    };
+    const wrapper = mountConversation(
+      reply,
+      { TextBubble: false },
+      { messages: [stickerTarget, reply] }
+    );
+
+    expect(wrapper.find('[data-bubble-name="text"]').text()).toContain(
+      'Figurinha'
+    );
+    wrapper.unmount();
+  });
+
+  it.each([
+    [
+      'ryze_sticker_too_large',
+      'A figurinha excede o limite de tamanho do WhatsApp.',
+    ],
+    [
+      'ryze_image_invalid_sticker',
+      'O WhatsApp recusou este arquivo como figurinha inválida.',
+    ],
+    [
+      'ryze_disconnected',
+      'A instância do WhatsApp está desconectada. Reconecte e tente novamente.',
+    ],
+    [
+      'ryze_image_download_failed',
+      'O WhatsApp não conseguiu baixar a imagem da figurinha.',
+    ],
+    [
+      'ryze_sticker_public_url_unavailable',
+      'É necessária uma URL pública HTTPS para enviar esta figurinha.',
+    ],
+  ])(
+    'displays specific Ryze sticker error %s inline with tooltip and retry',
+    (externalError, expectedText) => {
+      const wrapper = mountConversation({
+        id: 401,
+        status: 'failed',
+        message_type: 1,
+        content_type: 'sticker',
+        content: null,
+        content_attributes: { external_error: externalError },
+        conversation_id: CONVERSATION_ID,
+        created_at: NOW,
+        attachments: [{ id: 1, file_type: 'image', extension: 'webp' }],
+      });
+
+      const error = wrapper.getComponent(MessageError);
+      expect(error.props('showErrorInline')).toBe(true);
+      expect(error.get('span').text()).toBe(expectedText);
+      expect(error.find('button').exists()).toBe(true);
+      wrapper.unmount();
+    }
+  );
 });

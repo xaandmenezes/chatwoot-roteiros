@@ -5,6 +5,7 @@ import ConversationApi from 'dashboard/api/conversations';
 import { createStore } from 'vuex';
 import ReplyBox from '../ReplyBox.vue';
 import CatalogPickerModal from '../Catalogs/CatalogPickerModal.vue';
+import StickerPickerModal from '../Stickers/StickerPickerModal.vue';
 import WhatsappTemplates from '../WhatsappTemplates/Modal.vue';
 import { emitter } from 'shared/helpers/mitt';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
@@ -795,6 +796,86 @@ describe('ReplyBox', () => {
       await nextTick();
 
       expect(wrapper.findComponent(CatalogPickerModal).exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
+  describe('sticker picker', () => {
+    it('offers stickers only on a sendable public reply when ryze_stickers_enabled is true', async () => {
+      const { wrapper: disabledWrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+        chat: { ryze_stickers_enabled: false },
+      });
+      expect(bottomPanel(disabledWrapper).canSendSticker).toBe(false);
+      disabledWrapper.unmount();
+
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+        chat: { ryze_stickers_enabled: true },
+      });
+      expect(bottomPanel(wrapper).canSendSticker).toBe(true);
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+      expect(bottomPanel(wrapper).canSendSticker).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('adds delivered sticker message, clears inReplyTo if set, and preserves draft', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+        chat: { ryze_stickers_enabled: true },
+      });
+      wrapper.vm.message = 'rascunho';
+      wrapper.vm.inReplyTo = { id: 99, content: 'Oi' };
+      const resetSpy = vi.spyOn(wrapper.vm, 'resetReplyToMessage');
+
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('selectSticker');
+      await nextTick();
+
+      const picker = wrapper.findComponent(StickerPickerModal);
+      expect(picker.exists()).toBe(true);
+      expect(picker.props('conversationId')).toBe(1);
+      expect(picker.props('inReplyTo')).toEqual({ id: 99, content: 'Oi' });
+
+      picker.vm.$emit('sent', {
+        id: 43,
+        conversation_id: 1,
+        content_type: 'sticker',
+      });
+      await nextTick();
+
+      expect(wrapper.vm.message).toBe('rascunho');
+      expect(wrapper.vm.currentChat.messages).toContainEqual({
+        id: 43,
+        conversation_id: 1,
+        content_type: 'sticker',
+      });
+      expect(resetSpy).toHaveBeenCalledTimes(1);
+      expect(wrapper.findComponent(StickerPickerModal).exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('closes sticker picker when switching to private note or changing conversation', async () => {
+      const { wrapper, store } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+        chat: { ryze_stickers_enabled: true },
+      });
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('selectSticker');
+      await nextTick();
+      expect(wrapper.findComponent(StickerPickerModal).exists()).toBe(true);
+
+      store.commit('selectChat', {
+        ...REPLIABLE,
+        id: 1,
+        ryze_stickers_enabled: false,
+      });
+      await nextTick();
+      expect(wrapper.findComponent(StickerPickerModal).exists()).toBe(false);
       wrapper.unmount();
     });
   });

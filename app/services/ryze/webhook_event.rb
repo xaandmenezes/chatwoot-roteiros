@@ -22,8 +22,13 @@ class Ryze::WebhookEvent
     @data[:direction] == 'outgoing' && edited_message?
   end
 
+  def message_type
+    @message[:type] if @message.is_a?(ActionController::Parameters)
+  end
+
   def tracked_delivery?
-    @data[:direction] == 'outgoing' && @message[:type] == 'text' && tracking_source.is_a?(String) && tracking_source.start_with?('psr-cw-')
+    @data[:direction] == 'outgoing' && %w[text sticker].include?(@message[:type]) &&
+      tracking_source.is_a?(String) && tracking_source.start_with?('psr-cw-')
   end
 
   def tracking_source
@@ -32,6 +37,18 @@ class Ryze::WebhookEvent
 
   def message_exchange?
     @params[:event] == 'message.exchange' && @message.is_a?(ActionController::Parameters)
+  end
+
+  def incoming_sticker?
+    message_exchange? && @data[:direction] == 'incoming' && @message[:type] == 'sticker' &&
+      source_id.is_a?(String) && source_id.present?
+  end
+
+  def sticker_animated?
+    return false unless @message.is_a?(ActionController::Parameters)
+
+    sticker = @message[:sticker]
+    sticker.is_a?(ActionController::Parameters) && sticker[:isAnimated] == true
   end
 
   def incoming_private?
@@ -66,7 +83,7 @@ class Ryze::WebhookEvent
   def pilot_log_line
     type = @message[:type]
     direction = @data[:direction]
-    type = 'other' unless %w[text message_edit message_revoke protocol_message reaction].include?(type)
+    type = 'other' unless %w[text sticker message_edit message_revoke protocol_message reaction].include?(type)
     direction = 'unknown' unless %w[incoming outgoing].include?(direction)
     id_hash = source_id.is_a?(String) && source_id.present? ? Digest::SHA256.hexdigest(source_id).first(16) : 'missing'
 
