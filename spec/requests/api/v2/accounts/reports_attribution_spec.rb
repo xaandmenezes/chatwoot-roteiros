@@ -217,4 +217,60 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
       expect(campaigns).not_to include('Bloqueado', 'Sessao')
     end
   end
+
+  describe 'GET /api/v2/accounts/:account_id/reports/attribution_drilldown' do
+    it 'returns unauthorized for non-admin without report permission' do
+      get "/api/v2/accounts/#{account.id}/reports/attribution_drilldown",
+          params: { since: since_epoch, until: until_epoch, view: 'origin', origin_type: 'ad', origin_label: 'Meta Ads' },
+          headers: agent.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'returns matching conversations for an analytical view row' do
+      get "/api/v2/accounts/#{account.id}/reports/attribution",
+          params: { since: since_epoch, until: until_epoch, view: 'origin' },
+          headers: admin.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['meta']['view']).to eq('origin')
+
+      meta_row = response.parsed_body['rows'].find { |row| row['origin_type'] == 'ad' }
+      get "/api/v2/accounts/#{account.id}/reports/attribution_drilldown",
+          params: { since: since_epoch, until: until_epoch }.merge(meta_row['drilldown']),
+          headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      body = response.parsed_body
+      expect(body['meta']).to include('view' => 'origin', 'total_count' => 1)
+      expect(body['payload'].first['record_type']).to eq('conversation')
+    end
+
+    it 'rejects invalid drilldown view parameters' do
+      get "/api/v2/accounts/#{account.id}/reports/attribution_drilldown",
+          params: { since: since_epoch, until: until_epoch, view: 'invalid' },
+          headers: admin.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'scopes drilldown conversations by inbox permission for custom_role users' do
+      other_inbox = create(:inbox, account: account)
+      hidden_conv = create(
+        :conversation,
+        account: account,
+        inbox: other_inbox,
+        custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_origin_source' => 'facebook' }
+      )
+      custom_role = create(:custom_role, account: account, permissions: %w[report_manage conversation_manage])
+      AccountUser.find_by!(account: account, user: agent).update!(custom_role: custom_role)
+      create(:inbox_member, inbox: inbox, user: agent)
+
+      get "/api/v2/accounts/#{account.id}/reports/attribution_drilldown",
+          params: { since: since_epoch, until: until_epoch, view: 'origin', origin_type: 'ad', origin_label: 'Facebook' },
+          headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      ids = response.parsed_body['payload'].map { |item| item['conversation']['id'] }
+      expect(ids).not_to include(hidden_conv.id)
+      expect(ids.size).to eq(1)
+    end
+  end
 end

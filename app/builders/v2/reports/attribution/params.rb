@@ -3,9 +3,18 @@ class V2::Reports::Attribution::Params
   ALLOWED_DATE_MODES = %w[cohort closed_at].freeze
   ALLOWED_ATTRIBUTION_SCOPES = %w[session first_touch].freeze
   ALLOWED_ORIGIN_CHANNELS = %w[meta_ads tracked_link untracked].freeze
-  ALLOWED_SORT_BY = %w[
+  ALLOWED_VIEWS = %w[origin campaigns first_touch_bridge passeio travel_month].freeze
+  ALLOWED_STAGE_ROLES = %w[all open_quote converted].freeze
+  EMPTY_FILTER_VALUE = '__none__'.freeze
+  DRILLDOWN_FILTER_KEYS = %i[
+    origin_label origin_type campaign_label content_label
+    first_touch_label bridge_label passeio travel_month
+  ].freeze
+  LEGACY_SORT_BY = %w[
     conversations_count resolved_count open_count open_quote_count converted_count conversion_rate channel campaign
   ].freeze
+  ANALYTICAL_SORT_BY = (LEGACY_SORT_BY + %w[label open_quote_rate]).freeze
+  ALLOWED_SORT_BY = ANALYTICAL_SORT_BY
   ALLOWED_SORT_ORDER = %w[desc asc].freeze
   DEFAULT_LOOKBACK_DAYS = 7
   MAX_RANGE_MONTHS = 12
@@ -48,8 +57,26 @@ class V2::Reports::Attribution::Params
     @origin_channel ||= parse_origin_channel
   end
 
+  def view
+    @view ||= parse_view
+  end
+
+  def stage_role
+    @stage_role ||= validate_choice(params[:stage_role], ALLOWED_STAGE_ROLES, 'all', :stage_role)
+  end
+
+  def drilldown_filters
+    @drilldown_filters ||= DRILLDOWN_FILTER_KEYS.each_with_object({}) do |key, acc|
+      next unless params.key?(key)
+
+      raw = params[key].to_s.strip
+      acc[key] = raw == EMPTY_FILTER_VALUE || raw.blank? ? nil : raw
+    end
+  end
+
   def sort_by
-    @sort_by ||= validate_choice(params[:sort_by], ALLOWED_SORT_BY, 'conversations_count', :sort_by)
+    allowed = view.present? ? ANALYTICAL_SORT_BY : LEGACY_SORT_BY
+    @sort_by ||= validate_choice(params[:sort_by], allowed, 'conversations_count', :sort_by)
   end
 
   def sort_order
@@ -88,6 +115,8 @@ class V2::Reports::Attribution::Params
     date_mode
     attribution_scope
     origin_channel
+    view
+    stage_role
     sort_by
     sort_order
     inbox_ids
@@ -123,6 +152,11 @@ class V2::Reports::Attribution::Params
   def parse_origin_channel
     value = params[:origin_channel].presence
     value.nil? ? nil : validate_choice(value, ALLOWED_ORIGIN_CHANNELS, nil, :origin_channel)
+  end
+
+  def parse_view
+    value = params[:view].presence
+    value.nil? ? nil : validate_choice(value, ALLOWED_VIEWS, nil, :view)
   end
 
   def parse_inbox_ids

@@ -231,6 +231,7 @@ describe('#Reports API', () => {
         to: 1700604800,
         groupBy: 'day',
         dateMode: 'closed_at',
+        view: 'origin',
         attributionScope: 'first_touch',
         originChannel: 'meta_ads',
         inboxIds: [1, 2],
@@ -251,6 +252,7 @@ describe('#Reports API', () => {
             until: 1700604800,
             group_by: 'day',
             date_mode: 'closed_at',
+            view: 'origin',
             attribution_scope: 'first_touch',
             origin_channel: 'meta_ads',
             inbox_ids: [1, 2],
@@ -273,6 +275,7 @@ describe('#Reports API', () => {
         from: 1700000000,
         to: 1700604800,
         dateMode: 'cohort',
+        view: 'passeio',
         attributionScope: 'session',
         originChannel: 'tracked_link',
         inboxIds: [3],
@@ -289,6 +292,7 @@ describe('#Reports API', () => {
             since: 1700000000,
             until: 1700604800,
             date_mode: 'cohort',
+            view: 'passeio',
             attribution_scope: 'session',
             origin_channel: 'tracked_link',
             inbox_ids: [3],
@@ -299,6 +303,54 @@ describe('#Reports API', () => {
             timezone: expect.any(String),
             timezone_offset: timezoneOffset(),
           },
+        }
+      );
+    });
+
+    it('#getAttributionDrilldown', () => {
+      const controller = new AbortController();
+
+      reportsAPI.getAttributionDrilldown({
+        from: 1700000000,
+        to: 1700604800,
+        dateMode: 'cohort',
+        view: 'origin',
+        stageRole: 'converted',
+        origin_label: 'Meta Ads',
+        origin_type: 'ad',
+        page: 1,
+        perPage: 25,
+        signal: controller.signal,
+      });
+
+      expect(axiosMock.get).toHaveBeenCalledWith(
+        '/api/v2/reports/attribution_drilldown',
+        {
+          params: {
+            since: 1700000000,
+            until: 1700604800,
+            date_mode: 'cohort',
+            view: 'origin',
+            stage_role: 'converted',
+            attribution_scope: undefined,
+            origin_channel: undefined,
+            inbox_ids: undefined,
+            assignee_id: undefined,
+            label: undefined,
+            origin_label: 'Meta Ads',
+            origin_type: 'ad',
+            campaign_label: undefined,
+            content_label: undefined,
+            first_touch_label: undefined,
+            bridge_label: undefined,
+            passeio: undefined,
+            travel_month: undefined,
+            page: 1,
+            per_page: 25,
+            timezone: expect.any(String),
+            timezone_offset: timezoneOffset(),
+          },
+          signal: controller.signal,
         }
       );
     });

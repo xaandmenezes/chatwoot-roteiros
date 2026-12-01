@@ -109,6 +109,12 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
     head :unprocessable_entity
   end
 
+  def attribution_drilldown
+    render json: attribution_drilldown_builder.build
+  rescue ArgumentError
+    head :unprocessable_entity
+  end
+
   private
 
   def generate_csv(filename, template)

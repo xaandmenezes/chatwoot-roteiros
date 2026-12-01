@@ -664,6 +664,7 @@ Rails.application.routes.draw do
               get :outgoing_messages_count
               get :attribution
               get :attribution_export
+              get :attribution_drilldown
             end
           end
           resource :year_in_review, only: [:show]
