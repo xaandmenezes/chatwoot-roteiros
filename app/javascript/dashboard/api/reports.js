@@ -149,6 +149,7 @@ class ReportsAPI extends ApiClient {
     from,
     to,
     groupBy,
+    dateMode,
     attributionScope,
     originChannel,
     inboxIds,
@@ -165,6 +166,7 @@ class ReportsAPI extends ApiClient {
         since: from,
         until: to,
         group_by: groupBy,
+        date_mode: dateMode,
         attribution_scope: attributionScope,
         origin_channel: originChannel,
         inbox_ids: inboxIds,
@@ -189,6 +191,7 @@ class ReportsAPI extends ApiClient {
   downloadAttributionReport({
     from,
     to,
+    dateMode,
     attributionScope,
     originChannel,
     inboxIds,
@@ -202,6 +205,7 @@ class ReportsAPI extends ApiClient {
       params: {
         since: from,
         until: to,
+        date_mode: dateMode,
         attribution_scope: attributionScope,
         origin_channel: originChannel,
         inbox_ids: inboxIds,
