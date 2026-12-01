@@ -124,7 +124,7 @@ class Ryze::OutboundDelivery
     return finish_attempt(attempt, 'rejected') unless chat_jid
 
     response = post_provider_message(chat_jid)
-    return finish_attempt(attempt, 'rejected', error_code: 'ryze_sticker_public_url_unavailable') unless response
+    return finish_attempt(attempt, 'rejected', error_code: sticker_delivery? ? 'ryze_sticker_public_url_unavailable' : nil) unless response
 
     handle_response(response, attempt)
   rescue Ryze::Client::ConnectionError, JSON::ParserError
