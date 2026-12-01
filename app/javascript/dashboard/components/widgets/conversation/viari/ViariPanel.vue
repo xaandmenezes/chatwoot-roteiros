@@ -357,11 +357,21 @@ onMounted(() => run(refresh));
 
 <template>
   <section
-    class="flex min-w-0 flex-1 flex-col gap-3 text-sm"
+    class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 text-sm"
     :aria-busy="request.isPending.value"
   >
-    <p v-if="error" role="alert" class="m-0 text-n-ruby-9">{{ error }}</p>
-    <p v-if="request.isPending.value" role="status" class="m-0">
+    <p
+      v-if="error"
+      role="alert"
+      class="m-0 rounded-lg border border-n-ruby-6 bg-n-ruby-2 px-3 py-2 text-xs text-n-ruby-11"
+    >
+      {{ error }}
+    </p>
+    <p
+      v-if="request.isPending.value"
+      role="status"
+      class="m-0 text-xs text-n-slate-11"
+    >
       {{ t('VIARI.LOADING') }}
     </p>
     <NativeModal
@@ -376,7 +386,7 @@ onMounted(() => run(refresh));
     <template v-else>
       <div
         v-if="context?.viariActor?.nome || context?.agentName"
-        class="rounded-lg border border-n-weak bg-n-alpha-1 px-2.5 py-1.5 text-xs text-n-slate-11"
+        class="rounded-xl border border-n-weak bg-n-solid-2 px-3 py-2 text-xs text-n-slate-11"
       >
         <span class="font-medium text-n-slate-12">
           {{ t('VIARI.OPERATOR') }}
@@ -386,11 +396,16 @@ onMounted(() => run(refresh));
           {{ OPERATOR_SEPARATOR }} {{ context.viariActor.nome }}
         </span>
       </div>
-      <template v-if="context && !context.clienteId">
-        <p class="m-0">{{ t('VIARI.LINK_REQUIRED') }}</p>
+      <div
+        v-if="context && !context.clienteId"
+        class="flex flex-col gap-2.5 rounded-xl border border-n-weak bg-n-solid-2 p-3"
+      >
+        <p class="m-0 text-xs text-n-slate-11">
+          {{ t('VIARI.LINK_REQUIRED') }}
+        </p>
         <button
           type="button"
-          class="text-start text-n-brand"
+          class="flex items-center justify-center gap-1.5 rounded-lg border border-n-weak bg-n-alpha-1 px-3 py-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2"
           @click="
             linking = true;
             run(find);
@@ -401,93 +416,123 @@ onMounted(() => run(refresh));
         <button
           v-if="can('cliente_criar')"
           type="button"
-          class="text-start text-n-brand"
+          class="flex items-center justify-center gap-1.5 rounded-lg bg-n-brand px-3 py-2 text-xs font-medium text-white hover:opacity-90"
           @click="run(signal => openNative('cliente_criar', signal))"
         >
           {{ t('VIARI.NEW_CUSTOMER') }}
         </button>
-      </template>
+      </div>
       <template v-if="detail">
-        <header class="flex items-center justify-between gap-2">
-          <strong class="truncate">{{ detail.cliente.nome }}</strong>
-          <button
-            v-if="can('cliente_editar')"
-            type="button"
-            class="text-n-brand"
-            @click="run(signal => openNative('cliente', signal))"
-          >
-            {{ t('VIARI.EDIT') }}
-          </button>
-        </header>
-        <label class="flex flex-col gap-1">
-          <span class="text-xs text-n-slate-11">{{
-            t('VIARI.NEGOTIATION')
-          }}</span>
-          <select
-            :value="selected"
-            class="w-full min-w-0"
-            @change="selectNegotiation($event.target.value)"
-          >
-            <option v-if="!negotiations.length" value="">
-              {{ t('VIARI.NO_QUOTES') }}
-            </option>
-            <option
-              v-for="item in negotiations"
-              :key="item.id"
-              :value="item.id"
+        <div
+          class="flex flex-col gap-3 rounded-xl border border-n-weak bg-n-solid-2 p-3"
+        >
+          <header class="flex items-center justify-between gap-2">
+            <strong class="truncate text-sm text-n-slate-12">{{
+              detail.cliente.nome
+            }}</strong>
+            <button
+              v-if="can('cliente_editar')"
+              type="button"
+              class="rounded-md px-2 py-1 text-xs font-medium text-n-brand hover:bg-n-alpha-2"
+              @click="run(signal => openNative('cliente', signal))"
             >
-              {{ item.codigo || item.id }} ·
-              {{ item.status || date(item.passeios[0]?.data) }}
-            </option>
-          </select>
-        </label>
-        <button
-          v-if="can('orcamento_criar')"
-          type="button"
-          class="text-start text-n-brand"
-          @click="run(signal => openNative('orcamento_novo', signal))"
-        >
-          {{ t('VIARI.QUOTE') }}
-        </button>
-        <button
-          v-if="can('reserva_criar')"
-          type="button"
-          class="text-start text-n-brand"
-          @click="run(signal => openNative('reserva_criar', signal))"
-        >
-          {{ t('VIARI.NEW_ORDER') }}
-        </button>
+              {{ t('VIARI.EDIT') }}
+            </button>
+          </header>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-medium text-n-slate-11">{{
+              t('VIARI.NEGOTIATION')
+            }}</span>
+            <select
+              :value="selected"
+              class="h-9 w-full min-w-0 rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
+              @change="selectNegotiation($event.target.value)"
+            >
+              <option v-if="!negotiations.length" value="">
+                {{ t('VIARI.NO_QUOTES') }}
+              </option>
+              <option
+                v-for="item in negotiations"
+                :key="item.id"
+                :value="item.id"
+              >
+                {{ item.codigo || item.id }} ·
+                {{ item.status || date(item.passeios[0]?.data) }}
+              </option>
+            </select>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-if="can('orcamento_criar')"
+              type="button"
+              class="flex items-center justify-center rounded-lg bg-n-brand px-2.5 py-2 text-xs font-medium text-white hover:opacity-90"
+              @click="run(signal => openNative('orcamento_novo', signal))"
+            >
+              {{ t('VIARI.QUOTE') }}
+            </button>
+            <button
+              v-if="can('reserva_criar')"
+              type="button"
+              class="flex items-center justify-center rounded-lg border border-n-weak bg-n-alpha-1 px-2.5 py-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2"
+              @click="run(signal => openNative('reserva_criar', signal))"
+            >
+              {{ t('VIARI.NEW_ORDER') }}
+            </button>
+          </div>
+        </div>
         <template v-if="negotiation">
-          <nav class="flex gap-2" :aria-label="t('VIARI.STAGES')">
+          <nav
+            class="flex items-center justify-between gap-1 rounded-xl bg-n-alpha-2 p-1"
+            :aria-label="t('VIARI.STAGES')"
+          >
             <button
               type="button"
               :disabled="!negotiation.orcamentoIds.length"
               :aria-current="stage === 'quote' ? 'step' : undefined"
-              class="text-n-brand"
+              class="flex-1 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-colors disabled:opacity-40"
+              :class="
+                stage === 'quote'
+                  ? 'bg-n-solid-2 text-n-slate-12 shadow-sm'
+                  : 'text-n-slate-11 hover:text-n-slate-12'
+              "
               @click="stage = 'quote'"
             >
               {{ t('VIARI.QUOTE_STAGE') }}
             </button>
-            <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
+            <span aria-hidden="true" class="text-xs text-n-slate-9">{{
+              STAGE_SEPARATOR
+            }}</span>
             <button
               type="button"
               :disabled="
                 !negotiation.grupoIds.length && !negotiation.reservaIds.length
               "
               :aria-current="stage === 'order' ? 'step' : undefined"
-              class="text-n-brand disabled:opacity-50"
+              class="flex-1 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-colors disabled:opacity-40"
+              :class="
+                stage === 'order'
+                  ? 'bg-n-solid-2 text-n-slate-12 shadow-sm'
+                  : 'text-n-slate-11 hover:text-n-slate-12'
+              "
               @click="stage = 'order'"
             >
               {{ t('VIARI.ORDER') }}
             </button>
-            <span aria-hidden="true">{{ STAGE_SEPARATOR }}</span>
+            <span aria-hidden="true" class="text-xs text-n-slate-9">{{
+              STAGE_SEPARATOR
+            }}</span>
             <button
               type="button"
               :disabled="
                 !negotiation.grupoIds.length && !negotiation.reservaIds.length
               "
               :aria-current="stage === 'payment' ? 'step' : undefined"
-              class="text-n-brand disabled:opacity-50"
+              class="flex-1 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-colors disabled:opacity-40"
+              :class="
+                stage === 'payment'
+                  ? 'bg-n-solid-2 text-n-slate-12 shadow-sm'
+                  : 'text-n-slate-11 hover:text-n-slate-12'
+              "
               @click="stage = 'payment'"
             >
               {{ t('VIARI.PAYMENT_STAGE') }}

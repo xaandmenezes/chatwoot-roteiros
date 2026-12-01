@@ -43,14 +43,13 @@ describe('ViariActionSheet', () => {
     updateUISettings.mockClear();
   });
 
-  it('opens on the right and expands when ViariPanel opens a native workspace', async () => {
+  it('docks on the right without a blocking overlay and widens when ViariPanel opens a native workspace', async () => {
     const wrapper = mount(ViariActionSheet, {
       props: {
         currentChat: { id: 12, meta: { sender: { id: 9, identifier: '123' } } },
       },
       global: {
         stubs: {
-          Teleport: true,
           SidebarActionsHeader: {
             template:
               '<header><button @click="$emit(\'close\')">X</button></header>',
@@ -62,11 +61,12 @@ describe('ViariActionSheet', () => {
 
     const aside = wrapper.find('aside');
     expect(aside.exists()).toBe(true);
-    expect(aside.classes()).toContain('max-w-[440px]');
+    expect(aside.classes()).toContain('md:w-[340px]');
+    expect(wrapper.find('.bg-black\\/30').exists()).toBe(false);
 
     await wrapper.find('[data-test="expand"]').trigger('click');
     await flushPromises();
-    expect(wrapper.find('aside').classes()).toContain('w-[min(94vw,1040px)]');
+    expect(wrapper.find('aside').classes()).toContain('md:w-[540px]');
   });
 
   it('does not render for WhatsApp group conversations', async () => {
@@ -79,7 +79,6 @@ describe('ViariActionSheet', () => {
       },
       global: {
         stubs: {
-          Teleport: true,
           SidebarActionsHeader: true,
         },
       },
