@@ -4,7 +4,7 @@ require 'openssl'
 class Viari::Client
   class Unavailable < StandardError; end
 
-  def initialize(configuration, actor)
+  def initialize(configuration, actor = nil)
     @configuration = configuration
     @actor = actor
   end
@@ -25,10 +25,10 @@ class Viari::Client
     uri.query = URI.encode_www_form(attributes.compact) if method == :get
     body = method == :post ? attributes.to_json : ''
     timestamp = Time.current.to_i.to_s
-    canonical = [method.to_s.upcase, uri.request_uri, timestamp, @actor, key, body].join("\n")
+    canonical = [method.to_s.upcase, uri.request_uri, timestamp, @actor.to_s, key, body].join("\n")
     headers = {
       'Content-Type' => 'application/json', 'Accept' => 'application/json',
-      'x-viari-api-key' => @configuration.api_key, 'x-viari-actor-id' => @actor,
+      'x-viari-api-key' => @configuration.api_key, 'x-viari-actor-id' => @actor.presence,
       'x-viari-timestamp' => timestamp, 'Idempotency-Key' => key,
       'x-viari-signature' => OpenSSL::HMAC.hexdigest('SHA256', @configuration.signing_secret, canonical)
     }.compact
