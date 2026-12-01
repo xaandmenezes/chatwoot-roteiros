@@ -306,6 +306,7 @@
     },
     "MEDIA": {
       "IMAGE_UNAVAILABLE": "Esta imagem não está mais disponível.",
+      "STICKER_UNAVAILABLE": "Esta figurinha não está mais disponível.",
       "LOADING_FAILED": "Falha no carregamento"
     }
   },
@@ -352,6 +353,7 @@
     "NOTIFICATIONS": "Notificações",
     "CANNED_RESPONSES": "Respostas Prontas",
     "CATALOGS": "Catálogos",
+    "STICKERS": "Figurinhas",
     "INTEGRATIONS": "Integrações",
     "DATA": "Dados",
     "PROFILE_SETTINGS": "Configurações do Perfil",

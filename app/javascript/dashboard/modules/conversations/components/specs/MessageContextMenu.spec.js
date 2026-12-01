@@ -318,4 +318,37 @@ describe('MessageContextMenu', () => {
     expect(menuItem(wrapper, 'Forward email')).toBeUndefined();
     expect(menuItem(wrapper, 'Copy')).toBeDefined();
   });
+
+  it('opens SaveStickerDialog when saveSticker is enabled and posts to save_sticker', async () => {
+    const saved = { id: 12, title: 'Oi' };
+    post.mockResolvedValue({ status: 201, data: { payload: saved } });
+    const wrapper = mountMenu(
+      { saveSticker: true },
+      { attachments: [{ dataUrl: 'https://example.test/sticker.webp' }] }
+    );
+
+    await menuItem(wrapper, 'Save to sticker library').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('form').exists()).toBe(true);
+    await wrapper.find('input').setValue('Oi');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith(
+      expect.stringContaining('/conversations/2/messages/1/save_sticker'),
+      {
+        sticker: {
+          title: 'Oi',
+          category: '',
+          pack_name: '',
+          pack_publisher: '',
+        },
+      },
+      expect.any(Object)
+    );
+    expect(useAlert).toHaveBeenCalledWith('Sticker saved to library.');
+    expect(wrapper.find('form').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

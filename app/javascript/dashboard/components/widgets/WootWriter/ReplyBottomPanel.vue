@@ -54,6 +54,10 @@ export default {
       type: Boolean,
       default: false,
     },
+    canSendSticker: {
+      type: Boolean,
+      default: false,
+    },
     showAudioRecorder: {
       type: Boolean,
       default: false,
@@ -131,6 +135,7 @@ export default {
   emits: [
     'toggleInsertArticle',
     'selectCatalog',
+    'selectSticker',
     'selectWhatsappTemplate',
     'selectContentTemplate',
     'requestContactInfoTemplate',
@@ -319,6 +324,16 @@ export default {
         sm
         :aria-label="$t('CATALOG_PICKER.OPEN')"
         @click="$emit('selectCatalog')"
+      />
+      <NextButton
+        v-if="canSendSticker"
+        v-tooltip.top-end="$t('STICKER_PICKER.OPEN')"
+        icon="i-lucide-sticker"
+        slate
+        faded
+        sm
+        :aria-label="$t('STICKER_PICKER.OPEN')"
+        @click="$emit('selectSticker')"
       />
       <NextButton
         v-if="showAudioRecorderButton"
