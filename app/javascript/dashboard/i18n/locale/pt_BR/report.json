@@ -975,5 +975,78 @@
       "EXPORT_FAILED": "Falha ao baixar o CSV de atribuição. Tente novamente.",
       "RETRY": "Tentar novamente"
     }
+  },
+  "TRACKING_AUDIT": {
+    "HEADER": "Auditoria de Rastreabilidade",
+    "DESCRIPTION": "Monitore a saúde das 5 camadas de atribuição, preservação de (ref: XXXX), alinhamento Origem × Etiqueta e contatos LID.",
+    "FILTERS": {
+      "INBOX_LABEL": "Caixa de entrada",
+      "ALL_INBOXES": "Todas as caixas",
+      "CLEAR_FILTERS": "Limpar filtros"
+    },
+    "KPIS": {
+      "COVERAGE": {
+        "LABEL": "Cobertura de Rastreio",
+        "SUBTITLE": "{tracked} de {total} conversas rastreadas"
+      },
+      "REF_PRESERVATION": {
+        "LABEL": "Preservação de (ref: XXXX)",
+        "SUBTITLE": "{refCount} de {candidates} leads de clique com ref_code"
+      },
+      "CLICK_MATCH": {
+        "LABEL": "Taxa de Match de Cliques",
+        "SUBTITLE": "{matched} casados via ref_code ou janela de 5 min"
+      },
+      "ALIGNMENT": {
+        "LABEL": "Alinhamento Origem × Etiqueta",
+        "SUBTITLE": "{aligned} alinhadas · {divergent} divergentes · {lids} LIDs pendentes"
+      }
+    },
+    "LAYERS": {
+      "TITLE": "Distribuição pelas 5 Camadas",
+      "EMPTY": "Nenhuma conversa encontrada no período selecionado.",
+      "CONFIDENCE": "{value}% confiança",
+      "NAMES": {
+        "REF_CODE": "Código de clique (ref_code)",
+        "AD_PAYLOAD": "Anúncio Meta (ad_payload)",
+        "ATTRIBUTION_RULE": "Regra de texto (attribution_rule)",
+        "TEMPORAL_WINDOW": "Janela temporal 5 min (temporal_window)",
+        "TAG_MAP": "Etiqueta manual (tag_map)",
+        "UNKNOWN": "Sem origem (unknown)"
+      }
+    },
+    "MATRIX": {
+      "TITLE": "Matriz de Alinhamento (Origem Rastreada × Etiqueta Manual)",
+      "UNCONFIGURED": "Configure o mapeamento de etiquetas de origem em Funil e Rastreamento para cruzar origens automáticas com etiquetas manuais.",
+      "CONFIGURE_ACTION": "Configurar mapeamentos",
+      "EMPTY": "Nenhuma conversa com atribuição automática e etiqueta de origem mapeada neste período.",
+      "TRACKED_HEADER": "Origem Rastreada",
+      "MANUAL_HEADER": "Etiqueta Manual",
+      "STATUS_HEADER": "Situação",
+      "COUNT_HEADER": "Conversas",
+      "ALIGNED": "Alinhada",
+      "DIVERGENT": "Divergente"
+    },
+    "SAMPLES": {
+      "TITLE": "Amostras Acionáveis",
+      "TABS_ARIA": "Categorias de amostras de auditoria",
+      "TABS": {
+        "DIVERGENT": "Divergentes ({count})",
+        "UNKNOWN": "Sem origem ({count})",
+        "UNRESOLVED_LID": "LIDs não resolvidos ({count})"
+      },
+      "EMPTY": "Nenhuma conversa nesta categoria para os filtros selecionados.",
+      "OPEN_CONVERSATION": "Abrir conversa",
+      "TRACKED_LABEL": "Rastreada",
+      "MANUAL_LABEL": "Manual",
+      "NO_LABELS": "Sem etiquetas",
+      "UNKNOWN_CONTACT": "Contato sem nome",
+      "UNASSIGNED": "Sem responsável"
+    },
+    "LOADING": "Carregando auditoria de rastreabilidade...",
+    "ERRORS": {
+      "FETCH_FAILED": "Falha ao carregar a auditoria de rastreabilidade. Tente novamente.",
+      "RETRY": "Tentar novamente"
+    }
   }
 }

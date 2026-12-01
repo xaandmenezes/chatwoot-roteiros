@@ -224,6 +224,25 @@ class ReportsAPI extends ApiClient {
 
     return axios.get(`${this.url}/attribution_export`, requestConfig);
   }
+
+  getTrackingAuditReport({ from, to, inboxIds, sampleLimit, signal } = {}) {
+    const requestConfig = {
+      params: {
+        since: from,
+        until: to,
+        inbox_ids: inboxIds,
+        sample_limit: sampleLimit,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone_offset: getTimeOffset(),
+      },
+    };
+
+    if (signal) {
+      requestConfig.signal = signal;
+    }
+
+    return axios.get(`${this.url}/tracking_audit`, requestConfig);
+  }
 }
 
 export default new ReportsAPI();

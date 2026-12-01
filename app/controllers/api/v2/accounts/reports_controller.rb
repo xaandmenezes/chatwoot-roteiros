@@ -109,6 +109,12 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
     head :unprocessable_entity
   end
 
+  def tracking_audit
+    render json: tracking_audit_builder.build
+  rescue ArgumentError
+    head :unprocessable_entity
+  end
+
   private
 
   def generate_csv(filename, template)

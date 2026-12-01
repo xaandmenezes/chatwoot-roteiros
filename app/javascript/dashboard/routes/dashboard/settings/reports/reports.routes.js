@@ -17,6 +17,7 @@ import TeamReportsShow from './TeamReportsShow.vue';
 
 import AgentReports from './AgentReports.vue';
 import AttributionReports from './AttributionReports.vue';
+import TrackingAuditReports from './TrackingAuditReports.vue';
 import InboxReports from './InboxReports.vue';
 import LabelReports from './LabelReports.vue';
 import TeamReports from './TeamReports.vue';
@@ -179,6 +180,12 @@ export default {
           name: 'attribution_reports',
           meta,
           component: AttributionReports,
+        },
+        {
+          path: 'tracking_audit',
+          name: 'tracking_audit_reports',
+          meta,
+          component: TrackingAuditReports,
         },
       ],
     },
