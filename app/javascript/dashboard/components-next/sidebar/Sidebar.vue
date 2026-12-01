@@ -383,6 +383,11 @@ const newReportRoutes = () => [
     label: t('SIDEBAR.REPORTS_ATTRIBUTION'),
     to: accountScopedRoute('attribution_reports'),
   },
+  {
+    name: 'Reports Tracking Audit',
+    label: t('SIDEBAR.REPORTS_TRACKING_AUDIT'),
+    to: accountScopedRoute('tracking_audit_reports'),
+  },
 ];
 
 const reportRoutes = computed(() => newReportRoutes());

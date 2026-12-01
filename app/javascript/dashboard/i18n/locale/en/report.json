@@ -1032,5 +1032,78 @@
       "EXPORT_FAILED": "Failed to download attribution CSV. Please try again.",
       "RETRY": "Try again"
     }
+  },
+  "TRACKING_AUDIT": {
+    "HEADER": "Tracking & Reliability Audit",
+    "DESCRIPTION": "Monitor 5-layer attribution health, ref_code preservation, origin vs. manual label alignment, and unresolved LIDs.",
+    "FILTERS": {
+      "INBOX_LABEL": "Inbox",
+      "ALL_INBOXES": "All inboxes",
+      "CLEAR_FILTERS": "Reset filters"
+    },
+    "KPIS": {
+      "COVERAGE": {
+        "LABEL": "Tracking Coverage",
+        "SUBTITLE": "{tracked} of {total} conversations tracked"
+      },
+      "REF_PRESERVATION": {
+        "LABEL": "(ref: XXXX) Preservation",
+        "SUBTITLE": "{refCount} of {candidates} click leads with ref_code"
+      },
+      "CLICK_MATCH": {
+        "LABEL": "Click Match Rate",
+        "SUBTITLE": "{matched} matched via ref_code or 5m window"
+      },
+      "ALIGNMENT": {
+        "LABEL": "Origin × Label Alignment",
+        "SUBTITLE": "{aligned} aligned · {divergent} divergent · {lids} unresolved LIDs"
+      }
+    },
+    "LAYERS": {
+      "TITLE": "5-Layer Attribution Distribution",
+      "EMPTY": "No conversations found for the selected period.",
+      "CONFIDENCE": "{value}% confidence",
+      "NAMES": {
+        "REF_CODE": "Click ref_code",
+        "AD_PAYLOAD": "Meta Ad Payload (CTWA)",
+        "ATTRIBUTION_RULE": "Text Attribution Rule",
+        "TEMPORAL_WINDOW": "Temporal Window (5 min)",
+        "TAG_MAP": "Manual Tag Fallback",
+        "UNKNOWN": "No Origin (unknown)"
+      }
+    },
+    "MATRIX": {
+      "TITLE": "Alignment Matrix (Tracked Origin × Manual Label)",
+      "UNCONFIGURED": "Configure origin label mappings in Funnel & Tracking settings to compare automatic origins against manual labels.",
+      "CONFIGURE_ACTION": "Configure mappings",
+      "EMPTY": "No conversations with both automatic attribution and mapped origin labels in this period.",
+      "TRACKED_HEADER": "Tracked Origin",
+      "MANUAL_HEADER": "Manual Label Origin",
+      "STATUS_HEADER": "Status",
+      "COUNT_HEADER": "Conversations",
+      "ALIGNED": "Aligned",
+      "DIVERGENT": "Divergent"
+    },
+    "SAMPLES": {
+      "TITLE": "Actionable Samples",
+      "TABS_ARIA": "Tracking audit sample categories",
+      "TABS": {
+        "DIVERGENT": "Divergent ({count})",
+        "UNKNOWN": "No Origin ({count})",
+        "UNRESOLVED_LID": "Unresolved LIDs ({count})"
+      },
+      "EMPTY": "No conversations in this category for the selected filters.",
+      "OPEN_CONVERSATION": "Open conversation",
+      "TRACKED_LABEL": "Tracked",
+      "MANUAL_LABEL": "Manual",
+      "NO_LABELS": "No labels",
+      "UNKNOWN_CONTACT": "Unknown contact",
+      "UNASSIGNED": "Unassigned"
+    },
+    "LOADING": "Loading tracking audit...",
+    "ERRORS": {
+      "FETCH_FAILED": "Failed to load tracking audit report. Please try again.",
+      "RETRY": "Try again"
+    }
   }
 }

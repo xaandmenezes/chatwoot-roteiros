@@ -354,5 +354,32 @@ describe('#Reports API', () => {
         }
       );
     });
+
+    it('#getTrackingAuditReport', () => {
+      const controller = new AbortController();
+
+      reportsAPI.getTrackingAuditReport({
+        from: 1700000000,
+        to: 1700604800,
+        inboxIds: [1],
+        sampleLimit: 25,
+        signal: controller.signal,
+      });
+
+      expect(axiosMock.get).toHaveBeenCalledWith(
+        '/api/v2/reports/tracking_audit',
+        {
+          params: {
+            since: 1700000000,
+            until: 1700604800,
+            inbox_ids: [1],
+            sample_limit: 25,
+            timezone: expect.any(String),
+            timezone_offset: timezoneOffset(),
+          },
+          signal: controller.signal,
+        }
+      );
+    });
   });
 });

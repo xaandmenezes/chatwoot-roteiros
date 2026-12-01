@@ -665,6 +665,7 @@ Rails.application.routes.draw do
               get :attribution
               get :attribution_export
               get :attribution_drilldown
+              get :tracking_audit
             end
           end
           resource :year_in_review, only: [:show]
