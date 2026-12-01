@@ -296,6 +296,25 @@ async function link(customer, signal) {
   linking.value = false;
   await refresh(signal);
 }
+async function quickCreateCustomer(signal) {
+  const nome = String(
+    props.contact.name ||
+      props.contact.phone_number ||
+      props.contact.email ||
+      ''
+  ).trim();
+  if (nome.length < 2) {
+    await openNative('cliente_criar', signal);
+    return;
+  }
+  const dados = { nome };
+  const telefone = String(props.contact.phone_number || '').trim();
+  const email = String(props.contact.email || '').trim();
+  if (telefone) dados.telefone = telefone;
+  if (email) dados.email = email;
+  await command('cliente_criar', { dados }, signal);
+  await refresh(signal);
+}
 async function prepare(signal) {
   const orcamentoId = activeNegotiation.value.orcamentoIds[0];
   const response = await read('orcamento', { orcamentoId }, signal);
@@ -417,7 +436,7 @@ onMounted(() => run(refresh));
           v-if="can('cliente_criar')"
           type="button"
           class="flex items-center justify-center gap-1.5 rounded-lg bg-n-brand px-3 py-2 text-xs font-medium text-white hover:opacity-90"
-          @click="run(signal => openNative('cliente_criar', signal))"
+          @click="run(quickCreateCustomer)"
         >
           {{ t('VIARI.NEW_CUSTOMER') }}
         </button>
