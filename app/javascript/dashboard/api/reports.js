@@ -150,6 +150,7 @@ class ReportsAPI extends ApiClient {
     to,
     groupBy,
     dateMode,
+    view,
     attributionScope,
     originChannel,
     inboxIds,
@@ -167,6 +168,7 @@ class ReportsAPI extends ApiClient {
         until: to,
         group_by: groupBy,
         date_mode: dateMode,
+        view,
         attribution_scope: attributionScope,
         origin_channel: originChannel,
         inbox_ids: inboxIds,
@@ -192,6 +194,7 @@ class ReportsAPI extends ApiClient {
     from,
     to,
     dateMode,
+    view,
     attributionScope,
     originChannel,
     inboxIds,
@@ -206,6 +209,7 @@ class ReportsAPI extends ApiClient {
         since: from,
         until: to,
         date_mode: dateMode,
+        view,
         attribution_scope: attributionScope,
         origin_channel: originChannel,
         inbox_ids: inboxIds,
@@ -223,6 +227,63 @@ class ReportsAPI extends ApiClient {
     }
 
     return axios.get(`${this.url}/attribution_export`, requestConfig);
+  }
+
+  getAttributionDrilldown({
+    from,
+    to,
+    dateMode,
+    view,
+    stageRole,
+    attributionScope,
+    originChannel,
+    inboxIds,
+    assigneeId,
+    label,
+    origin_label: originLabel,
+    origin_type: originType,
+    campaign_label: campaignLabel,
+    content_label: contentLabel,
+    first_touch_label: firstTouchLabel,
+    bridge_label: bridgeLabel,
+    passeio,
+    travel_month: travelMonth,
+    page,
+    perPage,
+    signal,
+  } = {}) {
+    const requestConfig = {
+      params: {
+        since: from,
+        until: to,
+        date_mode: dateMode,
+        view,
+        stage_role: stageRole,
+        attribution_scope: attributionScope,
+        origin_channel: originChannel,
+        inbox_ids: inboxIds,
+        assignee_id: assigneeId,
+        label,
+        origin_label: originLabel,
+        origin_type: originType,
+        campaign_label: campaignLabel,
+        content_label: contentLabel,
+        first_touch_label: firstTouchLabel,
+        bridge_label: bridgeLabel,
+        passeio,
+        travel_month: travelMonth,
+        page,
+        per_page: perPage,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone_offset: getTimeOffset(),
+      },
+    };
+
+    if (signal) {
+      requestConfig.signal = signal;
+    }
+
+    return axios.get(`${this.url}/attribution_drilldown`, requestConfig);
   }
 
   getTrackingAuditReport({ from, to, inboxIds, sampleLimit, signal } = {}) {

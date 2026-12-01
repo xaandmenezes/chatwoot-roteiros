@@ -949,10 +949,40 @@
       }
     },
     "TABLE": {
-      "TITLE": "Detalhamento por Campanha e Origem",
+      "TITLE": "Visões Analíticas de Atribuição",
       "LOADING": "Carregando detalhamento de atribuição...",
       "EMPTY": "Nenhum registro de atribuição encontrado para os filtros selecionados.",
+      "TABS_ARIA": "Visões analíticas de atribuição",
+      "TABS": {
+        "ORIGIN": "Origem Consolidada",
+        "CAMPAIGNS": "Campanhas & Criativos",
+        "FIRST_TOUCH_BRIDGE": "1º Toque → Ponte",
+        "PASSEIO": "Por Passeio",
+        "TRAVEL_MONTH": "Mês da Viagem"
+      },
+      "ORIGIN_TYPES": {
+        "TRACKED_LINK": "Link rastreado",
+        "AD": "Anúncio",
+        "TEXT_RULE": "Regra de texto",
+        "TAG": "Etiqueta",
+        "UNKNOWN": "Sem origem"
+      },
+      "FALLBACKS": {
+        "NO_ORIGIN": "Sem origem",
+        "NO_CAMPAIGN": "Sem campanha",
+        "NO_FIRST_TOUCH": "Sem 1º toque",
+        "NO_BRIDGE": "Direto / Sem ponte",
+        "NO_PASSEIO": "Sem passeio identificado",
+        "NO_TRAVEL_MONTH": "Sem mês informado"
+      },
       "HEADERS": {
+        "ORIGIN": "Origem",
+        "ORIGIN_TYPE": "Tipo",
+        "CAMPAIGN_CREATIVE": "Campanha & Criativo",
+        "FIRST_TOUCH_BRIDGE": "1º Toque → Ponte",
+        "PASSEIO": "Passeio",
+        "TRAVEL_MONTH": "Mês da Viagem",
+        "SHARE": "Participação",
         "CHANNEL": "Canal",
         "SOURCE_MEDIUM": "Origem / Mídia",
         "CAMPAIGN": "Campanha",
@@ -966,9 +996,23 @@
         "OPEN": "Abertas",
         "RESOLVED": "Resolvidas"
       },
+      "DRILLDOWN_HINT": "Abrir conversas deste recorte",
       "SORT_ARIA": "Ordenar por {column}",
       "EMPTY_VALUE": "—",
       "LIST_WITH_COUNT": "{list} +{count}"
+    },
+    "DRILLDOWN": {
+      "SUBTITLE": "{count} conversas neste recorte",
+      "STAGE_FILTERS": {
+        "LABEL": "Filtrar por estágio do funil",
+        "ALL": "Todas",
+        "OPEN_QUOTE": "Em orçamento",
+        "CONVERTED": "Pago"
+      },
+      "LOADING": "Carregando conversas...",
+      "EMPTY": "Nenhuma conversa encontrada para este recorte.",
+      "ERROR": "Não foi possível carregar as conversas. Tente novamente.",
+      "LOAD_MORE": "Carregar mais"
     },
     "ERRORS": {
       "FETCH_FAILED": "Falha ao carregar o relatório de atribuição. Tente novamente.",

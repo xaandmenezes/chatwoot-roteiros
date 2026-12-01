@@ -664,6 +664,7 @@ Rails.application.routes.draw do
               get :outgoing_messages_count
               get :attribution
               get :attribution_export
+              get :attribution_drilldown
               get :tracking_audit
             end
           end

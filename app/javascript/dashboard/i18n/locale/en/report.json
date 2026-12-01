@@ -962,10 +962,40 @@
       }
     },
     "TABLE": {
-      "TITLE": "Campaign & Source Breakdown",
+      "TITLE": "Analytical Breakdown",
       "LOADING": "Loading attribution breakdown...",
       "EMPTY": "No attribution breakdown records found for the selected filters.",
+      "TABS_ARIA": "Attribution analytical views",
+      "TABS": {
+        "ORIGIN": "Consolidated Origin",
+        "CAMPAIGNS": "Campaigns & Creatives",
+        "FIRST_TOUCH_BRIDGE": "1st Touch → Bridge",
+        "PASSEIO": "By Tour",
+        "TRAVEL_MONTH": "Travel Month"
+      },
+      "ORIGIN_TYPES": {
+        "TRACKED_LINK": "Tracked Link",
+        "AD": "Ad",
+        "TEXT_RULE": "Text Rule",
+        "TAG": "Tag",
+        "UNKNOWN": "No Origin"
+      },
+      "FALLBACKS": {
+        "NO_ORIGIN": "No origin",
+        "NO_CAMPAIGN": "No campaign",
+        "NO_FIRST_TOUCH": "No 1st touch",
+        "NO_BRIDGE": "Direct / No bridge",
+        "NO_PASSEIO": "Unidentified tour",
+        "NO_TRAVEL_MONTH": "No travel month"
+      },
       "HEADERS": {
+        "ORIGIN": "Origin",
+        "ORIGIN_TYPE": "Type",
+        "CAMPAIGN_CREATIVE": "Campaign & Creative",
+        "FIRST_TOUCH_BRIDGE": "1st Touch → Bridge",
+        "PASSEIO": "Tour",
+        "TRAVEL_MONTH": "Travel Month",
+        "SHARE": "Share",
         "CHANNEL": "Channel",
         "SOURCE_MEDIUM": "Source / Medium",
         "CAMPAIGN": "Campaign",
@@ -979,9 +1009,23 @@
         "OPEN": "Open",
         "RESOLVED": "Resolved"
       },
+      "DRILLDOWN_HINT": "View matching conversations",
       "SORT_ARIA": "Sort by {column}",
       "EMPTY_VALUE": "—",
       "LIST_WITH_COUNT": "{list} +{count}"
+    },
+    "DRILLDOWN": {
+      "SUBTITLE": "{count} matching conversations",
+      "STAGE_FILTERS": {
+        "LABEL": "Filter by funnel stage",
+        "ALL": "All",
+        "OPEN_QUOTE": "In Quote",
+        "CONVERTED": "Paid"
+      },
+      "LOADING": "Loading conversations...",
+      "EMPTY": "No conversations found for this slice.",
+      "ERROR": "Could not load conversations. Please try again.",
+      "LOAD_MORE": "Load more"
     },
     "ERRORS": {
       "FETCH_FAILED": "Failed to load attribution report. Please try again.",

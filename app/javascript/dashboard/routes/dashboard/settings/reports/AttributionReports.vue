@@ -16,24 +16,17 @@ import {
 import WootDatePicker from 'dashboard/components/ui/DatePicker/DatePicker.vue';
 import V4Button from 'dashboard/components-next/button/Button.vue';
 import Banner from 'dashboard/components-next/banner/Banner.vue';
-import Icon from 'dashboard/components-next/icon/Icon.vue';
-import Label from 'dashboard/components-next/label/Label.vue';
-import PaginationFooter from 'dashboard/components-next/pagination/PaginationFooter.vue';
 import Select from 'dashboard/components-next/select/Select.vue';
-import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import BarChart from 'shared/components/charts/BarChart.vue';
 import ReportHeader from './components/ReportHeader.vue';
 import FunnelKpiCard from './components/FunnelKpiCard.vue';
+import AttributionAnalyticalTable from './components/AttributionAnalyticalTable.vue';
+import AttributionDrilldownDrawer from './components/AttributionDrilldownDrawer.vue';
 
 const DEFAULT_PER_PAGE = 25;
 const DEFAULT_SORT_BY = 'conversations_count';
 const DEFAULT_SORT_ORDER = 'desc';
-
-const CHANNEL_COLOR_MAP = {
-  meta_ads: 'blue',
-  tracked_link: 'teal',
-  untracked: 'slate',
-};
+const DEFAULT_VIEW = 'origin';
 
 const createEmptyReportData = () => ({
   summary: {
@@ -83,6 +76,7 @@ const createEmptyReportData = () => ({
     page: 1,
     per_page: DEFAULT_PER_PAGE,
     date_mode: 'cohort',
+    view: DEFAULT_VIEW,
   },
 });
 
@@ -99,6 +93,7 @@ const dateRange = ref([subDays(new Date(), 6), new Date()]);
 const selectedRangeType = shallowRef(DATE_RANGE_TYPES.LAST_7_DAYS);
 const dateMode = shallowRef('cohort');
 const loadedDateMode = shallowRef('cohort');
+const activeView = shallowRef(DEFAULT_VIEW);
 const groupBy = shallowRef('day');
 const loadedGroupBy = shallowRef('day');
 const attributionScope = shallowRef('session');
@@ -113,6 +108,11 @@ const perPage = shallowRef(DEFAULT_PER_PAGE);
 const isExporting = shallowRef(false);
 const hasError = shallowRef(false);
 const reportData = ref(createEmptyReportData());
+
+const drilldownOpen = shallowRef(false);
+const drilldownTitle = shallowRef('');
+const drilldownRequestParams = ref(null);
+const drilldownStageRole = shallowRef('all');
 
 const from = computed(() => getUnixStartOfDay(dateRange.value[0]));
 const to = computed(() => getUnixEndOfDay(dateRange.value[1]));
@@ -210,16 +210,6 @@ const totalRows = computed(() =>
 
 const formatCount = value => Number(value || 0).toLocaleString();
 const formatRate = value => `${Number(Number(value || 0).toFixed(1))}%`;
-const formatDetailList = (values, totalCount) => {
-  const list = values.join(', ');
-  const remainingCount = totalCount - values.length;
-  return remainingCount > 0
-    ? t('ATTRIBUTION_REPORTS.TABLE.LIST_WITH_COUNT', {
-        list,
-        count: formatCount(remainingCount),
-      })
-    : list;
-};
 
 const totalLeadsValue = computed(() =>
   Number(summary.value.total_leads ?? summary.value.total_conversations ?? 0)
@@ -393,111 +383,31 @@ const hasChartData = computed(() =>
   )
 );
 
-const tableColumns = computed(() => [
-  {
-    key: 'channel',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CHANNEL'),
-    sortKey: 'channel',
-    alignEnd: false,
-  },
-  {
-    key: 'source_medium',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.SOURCE_MEDIUM'),
-    sortKey: null,
-    alignEnd: false,
-  },
-  {
-    key: 'campaign',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CAMPAIGN'),
-    sortKey: 'campaign',
-    alignEnd: false,
-  },
-  {
-    key: 'details',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.DETAILS'),
-    sortKey: null,
-    alignEnd: false,
-  },
-  {
-    key: 'ref_codes',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.REF_CODES'),
-    sortKey: null,
-    alignEnd: false,
-  },
-  {
-    key: 'ad_ids',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.AD_IDS'),
-    sortKey: null,
-    alignEnd: false,
-  },
-  {
-    key: 'conversations',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CONVERSATIONS'),
-    sortKey: 'conversations_count',
-    alignEnd: true,
-  },
-  {
-    key: 'open_quote',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.OPEN_QUOTE'),
-    sortKey: 'open_quote_count',
-    alignEnd: true,
-  },
-  {
-    key: 'converted',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CONVERTED'),
-    sortKey: 'converted_count',
-    alignEnd: true,
-  },
-  {
-    key: 'conversion_rate',
-    label: t('ATTRIBUTION_REPORTS.TABLE.HEADERS.CVR'),
-    sortKey: 'conversion_rate',
-    alignEnd: true,
-  },
-]);
-
-const channelLabel = channel => {
-  const labelMap = {
-    meta_ads: t('ATTRIBUTION_REPORTS.CHANNELS.META_ADS'),
-    tracked_link: t('ATTRIBUTION_REPORTS.CHANNELS.TRACKED_LINK'),
-    untracked: t('ATTRIBUTION_REPORTS.CHANNELS.UNTRACKED'),
-  };
-  return labelMap[channel] || t('ATTRIBUTION_REPORTS.CHANNELS.UNTRACKED');
-};
-
-const channelColor = channel => CHANNEL_COLOR_MAP[channel] || 'slate';
-
-// The ad id is already listed in the "Ads" column; repeating it under "Content" reads as
-// mixed codes with no meaning for the seller.
-const contentValue = row => {
-  if (!row.content) return t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE');
-  return (row.ad_ids || []).includes(row.content)
-    ? t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
-    : row.content;
-};
-
-const sortIcon = columnKey => {
-  if (sortBy.value !== columnKey) return 'i-lucide-arrow-up-down';
-  return sortOrder.value === 'asc'
-    ? 'i-lucide-arrow-up'
-    : 'i-lucide-arrow-down';
-};
-
-const buildQueryPayload = () => ({
+const buildBaseFilterPayload = () => ({
   from: from.value,
   to: to.value,
-  groupBy: groupBy.value,
   dateMode: dateMode.value,
+  view: activeView.value,
   attributionScope: attributionScope.value,
   originChannel: normalizedOriginChannel.value,
   inboxIds: normalizedInboxIds.value,
   assigneeId: normalizedAssigneeId.value,
   label: normalizedLabel.value,
+});
+
+const buildQueryPayload = () => ({
+  ...buildBaseFilterPayload(),
+  groupBy: groupBy.value,
   sortBy: sortBy.value,
   sortOrder: sortOrder.value,
   page: page.value,
   perPage: perPage.value,
 });
+
+const closeDrilldown = () => {
+  drilldownOpen.value = false;
+  drilldownRequestParams.value = null;
+};
 
 const fetchReport = async () => {
   hasError.value = false;
@@ -524,6 +434,27 @@ const setDateMode = nextMode => {
   if (dateMode.value === nextMode) return;
   dateMode.value = nextMode;
   page.value = 1;
+  closeDrilldown();
+};
+
+const selectViewTab = nextView => {
+  if (activeView.value === nextView) return;
+  activeView.value = nextView;
+  page.value = 1;
+  sortBy.value = DEFAULT_SORT_BY;
+  sortOrder.value = DEFAULT_SORT_ORDER;
+  closeDrilldown();
+};
+
+const openDrilldownDrawer = ({ row, title, stageRole }) => {
+  if (!row?.drilldown) return;
+  drilldownTitle.value = title;
+  drilldownStageRole.value = stageRole || 'all';
+  drilldownRequestParams.value = {
+    ...buildBaseFilterPayload(),
+    ...row.drilldown,
+  };
+  drilldownOpen.value = true;
 };
 
 const openFunnelSettings = () => {
@@ -534,6 +465,7 @@ const onDateRangeChange = ([startDate, endDate, rangeType]) => {
   dateRange.value = [startDate, endDate];
   selectedRangeType.value = rangeType || DATE_RANGE_TYPES.CUSTOM_RANGE;
   page.value = 1;
+  closeDrilldown();
 };
 
 const updateFilter = (key, value) => {
@@ -549,6 +481,7 @@ const updateFilter = (key, value) => {
     filterRefs[key].value = value;
   }
   page.value = 1;
+  closeDrilldown();
 };
 
 const resetFilters = () => {
@@ -560,6 +493,7 @@ const resetFilters = () => {
   selectedAgentId.value = '';
   selectedLabel.value = '';
   page.value = 1;
+  closeDrilldown();
 };
 
 const toggleSort = columnKey => {
@@ -580,21 +514,19 @@ const onPageChange = nextPage => {
 const downloadReport = async () => {
   if (isExporting.value) return;
   isExporting.value = true;
+  const exportView = activeView.value;
+  const exportTo = to.value;
   try {
     const response = await ReportsAPI.downloadAttributionReport({
-      from: from.value,
-      to: to.value,
-      dateMode: dateMode.value,
-      attributionScope: attributionScope.value,
-      originChannel: normalizedOriginChannel.value,
-      inboxIds: normalizedInboxIds.value,
-      assigneeId: normalizedAssigneeId.value,
-      label: normalizedLabel.value,
+      ...buildBaseFilterPayload(),
       sortBy: sortBy.value,
       sortOrder: sortOrder.value,
     });
     downloadCsvFile(
-      generateFileName({ type: 'attribution', to: to.value }),
+      generateFileName({
+        type: `attribution-${exportView}`,
+        to: exportTo,
+      }),
       response.data
     );
   } catch {
@@ -609,6 +541,7 @@ watch(
     from,
     to,
     dateMode,
+    activeView,
     groupBy,
     attributionScope,
     originChannel,
@@ -833,139 +766,29 @@ onMounted(() => {
       </div>
     </section>
 
-    <section
-      class="overflow-hidden rounded-xl bg-n-solid-2 shadow outline-1 outline outline-n-container"
-    >
-      <div class="border-b border-n-weak px-5 py-4">
-        <h2 class="m-0 text-heading-3 text-n-slate-12">
-          {{ t('ATTRIBUTION_REPORTS.TABLE.TITLE') }}
-        </h2>
-      </div>
+    <AttributionAnalyticalTable
+      :active-view="activeView"
+      :rows="rows"
+      :is-pending="isPending"
+      :sort-by="sortBy"
+      :sort-order="sortOrder"
+      :page="page"
+      :per-page="perPage"
+      :total-rows="totalRows"
+      :date-mode="loadedDateMode"
+      @select-tab="selectViewTab"
+      @sort="toggleSort"
+      @page-change="onPageChange"
+      @drilldown="openDrilldownDrawer"
+    />
 
-      <div
-        v-if="isPending"
-        data-test-id="table-loading-state"
-        class="flex h-48 items-center justify-center gap-2 text-sm text-n-slate-11"
-      >
-        <Spinner :size="20" />
-        <span>{{ t('ATTRIBUTION_REPORTS.TABLE.LOADING') }}</span>
-      </div>
-
-      <div
-        v-else-if="rows.length === 0"
-        data-test-id="table-empty-state"
-        class="flex h-48 items-center justify-center px-6 text-center text-sm text-n-slate-11"
-      >
-        {{ t('ATTRIBUTION_REPORTS.TABLE.EMPTY') }}
-      </div>
-
-      <div v-else class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-n-weak">
-          <thead class="bg-n-slate-2">
-            <tr>
-              <th
-                v-for="col in tableColumns"
-                :key="col.key"
-                scope="col"
-                class="px-5 py-3 text-xs font-medium uppercase tracking-wide text-n-slate-11"
-                :class="col.alignEnd ? 'text-end' : 'text-start'"
-              >
-                <button
-                  v-if="col.sortKey"
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium uppercase tracking-wide text-n-slate-11 hover:text-n-slate-12 focus-visible:outline focus-visible:outline-2 focus-visible:outline-n-brand"
-                  :class="col.alignEnd ? 'ms-auto flex-row-reverse' : ''"
-                  :aria-label="
-                    t('ATTRIBUTION_REPORTS.TABLE.SORT_ARIA', {
-                      column: col.label,
-                    })
-                  "
-                  :data-test-id="`sort-${col.sortKey}`"
-                  @click="toggleSort(col.sortKey)"
-                >
-                  <span>{{ col.label }}</span>
-                  <Icon :icon="sortIcon(col.sortKey)" class="size-3.5" />
-                </button>
-                <span v-else>{{ col.label }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-n-weak text-sm text-n-slate-12">
-            <tr
-              v-for="(row, index) in rows"
-              :key="`${row.channel}-${row.source}-${row.medium}-${row.campaign}-${row.content}-${index}`"
-              class="hover:bg-n-alpha-1"
-              data-test-id="attribution-table-row"
-            >
-              <td class="whitespace-nowrap px-5 py-3.5 text-start">
-                <Label
-                  compact
-                  :color="channelColor(row.channel)"
-                  :label="channelLabel(row.channel)"
-                />
-              </td>
-              <td class="px-5 py-3.5 text-start">
-                <div class="font-medium text-n-slate-12">
-                  {{ row.source || t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
-                </div>
-                <div v-if="row.medium" class="text-xs text-n-slate-11">
-                  {{ row.medium }}
-                </div>
-              </td>
-              <td class="px-5 py-3.5 text-start text-n-slate-12">
-                {{ row.campaign || t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE') }}
-              </td>
-              <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
-                {{ contentValue(row) }}
-              </td>
-              <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
-                <template v-if="row.ref_codes_count">
-                  {{ formatDetailList(row.ref_codes, row.ref_codes_count) }}
-                </template>
-                <span v-else>{{
-                  t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
-                }}</span>
-              </td>
-              <td class="px-5 py-3.5 text-start text-xs text-n-slate-11">
-                <template v-if="row.ad_ids_count">
-                  {{ formatDetailList(row.ad_ids, row.ad_ids_count) }}
-                </template>
-                <span v-else>{{
-                  t('ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE')
-                }}</span>
-              </td>
-              <td
-                class="whitespace-nowrap px-5 py-3.5 text-end font-medium tabular-nums text-n-slate-12"
-              >
-                {{ formatCount(row.conversations_count) }}
-              </td>
-              <td
-                class="whitespace-nowrap px-5 py-3.5 text-end tabular-nums text-n-slate-11"
-              >
-                {{ formatCount(row.open_quote_count) }}
-              </td>
-              <td
-                class="whitespace-nowrap px-5 py-3.5 text-end font-medium tabular-nums text-n-teal-11"
-              >
-                {{ formatCount(row.converted_count) }}
-              </td>
-              <td
-                class="whitespace-nowrap px-5 py-3.5 text-end tabular-nums text-n-slate-11"
-              >
-                {{ formatRate(row.conversion_rate) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <PaginationFooter
-        v-if="totalRows > 0"
-        :current-page="page"
-        :total-items="totalRows"
-        :items-per-page="perPage"
-        @update:current-page="onPageChange"
-      />
-    </section>
+    <AttributionDrilldownDrawer
+      :open="drilldownOpen"
+      :title="drilldownTitle"
+      :request-params="drilldownRequestParams"
+      :initial-stage-role="drilldownStageRole"
+      :date-mode="loadedDateMode"
+      @close="closeDrilldown"
+    />
   </div>
 </template>
