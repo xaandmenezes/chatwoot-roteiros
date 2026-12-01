@@ -1,7 +1,10 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-const props = defineProps({ session: { type: Object, required: true } });
+const props = defineProps({
+  session: { type: Object, required: true },
+  inline: { type: Boolean, default: false },
+});
 const emit = defineEmits(['close', 'saved', 'navigate', 'refresh']);
 const { t } = useI18n();
 const frame = ref(null);
@@ -19,14 +22,43 @@ function receive(event) {
   if (event.data.type === 'viari:close') emit('close');
 }
 onMounted(() => {
-  dialog.value.showModal();
+  if (!props.inline) dialog.value?.showModal();
   window.addEventListener('message', receive);
 });
 onBeforeUnmount(() => window.removeEventListener('message', receive));
 </script>
 
 <template>
-  <Teleport to="body">
+  <section
+    v-if="inline"
+    :aria-label="t('VIARI.NATIVE_TITLE')"
+    class="flex min-h-[75vh] flex-1 flex-col overflow-hidden rounded-xl border border-n-weak bg-n-background"
+  >
+    <header
+      class="flex items-center justify-between border-b border-n-weak px-3 py-2"
+    >
+      <h2 class="m-0 text-sm font-semibold">
+        {{ t('VIARI.NATIVE_TITLE') }}
+      </h2>
+      <button
+        type="button"
+        class="rounded px-2 py-1 text-xs font-medium text-n-brand hover:bg-n-alpha-2"
+        @click="emit('close')"
+      >
+        {{ t('VIARI.BACK_TO_SUMMARY') }}
+      </button>
+    </header>
+    <iframe
+      ref="frame"
+      :src="session.url"
+      :title="t('VIARI.NATIVE_TITLE')"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+      referrerpolicy="no-referrer"
+      allow="clipboard-write"
+      class="w-full flex-1 border-0"
+    />
+  </section>
+  <Teleport v-else to="body">
     <dialog
       ref="dialog"
       class="fixed inset-0 z-50 m-auto w-full max-w-6xl border-0 bg-transparent p-4 backdrop:bg-black/50"

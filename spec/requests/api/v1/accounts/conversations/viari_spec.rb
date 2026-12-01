@@ -139,7 +139,14 @@ RSpec.describe 'Conversation Viari native launch', type: :request do
 
   it 'allows native customer creation without accepting a browser customer id' do
     Viari::ContactLink.where(contact_id: conversation.contact.id).delete_all
-    expect(client).to receive(:post).with('abrir_nativo', { dados: { 'destino' => 'cliente_criar' } },
+    expected_prefill = {
+      'nome' => conversation.contact.name.to_s.strip.presence,
+      'telefone' => conversation.contact.phone_number.to_s.strip.presence,
+      'email' => conversation.contact.email.to_s.strip.presence
+    }.compact
+    expected_dados = { 'destino' => 'cliente_criar' }
+    expected_dados['prefill'] = expected_prefill if expected_prefill.present?
+    expect(client).to receive(:post).with('abrir_nativo', { dados: expected_dados },
                                          headers.fetch('Idempotency-Key'))
                                    .and_return([200, { 'ok' => true, 'data' => {
                                      'url' => 'https://example.org/atendimento/nativo?ticket=opaque', 'mode' => 'iframe'

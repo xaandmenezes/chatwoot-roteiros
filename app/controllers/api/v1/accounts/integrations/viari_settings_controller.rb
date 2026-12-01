@@ -9,7 +9,7 @@ class Api::V1::Accounts::Integrations::ViariSettingsController < Api::V1::Accoun
   end
 
   def update
-    settings.save(params.permit(:origin, :namespace, :api_key, actors: {}).to_h)
+    settings.save(params.permit(:origin, :namespace, :api_key, actors: {}, event_tags: Viari::CommercialEventSync::EVENTS).to_h)
     render json: settings.public_settings
   end
 

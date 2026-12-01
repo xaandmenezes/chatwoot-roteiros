@@ -15,6 +15,7 @@ import CmdBarConversationSnooze from 'dashboard/routes/dashboard/commands/CmdBar
 import { emitter } from 'shared/helpers/mitt';
 import SidepanelSwitch from 'dashboard/components-next/Conversation/SidepanelSwitch.vue';
 import ConversationSidebar from 'dashboard/components/widgets/conversation/ConversationSidebar.vue';
+import ViariActionSheet from 'dashboard/components/widgets/conversation/viari/ViariActionSheet.vue';
 
 export default {
   components: {
@@ -23,6 +24,7 @@ export default {
     CmdBarConversationSnooze,
     SidepanelSwitch,
     ConversationSidebar,
+    ViariActionSheet,
   },
   beforeRouteLeave(to, from, next) {
     // Clear selected state if navigating away from a conversation to a route without a conversationId to prevent stale data issues
@@ -216,6 +218,7 @@ export default {
       <SidepanelSwitch v-if="currentChat.id" />
     </ConversationBox>
     <ConversationSidebar v-if="shouldShowSidebar" :current-chat="currentChat" />
+    <ViariActionSheet v-if="currentChat.id" :current-chat="currentChat" />
     <CmdBarConversationSnooze />
   </section>
 </template>
