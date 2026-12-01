@@ -490,7 +490,9 @@ Rails.application.routes.draw do
 
           resources :webhooks, only: [:index, :create, :update, :destroy]
           namespace :integrations do
-            resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings
+            resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings do
+              post :viari_users
+            end
             resource :stripe, controller: 'stripe', only: [:show, :destroy] do
               post :auth
               get :customer

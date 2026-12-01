@@ -174,6 +174,18 @@
     "EVENT_ORCAMENTO": "Orçamento",
     "EVENT_RESERVA": "Reserva",
     "EVENT_OS": "OS",
-    "EVENT_PAGAMENTO": "Pagamento"
+    "EVENT_PAGAMENTO": "Pagamento",
+    "SETTINGS_DESCRIPTION": "Conecte sua conta ao Viari para abrir orçamentos, reservas, OS e pagamentos direto na conversa e disparar tags automáticas.",
+    "CONNECTION_TITLE": "Conexão com o Viari",
+    "CONNECTION_SUBTITLE": "Informe o endereço autorizado e a chave de API do tenant no Viari para carregar os usuários automaticamente.",
+    "FETCH_USERS": "Buscar usuários do Viari",
+    "USERS_LOADED": "Usuários carregados do Viari com sucesso.",
+    "USERS_FETCH_ERROR": "Não foi possível buscar os usuários do Viari. Verifique o endereço, a chave de API e o segredo de assinatura.",
+    "USERS_HINT": "Clique em \"Buscar usuários do Viari\" acima para carregar a lista de usuários pela chave de API.",
+    "MAPPINGS_TITLE": "Vínculo de atendentes (Chatwoot ↔ Viari)",
+    "MAPPINGS_SUBTITLE": "Vincule apenas a sua conta ou quantos atendentes desejar. Somente os agentes vinculados veem o painel do Viari nas conversas.",
+    "AUTO_TAGS_SUBTITLE": "Defina as etiquetas que serão aplicadas automaticamente na conversa em cada etapa comercial do Viari.",
+    "KEY_SAVED": "Chave salva",
+    "EMPTY_MAPPINGS": "Nenhum atendente vinculado ainda. Clique em \"Vincular atendente\" para adicionar."
   }
 }
