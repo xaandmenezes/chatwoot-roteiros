@@ -13,6 +13,10 @@ class Api::V1::Accounts::Integrations::ViariSettingsController < Api::V1::Accoun
     render json: settings.public_settings
   end
 
+  def viari_users
+    render json: settings.fetch_users_for(origin: params[:origin], api_key: params[:api_key])
+  end
+
   def destroy
     settings.disable
     head :no_content

@@ -65,6 +65,29 @@ class Viari::Settings
     end
   end
 
+  def fetch_users_for(origin:, api_key: nil)
+    resolved_origin = origin.to_s.strip
+    raise ArgumentError unless origins.include?(resolved_origin)
+
+    old = entry || {}
+    resolved_key = api_key.presence || old['api_key']
+    raise ArgumentError if resolved_key.blank?
+
+    config = Viari::Configuration.new(
+      'origin' => resolved_origin,
+      'api_key' => resolved_key,
+      'namespace' => old['namespace'].presence || 'lookup',
+      'actors' => {}
+    )
+    status, result = Viari::Client.new(config, nil).get('usuarios_tenant')
+    raise ArgumentError unless status == 200 && result['ok']
+
+    {
+      'tenant_id' => result.dig('data', 'tenantId'),
+      'viari_users' => Array(result.dig('data', 'usuarios'))
+    }
+  end
+
   def disable
     @account.with_lock { persist({ 'disabled' => true }) }
   end
@@ -97,12 +120,16 @@ class Viari::Settings
   end
 
   def fetch_viari_users(current)
-    return [] if current['api_key'].blank? || current['actors'].blank?
+    return [] if current['api_key'].blank? || current['origin'].blank?
 
-    actor = current['actors'].values.first
+    config = Viari::Configuration.new(current)
+    status, result = Viari::Client.new(config, nil).get('usuarios_tenant')
+    return Array(result.dig('data', 'usuarios')) if status == 200 && result['ok']
+
+    actor = current.dig('actors')&.values&.first
     return [] if actor.blank?
 
-    status, result = Viari::Client.new(Viari::Configuration.new(current), actor).get('usuarios')
+    status, result = Viari::Client.new(config, actor).get('usuarios')
     return [] unless status == 200 && result['ok']
 
     Array(result.dig('data', 'usuarios'))
