@@ -9,11 +9,31 @@ module Api::V2::Accounts::AttributionReportHelper
     )
   end
 
+  def attribution_drilldown_builder
+    V2::Reports::AttributionDrilldownBuilder.new(
+      account: Current.account,
+      user: Current.user,
+      params: attribution_drilldown_params
+    )
+  end
+
   def attribution_params
     permitted = params.permit(
-      :since, :until, :group_by, :date_mode, :attribution_scope, :origin_channel,
+      :since, :until, :group_by, :date_mode, :view, :attribution_scope, :origin_channel,
       :assignee_id, :label, :sort_by, :sort_order, :page, :per_page,
       :timezone, :timezone_offset, inbox_ids: []
+    ).to_h.symbolize_keys
+    permitted[:inbox_ids] ||= params[:inbox_ids] if params[:inbox_ids].is_a?(String)
+    permitted
+  end
+
+  def attribution_drilldown_params
+    permitted = params.permit(
+      :since, :until, :date_mode, :view, :stage_role, :attribution_scope, :origin_channel,
+      :assignee_id, :label, :page, :per_page, :timezone, :timezone_offset,
+      :origin_label, :origin_type, :campaign_label, :content_label,
+      :first_touch_label, :bridge_label, :passeio, :travel_month,
+      inbox_ids: []
     ).to_h.symbolize_keys
     permitted[:inbox_ids] ||= params[:inbox_ids] if params[:inbox_ids].is_a?(String)
     permitted
