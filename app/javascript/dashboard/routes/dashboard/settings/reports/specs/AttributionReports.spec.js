@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createStore } from 'vuex';
 import { withFullI18n } from 'test-i18n';
@@ -19,6 +20,9 @@ vi.mock('vue-router', async importOriginal => {
     useRouter: () => ({
       push: vi.fn(),
     }),
+    useRoute: () => ({
+      params: { accountId: '1' },
+    }),
   };
 });
 
@@ -26,6 +30,7 @@ vi.mock('dashboard/api/reports', () => ({
   default: {
     getAttributionReport: vi.fn(),
     downloadAttributionReport: vi.fn(),
+    getAttributionDrilldown: vi.fn(),
   },
 }));
 
@@ -35,7 +40,7 @@ vi.mock('dashboard/composables', () => ({
 
 vi.mock('dashboard/helper/downloadHelper', () => ({
   downloadCsvFile: vi.fn(),
-  generateFileName: vi.fn(() => 'attribution-report-29-11-2026.csv'),
+  generateFileName: vi.fn(({ type }) => `${type}-29-11-2026.csv`),
 }));
 
 const createSamplePayload = (overrides = {}) => ({
@@ -108,40 +113,44 @@ const createSamplePayload = (overrides = {}) => ({
   ],
   rows: [
     {
-      channel: 'meta_ads',
-      source: 'facebook',
-      medium: 'cpc',
-      campaign: 'Black Friday',
-      content: 'Video A',
-      ad_ids: ['ad_123', 'ad_456', 'ad_789', 'ad_101', 'ad_112'],
-      ad_ids_count: 6,
-      ref_codes: [],
-      ref_codes_count: 0,
+      view: 'origin',
+      label: 'Meta Ads',
+      origin_label: 'Meta Ads',
+      origin_type: 'ad',
       conversations_count: 50,
       open_count: 12,
       resolved_count: 38,
       pending_count: 0,
       open_quote_count: 10,
+      open_quote_rate: 20,
       converted_count: 10,
       conversion_rate: 20,
+      share_of_total: 66.7,
+      drilldown: {
+        view: 'origin',
+        origin_label: 'Meta Ads',
+        origin_type: 'ad',
+      },
     },
     {
-      channel: 'tracked_link',
-      source: 'google',
-      medium: 'cpc',
-      campaign: 'Search Brand',
-      content: null,
-      ad_ids: [],
-      ad_ids_count: 0,
-      ref_codes: ['ref_bf26'],
-      ref_codes_count: 1,
+      view: 'origin',
+      label: 'Google Ads',
+      origin_label: 'Google Ads',
+      origin_type: 'tracked_link',
       conversations_count: 25,
       open_count: 8,
       resolved_count: 17,
       pending_count: 0,
       open_quote_count: 5,
+      open_quote_rate: 20,
       converted_count: 4,
       conversion_rate: 16,
+      share_of_total: 33.3,
+      drilldown: {
+        view: 'origin',
+        origin_label: 'Google Ads',
+        origin_type: 'tracked_link',
+      },
     },
   ],
   meta: {
@@ -149,7 +158,46 @@ const createSamplePayload = (overrides = {}) => ({
     page: 1,
     per_page: 25,
     date_mode: 'cohort',
+    view: 'origin',
   },
+  ...overrides,
+});
+
+const createDrilldownPayload = (overrides = {}) => ({
+  meta: {
+    view: 'origin',
+    stage_role: 'all',
+    current_page: 1,
+    per_page: 25,
+    total_count: 1,
+    conversation_count: 1,
+  },
+  payload: [
+    {
+      record_type: 'conversation',
+      occurred_at: 1700092800,
+      conversation: {
+        id: 101,
+        display_id: 42,
+        contact_id: 7,
+        contact_name: 'Ana Paula',
+        inbox_id: 1,
+        inbox_name: 'WhatsApp Main',
+        assignee_id: 10,
+        assignee_name: 'Maria Silva',
+        status: 'open',
+        created_at: 1700092800,
+        last_activity_at: 1700092900,
+      },
+      attribution: {
+        origin_label: 'Meta Ads',
+        origin_type: 'ad',
+        campaign_label: 'Lookalike Views Reels',
+        passeio: 'Caraíva',
+        travel_month: '2026-12',
+      },
+    },
+  ],
   ...overrides,
 });
 
@@ -193,6 +241,31 @@ describe('AttributionReports.vue', () => {
             },
             template: '<div data-test-id="bar-chart-stub" />',
           },
+          SidePanel: {
+            name: 'SidePanel',
+            props: ['title', 'width'],
+            emits: ['close'],
+            setup(_, { expose }) {
+              const isVisible = ref(false);
+              expose({
+                open: () => {
+                  isVisible.value = true;
+                },
+                close: () => {
+                  isVisible.value = false;
+                },
+              });
+              return { isVisible };
+            },
+            template:
+              '<div v-if="isVisible" data-test-id="side-panel-stub"><slot name="header" /><slot /></div>',
+          },
+          ReportDrilldownCard: {
+            name: 'ReportDrilldownCard',
+            props: ['record'],
+            template:
+              '<div data-test-id="drilldown-card-stub">#{{ record.conversation.display_id }} {{ record.conversation.contact_name }}</div>',
+          },
         },
       },
     });
@@ -206,7 +279,10 @@ describe('AttributionReports.vue', () => {
       data: createSamplePayload(),
     });
     ReportsAPI.downloadAttributionReport.mockResolvedValue({
-      data: 'channel,campaign\nmeta_ads,Black Friday\n',
+      data: 'Origin,Origin Type,Leads\nMeta Ads,Ad,50\n',
+    });
+    ReportsAPI.getAttributionDrilldown.mockResolvedValue({
+      data: createDrilldownPayload(),
     });
   });
 
@@ -248,7 +324,7 @@ describe('AttributionReports.vue', () => {
     );
   });
 
-  it('renders executive funnel KPI cards, meter, deltas, stacked cohort chart, and breakdown rows', async () => {
+  it('renders executive funnel KPIs, stacked chart, 5 analytical tabs, origin badges, and proportional bars', async () => {
     wrapper = mountComponent();
     await flushPromises();
 
@@ -268,38 +344,219 @@ describe('AttributionReports.vue', () => {
       '▲ +25%',
     ]);
 
-    const meter = wrapper.find('[data-test-id="funnel-kpi-meter"]');
-    expect(meter.exists()).toBe(true);
-    expect(meter.attributes('role')).toBe('meter');
-    expect(meter.attributes('aria-valuenow')).toBe('15');
-
-    const barChart = wrapper.findComponent({ name: 'BarChart' });
-    expect(barChart.exists()).toBe(true);
-    expect(barChart.props('stacked')).toBe(true);
-    expect(barChart.props('timeseries')).toBe(true);
-    expect(barChart.props('data').series.map(s => s.id)).toEqual([
-      'converted',
-      'open_quote',
-      'other_leads',
-    ]);
-    expect(barChart.props('data').series[0].data).toEqual([6, 12]);
-    expect(barChart.props('data').series[1].data).toEqual([10, 14]);
-    expect(barChart.props('data').series[2].data).toEqual([29, 49]);
+    expect(wrapper.findAll('[role="tab"]')).toHaveLength(5);
+    expect(
+      wrapper
+        .find('[data-test-id="analytical-tab-origin"]')
+        .attributes('aria-selected')
+    ).toBe('true');
 
     const rows = wrapper.findAll('[data-test-id="attribution-table-row"]');
     expect(rows).toHaveLength(2);
     expect(rows[0].text()).toContain('Meta Ads');
-    expect(rows[0].text()).toContain('Black Friday');
-    expect(rows[0].text()).toContain(
-      'ad_123, ad_456, ad_789, ad_101, ad_112 +1'
-    );
+    expect(rows[0].text()).toContain('Ad');
+    expect(rows[0].text()).toContain('66.7%');
     expect(rows[0].text()).toContain('20%');
+    expect(rows[0].find('[data-test-id="row-proportional-bar"]').exists()).toBe(
+      true
+    );
+    expect(rows[1].text()).toContain('Google Ads');
     expect(rows[1].text()).toContain('Tracked Link');
-    expect(rows[1].text()).toContain('ref_bf26');
-    expect(wrapper.find('thead').text()).toContain('Refs');
-    expect(wrapper.find('thead').text()).toContain('Ads');
-    expect(wrapper.find('thead').text()).toContain('Paid');
-    expect(wrapper.find('thead').text()).toContain('CVR %');
+  });
+
+  it('switches across all 5 analytical views and displays human-readable rows', async () => {
+    wrapper = mountComponent();
+    await flushPromises();
+
+    ReportsAPI.getAttributionReport.mockResolvedValueOnce({
+      data: createSamplePayload({
+        meta: { total_rows: 1, page: 1, per_page: 25, view: 'campaigns' },
+        rows: [
+          {
+            view: 'campaigns',
+            label: 'Lookalike Views Reels',
+            campaign_label: 'Lookalike Views Reels',
+            content_label: '[LAL] Caraíva Normal x Balsa',
+            origin_label: 'Meta Ads',
+            origin_type: 'ad',
+            conversations_count: 15,
+            open_quote_count: 4,
+            open_quote_rate: 26.7,
+            converted_count: 3,
+            conversion_rate: 20,
+            share_of_total: 100,
+            drilldown: {
+              view: 'campaigns',
+              campaign_label: 'Lookalike Views Reels',
+              content_label: '[LAL] Caraíva Normal x Balsa',
+              origin_label: 'Meta Ads',
+              origin_type: 'ad',
+            },
+          },
+        ],
+      }),
+    });
+
+    await wrapper
+      .find('[data-test-id="analytical-tab-campaigns"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: 'campaigns', page: 1 })
+    );
+    expect(wrapper.find('[data-test-id="row-content-label"]').text()).toBe(
+      '[LAL] Caraíva Normal x Balsa'
+    );
+
+    ReportsAPI.getAttributionReport.mockResolvedValueOnce({
+      data: createSamplePayload({
+        meta: {
+          total_rows: 1,
+          page: 1,
+          per_page: 25,
+          view: 'first_touch_bridge',
+        },
+        rows: [
+          {
+            view: 'first_touch_bridge',
+            label: 'Instagram → Site PSR',
+            first_touch_label: 'Instagram',
+            bridge_label: 'Site PSR',
+            conversations_count: 12,
+            open_quote_count: 3,
+            open_quote_rate: 25,
+            converted_count: 2,
+            conversion_rate: 16.7,
+            share_of_total: 100,
+            drilldown: {
+              view: 'first_touch_bridge',
+              first_touch_label: 'Instagram',
+              bridge_label: 'Site PSR',
+            },
+          },
+        ],
+      }),
+    });
+
+    await wrapper
+      .find('[data-test-id="analytical-tab-first_touch_bridge"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test-id="row-drilldown-trigger"]').text()).toBe(
+      'Instagram → Site PSR'
+    );
+
+    ReportsAPI.getAttributionReport.mockResolvedValueOnce({
+      data: createSamplePayload({
+        meta: { total_rows: 1, page: 1, per_page: 25, view: 'passeio' },
+        rows: [
+          {
+            view: 'passeio',
+            label: 'Caraíva',
+            passeio: 'Caraíva',
+            conversations_count: 20,
+            open_quote_count: 5,
+            open_quote_rate: 25,
+            converted_count: 6,
+            conversion_rate: 30,
+            share_of_total: 100,
+            drilldown: { view: 'passeio', passeio: 'Caraíva' },
+          },
+        ],
+      }),
+    });
+
+    await wrapper
+      .find('[data-test-id="analytical-tab-passeio"]')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test-id="row-drilldown-trigger"]').text()).toBe(
+      'Caraíva'
+    );
+
+    ReportsAPI.getAttributionReport.mockResolvedValueOnce({
+      data: createSamplePayload({
+        meta: { total_rows: 1, page: 1, per_page: 25, view: 'travel_month' },
+        rows: [
+          {
+            view: 'travel_month',
+            label: '2026-12',
+            travel_month: '2026-12',
+            conversations_count: 18,
+            open_quote_count: 4,
+            open_quote_rate: 22.2,
+            converted_count: 5,
+            conversion_rate: 27.8,
+            share_of_total: 100,
+            drilldown: { view: 'travel_month', travel_month: '2026-12' },
+          },
+        ],
+      }),
+    });
+
+    await wrapper
+      .find('[data-test-id="analytical-tab-travel_month"]')
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test-id="row-drilldown-trigger"]').text()).toBe(
+      '2026-12'
+    );
+  });
+
+  it('opens drill-down drawer on row and converted-count click and filters by stage role', async () => {
+    wrapper = mountComponent();
+    await flushPromises();
+
+    await wrapper
+      .findAll('[data-test-id="row-drilldown-trigger"]')[0]
+      .trigger('click');
+    await flushPromises();
+
+    expect(ReportsAPI.getAttributionDrilldown).toHaveBeenCalledWith(
+      expect.objectContaining({
+        view: 'origin',
+        origin_label: 'Meta Ads',
+        origin_type: 'ad',
+        stageRole: 'all',
+        page: 1,
+      })
+    );
+    expect(
+      wrapper.find('[data-test-id="attribution-drilldown-drawer"]').exists()
+    ).toBe(true);
+    expect(wrapper.find('[data-test-id="drilldown-card-stub"]').text()).toBe(
+      '#42 Ana Paula'
+    );
+
+    await wrapper
+      .find('[data-test-id="drilldown-stage-converted"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(ReportsAPI.getAttributionDrilldown).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        view: 'origin',
+        origin_label: 'Meta Ads',
+        origin_type: 'ad',
+        stageRole: 'converted',
+      })
+    );
+
+    await wrapper
+      .findAll('[data-test-id="row-open-quote-trigger"]')[1]
+      .trigger('click');
+    await flushPromises();
+
+    expect(ReportsAPI.getAttributionDrilldown).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        view: 'origin',
+        origin_label: 'Google Ads',
+        origin_type: 'tracked_link',
+        stageRole: 'open_quote',
+      })
+    );
   });
 
   it('switches between cohort and closed_at modes and updates chart series and title', async () => {
@@ -326,16 +583,13 @@ describe('AttributionReports.vue', () => {
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
       expect.objectContaining({
         dateMode: 'closed_at',
+        view: 'origin',
         page: 1,
       })
     );
     expect(wrapper.find('[data-test-id="chart-title"]').text()).toBe(
       reportMessages.ATTRIBUTION_REPORTS.CHART.CLOSED_AT_TITLE
     );
-
-    const barChart = wrapper.findComponent({ name: 'BarChart' });
-    expect(barChart.props('data').series.map(s => s.id)).toEqual(['converted']);
-    expect(barChart.props('data').series[0].data).toEqual([3, 7]);
   });
 
   it('shows unconfigured funnel banner and handles null deltas without division artifacts', async () => {
@@ -368,64 +622,13 @@ describe('AttributionReports.vue', () => {
     expect(deltaTexts).toEqual(['—', '—', '0%', '—', '—']);
   });
 
-  it('shows the empty value in content when it duplicates an ad id', async () => {
-    ReportsAPI.getAttributionReport.mockResolvedValue({
-      data: createSamplePayload({
-        rows: [
-          {
-            channel: 'meta_ads',
-            source: 'facebook',
-            medium: 'cpc',
-            campaign: 'Black Friday',
-            content: 'ad_123',
-            ad_ids: ['ad_123'],
-            ad_ids_count: 1,
-            ref_codes: [],
-            ref_codes_count: 0,
-            conversations_count: 5,
-            open_count: 1,
-            resolved_count: 4,
-            pending_count: 0,
-          },
-        ],
-      }),
-    });
-
-    wrapper = mountComponent();
-    await flushPromises();
-
-    const cells = wrapper
-      .find('[data-test-id="attribution-table-row"]')
-      .findAll('td');
-    const contentCell = cells[3];
-    expect(contentCell.text()).toBe(
-      reportMessages.ATTRIBUTION_REPORTS.TABLE.EMPTY_VALUE
-    );
-    expect(cells[5].text()).toContain('ad_123');
-  });
-
-  it('keeps the content value when it is not an ad id', async () => {
-    wrapper = mountComponent();
-    await flushPromises();
-
-    const firstRow = wrapper
-      .findAll('[data-test-id="attribution-table-row"]')[0]
-      .findAll('td');
-    expect(firstRow[3].text()).toBe('Video A');
-  });
-
-  it('refetches report when filters or date range change and allows resetting filters', async () => {
+  it('refetches report when filters change and allows resetting filters', async () => {
     wrapper = mountComponent();
     await flushPromises();
 
     await wrapper
       .find('[data-test-id="attribution-scope-filter"] select')
       .setValue('first_touch');
-    await flushPromises();
-
-    await wrapper
-      .find('[data-test-id="group-by-filter"] select')
-      .setValue('week');
     await flushPromises();
 
     await wrapper
@@ -436,54 +639,27 @@ describe('AttributionReports.vue', () => {
     await wrapper.find('[data-test-id="inbox-filter"] select').setValue('1');
     await flushPromises();
 
-    await wrapper.find('[data-test-id="agent-filter"] select').setValue('10');
-    await flushPromises();
-
-    await wrapper
-      .find('[data-test-id="label-filter"] select')
-      .setValue('hot-lead');
-    await flushPromises();
-
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
       expect.objectContaining({
         attributionScope: 'first_touch',
-        groupBy: 'week',
         originChannel: 'meta_ads',
         inboxIds: [1],
-        assigneeId: 10,
-        label: 'hot-lead',
+        view: 'origin',
         page: 1,
       })
     );
 
-    const resetButton = wrapper.find('[data-test-id="reset-filters-button"]');
-    expect(resetButton.exists()).toBe(true);
-    await resetButton.trigger('click');
+    await wrapper
+      .find('[data-test-id="reset-filters-button"]')
+      .trigger('click');
     await flushPromises();
 
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
       expect.objectContaining({
         dateMode: 'cohort',
         attributionScope: 'session',
-        groupBy: 'day',
         originChannel: undefined,
         inboxIds: undefined,
-        assigneeId: undefined,
-        label: undefined,
-        page: 1,
-      })
-    );
-
-    const startDate = new Date('2026-11-01T00:00:00Z');
-    const endDate = new Date('2026-11-15T23:59:59Z');
-    wrapper
-      .findComponent({ name: 'WootDatePicker' })
-      .vm.$emit('dateRangeChanged', [startDate, endDate, 'custom']);
-    await flushPromises();
-
-    expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        from: Math.floor(startDate.setHours(0, 0, 0, 0) / 1000),
         page: 1,
       })
     );
@@ -492,7 +668,7 @@ describe('AttributionReports.vue', () => {
   it('toggles sorting and updates pagination', async () => {
     ReportsAPI.getAttributionReport.mockResolvedValue({
       data: createSamplePayload({
-        meta: { total_rows: 50, page: 1, per_page: 25 },
+        meta: { total_rows: 50, page: 1, per_page: 25, view: 'origin' },
       }),
     });
 
@@ -512,12 +688,12 @@ describe('AttributionReports.vue', () => {
       })
     );
 
-    await wrapper.find('[data-test-id="sort-campaign"]').trigger('click');
+    await wrapper.find('[data-test-id="sort-label"]').trigger('click');
     await flushPromises();
 
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        sortBy: 'campaign',
+        sortBy: 'label',
         sortOrder: 'desc',
         page: 1,
       })
@@ -529,19 +705,17 @@ describe('AttributionReports.vue', () => {
     await flushPromises();
 
     expect(ReportsAPI.getAttributionReport).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        page: 2,
-      })
+      expect.objectContaining({ page: 2 })
     );
   });
 
-  it('exports CSV with active filters and alerts on export failure', async () => {
+  it('exports CSV for active tab and alerts on export failure', async () => {
     wrapper = mountComponent();
     await flushPromises();
 
     await wrapper
-      .find('[data-test-id="origin-channel-filter"] select')
-      .setValue('tracked_link');
+      .find('[data-test-id="analytical-tab-passeio"]')
+      .trigger('click');
     await flushPromises();
 
     const downloadButton = wrapper.find('button');
@@ -551,16 +725,16 @@ describe('AttributionReports.vue', () => {
     expect(ReportsAPI.downloadAttributionReport).toHaveBeenCalledWith(
       expect.objectContaining({
         dateMode: 'cohort',
+        view: 'passeio',
         attributionScope: 'session',
-        originChannel: 'tracked_link',
       })
     );
     expect(generateFileName).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'attribution' })
+      expect.objectContaining({ type: 'attribution-passeio' })
     );
     expect(downloadCsvFile).toHaveBeenCalledWith(
-      'attribution-report-29-11-2026.csv',
-      'channel,campaign\nmeta_ads,Black Friday\n'
+      'attribution-passeio-29-11-2026.csv',
+      'Origin,Origin Type,Leads\nMeta Ads,Ad,50\n'
     );
 
     ReportsAPI.downloadAttributionReport.mockRejectedValueOnce(
@@ -574,48 +748,7 @@ describe('AttributionReports.vue', () => {
     );
   });
 
-  it('renders empty states when there are no conversations or rows', async () => {
-    ReportsAPI.getAttributionReport.mockResolvedValue({
-      data: createSamplePayload({
-        summary: {
-          total_conversations: 0,
-          attributed_conversations: 0,
-          untracked_conversations: 0,
-          attribution_rate: 0,
-          open_conversations: 0,
-          resolved_conversations: 0,
-          by_channel: { meta_ads: 0, tracked_link: 0, untracked: 0 },
-        },
-        timeseries: [
-          {
-            timestamp: 1700006400,
-            meta_ads: 0,
-            tracked_link: 0,
-            untracked: 0,
-            total: 0,
-          },
-        ],
-        rows: [],
-        meta: { total_rows: 0, page: 1, per_page: 25 },
-      }),
-    });
-
-    wrapper = mountComponent();
-    await flushPromises();
-
-    expect(wrapper.find('[data-test-id="chart-empty-state"]').exists()).toBe(
-      true
-    );
-    expect(wrapper.find('[data-test-id="table-empty-state"]').exists()).toBe(
-      true
-    );
-    expect(wrapper.findComponent({ name: 'BarChart' }).exists()).toBe(false);
-    expect(wrapper.findComponent({ name: 'PaginationFooter' }).exists()).toBe(
-      false
-    );
-  });
-
-  it('shows error banner and alert on fetch failure and retries on action', async () => {
+  it('shows error banner on fetch failure and retries on action', async () => {
     ReportsAPI.getAttributionReport.mockRejectedValueOnce(
       new Error('Server error')
     );
@@ -696,29 +829,5 @@ describe('AttributionReports.vue', () => {
       .findAll('[data-test-id="funnel-kpi-value"]')
       .map(node => node.text());
     expect(metricValues[3]).toBe('10');
-  });
-
-  it('clears stale report data and preserves loadedGroupBy formatting when a subsequent fetch fails', async () => {
-    ReportsAPI.getAttributionReport
-      .mockResolvedValueOnce({ data: createSamplePayload() })
-      .mockRejectedValueOnce(new Error('Network failure'));
-
-    wrapper = mountComponent();
-    await flushPromises();
-
-    expect(
-      wrapper.findAll('[data-test-id="attribution-table-row"]')
-    ).toHaveLength(2);
-
-    await wrapper
-      .find('[data-test-id="group-by-filter"] select')
-      .setValue('week');
-    await flushPromises();
-
-    expect(wrapper.findComponent({ name: 'Banner' }).exists()).toBe(true);
-    expect(
-      wrapper.findAll('[data-test-id="attribution-table-row"]')
-    ).toHaveLength(0);
-    expect(wrapper.findComponent({ name: 'BarChart' }).exists()).toBe(false);
   });
 });

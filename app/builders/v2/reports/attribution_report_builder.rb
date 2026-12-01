@@ -11,25 +11,31 @@ class V2::Reports::AttributionReportBuilder
     @params = (params || {}).to_h.symbolize_keys
     @query = V2::Reports::Attribution::Params.new(@params, timezone: timezone)
     @funnel_metrics = V2::Reports::Attribution::FunnelMetrics.new(account: account)
+    @scope_builder = V2::Reports::Attribution::ScopeBuilder.new(
+      account: account, user: user, query: @query, funnel_metrics: @funnel_metrics
+    )
   end
 
   def build
+    meta = active_aggregator.meta.merge(date_mode: query.date_mode)
+    meta[:view] = query.view if query.view.present?
+
     {
       summary: summary_data,
       funnel: funnel_metrics.funnel_metadata(date_mode: query.date_mode),
       timeseries: timeseries_data,
-      rows: rows_aggregator.paginated_rows,
-      meta: rows_aggregator.meta.merge(date_mode: query.date_mode)
+      rows: active_aggregator.paginated_rows,
+      meta: meta
     }
   end
 
   def csv_export
-    rows_aggregator.to_csv
+    query.view.present? ? view_aggregator.to_csv(view: query.view) : rows_aggregator.to_csv
   end
 
   private
 
-  attr_reader :account, :user, :params, :query, :funnel_metrics
+  attr_reader :account, :user, :params, :query, :funnel_metrics, :scope_builder
 
   def range
     query.range
@@ -40,67 +46,23 @@ class V2::Reports::AttributionReportBuilder
   end
 
   def base_conversations
-    @base_conversations ||= begin
-      scope = Conversations::PermissionFilterService.new(account.conversations, user, account).perform
-      scope = exclude_whatsapp_groups(scope)
-      scope = scope.left_outer_joins(:psr_conversation_attribution)
-      scope = scope.joins(:contact) if query.attribution_scope == 'first_touch'
-      scope = apply_optional_filters(scope)
-      apply_channel_filter(scope)
-    end
-  end
-
-  def conversations_for_range(target_range)
-    base_conversations.where(conversations: { created_at: target_range })
+    scope_builder.base_conversations
   end
 
   def scoped_conversations
-    @scoped_conversations ||= conversations_for_range(range)
+    scope_builder.scoped_conversations
   end
 
-  def apply_optional_filters(scope)
-    scope = scope.where(inbox_id: query.inbox_ids) if query.inbox_ids.present?
-    scope = scope.where(assignee_id: query.assignee_id) if query.assignee_id.present?
-    scope = apply_label_filter(scope) if query.label.present?
-    scope
-  end
-
-  def exclude_whatsapp_groups(scope)
-    whatsapp_jid = json_text_node(Conversation.arel_table, :additional_attributes, 'whatsapp_jid')
-    scope.where.not(whatsapp_jid.not_eq(nil).and(whatsapp_jid.matches('%@g.us')))
-  end
-
-  def apply_label_filter(scope)
-    conv_ids = ActsAsTaggableOn::Tagging
-               .joins(:tag)
-               .where(taggable_type: 'Conversation', context: 'labels', tags: { name: query.label })
-               .select(:taggable_id)
-    contact_ids = ActsAsTaggableOn::Tagging
-                  .joins(:tag)
-                  .where(taggable_type: 'Contact', context: 'labels', tags: { name: query.label })
-                  .select(:taggable_id)
-    scope.where(id: conv_ids).or(scope.where(contact_id: contact_ids))
-  end
-
-  def apply_channel_filter(scope)
-    return scope if query.origin_channel.blank?
-
-    channel_node = attribution_node(:channel, query.attribution_scope)
-    if query.origin_channel == 'untracked'
-      attr_table = Psr::ConversationAttribution.arel_table
-      scope.where(attr_table[:id].eq(nil).and(channel_node.eq(nil).or(channel_node.not_in(ATTRIBUTED_CHANNELS))))
-    else
-      scope.where(channel_node.eq(query.origin_channel))
-    end
-  end
-
-  def tracked_scope(scope)
-    channel_node = attribution_node(:channel, query.attribution_scope)
-    scope.where(Psr::ConversationAttribution.arel_table[:id].not_eq(nil).or(channel_node.in(ATTRIBUTED_CHANNELS)))
+  def rows_scope
+    scope_builder.rows_scope
   end
 
   def summary_data
-    totals = query.date_mode == 'closed_at' ? cohort_summary_totals(scoped_conversations, query.attribution_scope) : rows_aggregator.summary
+    totals = if query.view.present? || query.date_mode == 'closed_at'
+               cohort_summary_totals(scoped_conversations, query.attribution_scope)
+             else
+               rows_aggregator.summary
+             end
     current = period_metrics(range)
     previous = period_metrics(query.previous_range)
     deltas = current.each_with_object({}) do |(key, value), acc|
@@ -111,9 +73,9 @@ class V2::Reports::AttributionReportBuilder
   end
 
   def period_metrics(target_range)
-    cohort_scope = conversations_for_range(target_range)
+    cohort_scope = scope_builder.conversations_for_range(target_range)
     total_leads = cohort_scope.count
-    tracked_leads = tracked_scope(cohort_scope).count
+    tracked_leads = scope_builder.tracked_scope(cohort_scope).count
     open_quote_count, converted_count = funnel_metrics.counts_for_period(
       date_mode: query.date_mode, cohort_scope: cohort_scope, base_scope: base_conversations, range: target_range
     )
@@ -148,14 +110,33 @@ class V2::Reports::AttributionReportBuilder
     ).build
   end
 
-  def rows_scope
-    @rows_scope ||= if query.date_mode == 'closed_at'
-                      ids = funnel_metrics.closed_at_transitions('converted', base_scope: base_conversations, range: range)
-                                          .select(:conversation_id).distinct
-                      base_conversations.where(id: ids)
-                    else
-                      scoped_conversations
-                    end
+  def active_aggregator
+    query.view.present? ? view_aggregator : rows_aggregator
+  end
+
+  def view_definition
+    @view_definition ||= V2::Reports::Attribution::ViewDefinition.new(
+      account: account,
+      view: query.view,
+      attribution_scope: query.attribution_scope
+    )
+  end
+
+  def view_aggregator
+    @view_aggregator ||= V2::Reports::Attribution::ViewAggregator.new(
+      view_definition: view_definition,
+      counts: view_counts,
+      query: query
+    )
+  end
+
+  def view_counts
+    prepared_scope = view_definition.prepare_scope(rows_scope)
+    dims = view_definition.dimension_nodes
+    {
+      rows: prepared_scope.group(*dims, Conversation.arel_table[:status]).count,
+      funnel: funnel_counts_for_scope(prepared_scope, dims)
+    }
   end
 
   def rows_aggregator
@@ -177,17 +158,17 @@ class V2::Reports::AttributionReportBuilder
     {
       rows: rows_scope.group(*dims, Conversation.arel_table[:status]).count,
       details: details,
-      funnel: rows_funnel_counts(dims)
+      funnel: funnel_counts_for_scope(rows_scope, dims)
     }
   end
 
-  def rows_funnel_counts(dimension_nodes)
+  def funnel_counts_for_scope(target_scope, dimension_nodes)
     if query.date_mode == 'closed_at'
-      { open_quote: {}, converted: rows_scope.group(*dimension_nodes).count }
+      { open_quote: {}, converted: target_scope.group(*dimension_nodes).count }
     else
       {
-        open_quote: funnel_metrics.open_quote_scope_for_cohort(rows_scope).group(*dimension_nodes).count,
-        converted: funnel_metrics.converted_scope_for_cohort(rows_scope).group(*dimension_nodes).count
+        open_quote: funnel_metrics.open_quote_scope_for_cohort(target_scope).group(*dimension_nodes).count,
+        converted: funnel_metrics.converted_scope_for_cohort(target_scope).group(*dimension_nodes).count
       }
     end
   end

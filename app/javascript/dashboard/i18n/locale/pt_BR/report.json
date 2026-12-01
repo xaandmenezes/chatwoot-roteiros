@@ -949,10 +949,40 @@
       }
     },
     "TABLE": {
-      "TITLE": "Detalhamento por Campanha e Origem",
+      "TITLE": "Visões Analíticas de Atribuição",
       "LOADING": "Carregando detalhamento de atribuição...",
       "EMPTY": "Nenhum registro de atribuição encontrado para os filtros selecionados.",
+      "TABS_ARIA": "Visões analíticas de atribuição",
+      "TABS": {
+        "ORIGIN": "Origem Consolidada",
+        "CAMPAIGNS": "Campanhas & Criativos",
+        "FIRST_TOUCH_BRIDGE": "1º Toque → Ponte",
+        "PASSEIO": "Por Passeio",
+        "TRAVEL_MONTH": "Mês da Viagem"
+      },
+      "ORIGIN_TYPES": {
+        "TRACKED_LINK": "Link rastreado",
+        "AD": "Anúncio",
+        "TEXT_RULE": "Regra de texto",
+        "TAG": "Etiqueta",
+        "UNKNOWN": "Sem origem"
+      },
+      "FALLBACKS": {
+        "NO_ORIGIN": "Sem origem",
+        "NO_CAMPAIGN": "Sem campanha",
+        "NO_FIRST_TOUCH": "Sem 1º toque",
+        "NO_BRIDGE": "Direto / Sem ponte",
+        "NO_PASSEIO": "Sem passeio identificado",
+        "NO_TRAVEL_MONTH": "Sem mês informado"
+      },
       "HEADERS": {
+        "ORIGIN": "Origem",
+        "ORIGIN_TYPE": "Tipo",
+        "CAMPAIGN_CREATIVE": "Campanha & Criativo",
+        "FIRST_TOUCH_BRIDGE": "1º Toque → Ponte",
+        "PASSEIO": "Passeio",
+        "TRAVEL_MONTH": "Mês da Viagem",
+        "SHARE": "Participação",
         "CHANNEL": "Canal",
         "SOURCE_MEDIUM": "Origem / Mídia",
         "CAMPAIGN": "Campanha",
@@ -966,13 +996,100 @@
         "OPEN": "Abertas",
         "RESOLVED": "Resolvidas"
       },
+      "DRILLDOWN_HINT": "Abrir conversas deste recorte",
       "SORT_ARIA": "Ordenar por {column}",
       "EMPTY_VALUE": "—",
       "LIST_WITH_COUNT": "{list} +{count}"
     },
+    "DRILLDOWN": {
+      "SUBTITLE": "{count} conversas neste recorte",
+      "STAGE_FILTERS": {
+        "LABEL": "Filtrar por estágio do funil",
+        "ALL": "Todas",
+        "OPEN_QUOTE": "Em orçamento",
+        "CONVERTED": "Pago"
+      },
+      "LOADING": "Carregando conversas...",
+      "EMPTY": "Nenhuma conversa encontrada para este recorte.",
+      "ERROR": "Não foi possível carregar as conversas. Tente novamente.",
+      "LOAD_MORE": "Carregar mais"
+    },
     "ERRORS": {
       "FETCH_FAILED": "Falha ao carregar o relatório de atribuição. Tente novamente.",
       "EXPORT_FAILED": "Falha ao baixar o CSV de atribuição. Tente novamente.",
+      "RETRY": "Tentar novamente"
+    }
+  },
+  "TRACKING_AUDIT": {
+    "HEADER": "Auditoria de Rastreabilidade",
+    "DESCRIPTION": "Monitore a saúde das 5 camadas de atribuição, preservação de (ref: XXXX), alinhamento Origem × Etiqueta e contatos LID.",
+    "FILTERS": {
+      "INBOX_LABEL": "Caixa de entrada",
+      "ALL_INBOXES": "Todas as caixas",
+      "CLEAR_FILTERS": "Limpar filtros"
+    },
+    "KPIS": {
+      "COVERAGE": {
+        "LABEL": "Cobertura de Rastreio",
+        "SUBTITLE": "{tracked} de {total} conversas rastreadas"
+      },
+      "REF_PRESERVATION": {
+        "LABEL": "Preservação de (ref: XXXX)",
+        "SUBTITLE": "{refCount} de {candidates} leads de clique com ref_code"
+      },
+      "CLICK_MATCH": {
+        "LABEL": "Taxa de Match de Cliques",
+        "SUBTITLE": "{matched} casados via ref_code ou janela de 5 min"
+      },
+      "ALIGNMENT": {
+        "LABEL": "Alinhamento Origem × Etiqueta",
+        "SUBTITLE": "{aligned} alinhadas · {divergent} divergentes · {lids} LIDs pendentes"
+      }
+    },
+    "LAYERS": {
+      "TITLE": "Distribuição pelas 5 Camadas",
+      "EMPTY": "Nenhuma conversa encontrada no período selecionado.",
+      "CONFIDENCE": "{value}% confiança",
+      "NAMES": {
+        "REF_CODE": "Código de clique (ref_code)",
+        "AD_PAYLOAD": "Anúncio Meta (ad_payload)",
+        "ATTRIBUTION_RULE": "Regra de texto (attribution_rule)",
+        "TEMPORAL_WINDOW": "Janela temporal 5 min (temporal_window)",
+        "TAG_MAP": "Etiqueta manual (tag_map)",
+        "UNKNOWN": "Sem origem (unknown)"
+      }
+    },
+    "MATRIX": {
+      "TITLE": "Matriz de Alinhamento (Origem Rastreada × Etiqueta Manual)",
+      "UNCONFIGURED": "Configure o mapeamento de etiquetas de origem em Funil e Rastreamento para cruzar origens automáticas com etiquetas manuais.",
+      "CONFIGURE_ACTION": "Configurar mapeamentos",
+      "EMPTY": "Nenhuma conversa com atribuição automática e etiqueta de origem mapeada neste período.",
+      "TRACKED_HEADER": "Origem Rastreada",
+      "MANUAL_HEADER": "Etiqueta Manual",
+      "STATUS_HEADER": "Situação",
+      "COUNT_HEADER": "Conversas",
+      "ALIGNED": "Alinhada",
+      "DIVERGENT": "Divergente"
+    },
+    "SAMPLES": {
+      "TITLE": "Amostras Acionáveis",
+      "TABS_ARIA": "Categorias de amostras de auditoria",
+      "TABS": {
+        "DIVERGENT": "Divergentes ({count})",
+        "UNKNOWN": "Sem origem ({count})",
+        "UNRESOLVED_LID": "LIDs não resolvidos ({count})"
+      },
+      "EMPTY": "Nenhuma conversa nesta categoria para os filtros selecionados.",
+      "OPEN_CONVERSATION": "Abrir conversa",
+      "TRACKED_LABEL": "Rastreada",
+      "MANUAL_LABEL": "Manual",
+      "NO_LABELS": "Sem etiquetas",
+      "UNKNOWN_CONTACT": "Contato sem nome",
+      "UNASSIGNED": "Sem responsável"
+    },
+    "LOADING": "Carregando auditoria de rastreabilidade...",
+    "ERRORS": {
+      "FETCH_FAILED": "Falha ao carregar a auditoria de rastreabilidade. Tente novamente.",
       "RETRY": "Tentar novamente"
     }
   }

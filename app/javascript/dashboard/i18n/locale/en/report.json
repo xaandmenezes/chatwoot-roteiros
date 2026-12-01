@@ -962,10 +962,40 @@
       }
     },
     "TABLE": {
-      "TITLE": "Campaign & Source Breakdown",
+      "TITLE": "Analytical Breakdown",
       "LOADING": "Loading attribution breakdown...",
       "EMPTY": "No attribution breakdown records found for the selected filters.",
+      "TABS_ARIA": "Attribution analytical views",
+      "TABS": {
+        "ORIGIN": "Consolidated Origin",
+        "CAMPAIGNS": "Campaigns & Creatives",
+        "FIRST_TOUCH_BRIDGE": "1st Touch → Bridge",
+        "PASSEIO": "By Tour",
+        "TRAVEL_MONTH": "Travel Month"
+      },
+      "ORIGIN_TYPES": {
+        "TRACKED_LINK": "Tracked Link",
+        "AD": "Ad",
+        "TEXT_RULE": "Text Rule",
+        "TAG": "Tag",
+        "UNKNOWN": "No Origin"
+      },
+      "FALLBACKS": {
+        "NO_ORIGIN": "No origin",
+        "NO_CAMPAIGN": "No campaign",
+        "NO_FIRST_TOUCH": "No 1st touch",
+        "NO_BRIDGE": "Direct / No bridge",
+        "NO_PASSEIO": "Unidentified tour",
+        "NO_TRAVEL_MONTH": "No travel month"
+      },
       "HEADERS": {
+        "ORIGIN": "Origin",
+        "ORIGIN_TYPE": "Type",
+        "CAMPAIGN_CREATIVE": "Campaign & Creative",
+        "FIRST_TOUCH_BRIDGE": "1st Touch → Bridge",
+        "PASSEIO": "Tour",
+        "TRAVEL_MONTH": "Travel Month",
+        "SHARE": "Share",
         "CHANNEL": "Channel",
         "SOURCE_MEDIUM": "Source / Medium",
         "CAMPAIGN": "Campaign",
@@ -979,13 +1009,100 @@
         "OPEN": "Open",
         "RESOLVED": "Resolved"
       },
+      "DRILLDOWN_HINT": "View matching conversations",
       "SORT_ARIA": "Sort by {column}",
       "EMPTY_VALUE": "—",
       "LIST_WITH_COUNT": "{list} +{count}"
     },
+    "DRILLDOWN": {
+      "SUBTITLE": "{count} matching conversations",
+      "STAGE_FILTERS": {
+        "LABEL": "Filter by funnel stage",
+        "ALL": "All",
+        "OPEN_QUOTE": "In Quote",
+        "CONVERTED": "Paid"
+      },
+      "LOADING": "Loading conversations...",
+      "EMPTY": "No conversations found for this slice.",
+      "ERROR": "Could not load conversations. Please try again.",
+      "LOAD_MORE": "Load more"
+    },
     "ERRORS": {
       "FETCH_FAILED": "Failed to load attribution report. Please try again.",
       "EXPORT_FAILED": "Failed to download attribution CSV. Please try again.",
+      "RETRY": "Try again"
+    }
+  },
+  "TRACKING_AUDIT": {
+    "HEADER": "Tracking & Reliability Audit",
+    "DESCRIPTION": "Monitor 5-layer attribution health, ref_code preservation, origin vs. manual label alignment, and unresolved LIDs.",
+    "FILTERS": {
+      "INBOX_LABEL": "Inbox",
+      "ALL_INBOXES": "All inboxes",
+      "CLEAR_FILTERS": "Reset filters"
+    },
+    "KPIS": {
+      "COVERAGE": {
+        "LABEL": "Tracking Coverage",
+        "SUBTITLE": "{tracked} of {total} conversations tracked"
+      },
+      "REF_PRESERVATION": {
+        "LABEL": "(ref: XXXX) Preservation",
+        "SUBTITLE": "{refCount} of {candidates} click leads with ref_code"
+      },
+      "CLICK_MATCH": {
+        "LABEL": "Click Match Rate",
+        "SUBTITLE": "{matched} matched via ref_code or 5m window"
+      },
+      "ALIGNMENT": {
+        "LABEL": "Origin × Label Alignment",
+        "SUBTITLE": "{aligned} aligned · {divergent} divergent · {lids} unresolved LIDs"
+      }
+    },
+    "LAYERS": {
+      "TITLE": "5-Layer Attribution Distribution",
+      "EMPTY": "No conversations found for the selected period.",
+      "CONFIDENCE": "{value}% confidence",
+      "NAMES": {
+        "REF_CODE": "Click ref_code",
+        "AD_PAYLOAD": "Meta Ad Payload (CTWA)",
+        "ATTRIBUTION_RULE": "Text Attribution Rule",
+        "TEMPORAL_WINDOW": "Temporal Window (5 min)",
+        "TAG_MAP": "Manual Tag Fallback",
+        "UNKNOWN": "No Origin (unknown)"
+      }
+    },
+    "MATRIX": {
+      "TITLE": "Alignment Matrix (Tracked Origin × Manual Label)",
+      "UNCONFIGURED": "Configure origin label mappings in Funnel & Tracking settings to compare automatic origins against manual labels.",
+      "CONFIGURE_ACTION": "Configure mappings",
+      "EMPTY": "No conversations with both automatic attribution and mapped origin labels in this period.",
+      "TRACKED_HEADER": "Tracked Origin",
+      "MANUAL_HEADER": "Manual Label Origin",
+      "STATUS_HEADER": "Status",
+      "COUNT_HEADER": "Conversations",
+      "ALIGNED": "Aligned",
+      "DIVERGENT": "Divergent"
+    },
+    "SAMPLES": {
+      "TITLE": "Actionable Samples",
+      "TABS_ARIA": "Tracking audit sample categories",
+      "TABS": {
+        "DIVERGENT": "Divergent ({count})",
+        "UNKNOWN": "No Origin ({count})",
+        "UNRESOLVED_LID": "Unresolved LIDs ({count})"
+      },
+      "EMPTY": "No conversations in this category for the selected filters.",
+      "OPEN_CONVERSATION": "Open conversation",
+      "TRACKED_LABEL": "Tracked",
+      "MANUAL_LABEL": "Manual",
+      "NO_LABELS": "No labels",
+      "UNKNOWN_CONTACT": "Unknown contact",
+      "UNASSIGNED": "Unassigned"
+    },
+    "LOADING": "Loading tracking audit...",
+    "ERRORS": {
+      "FETCH_FAILED": "Failed to load tracking audit report. Please try again.",
       "RETRY": "Try again"
     }
   }
