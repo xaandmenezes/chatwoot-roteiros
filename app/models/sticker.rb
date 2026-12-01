@@ -1,3 +1,35 @@
+# == Schema Information
+#
+# Table name: stickers
+#
+#  id                :bigint           not null, primary key
+#  animated          :boolean          default(FALSE), not null
+#  archived_at       :datetime
+#  category          :string
+#  height            :integer
+#  pack_name         :string
+#  pack_publisher    :string
+#  title             :string           not null
+#  width             :integer
+#  created_at        :datetime         not null
+#  updated_at        :datetime         not null
+#  account_id        :integer          not null
+#  created_by_id     :integer
+#  source_message_id :integer
+#
+# Indexes
+#
+#  index_stickers_on_account_id_and_archived_at  (account_id,archived_at)
+#  index_stickers_on_account_id_and_updated_at   (account_id,updated_at)
+#  index_stickers_on_created_by_id               (created_by_id)
+#  index_stickers_on_source_message_id           (source_message_id)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (created_by_id => users.id) ON DELETE => nullify
+#  fk_rails_...  (source_message_id => messages.id) ON DELETE => nullify
+#
 class Sticker < ApplicationRecord
   ALLOWED_CONTENT_TYPES = %w[image/png image/jpeg image/gif image/webp].freeze
   MAX_FILE_SIZE = 16.megabytes

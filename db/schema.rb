@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_210259) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_195449) do
   # These extensions should be enabled to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1898,6 +1898,45 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_210259) do
     t.index ["account_id"], name: "index_sla_policies_on_account_id"
   end
 
+  create_table "sticker_deliveries", force: :cascade do |t|
+    t.integer "account_id", null: false
+    t.bigint "sticker_id", null: false
+    t.integer "conversation_id", null: false
+    t.integer "message_id"
+    t.integer "user_id"
+    t.string "attempt_key", null: false
+    t.string "file_version", null: false
+    t.integer "in_reply_to_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_sticker_deliveries_on_account_id"
+    t.index ["conversation_id", "attempt_key"], name: "index_sticker_deliveries_on_conversation_id_and_attempt_key", unique: true
+    t.index ["conversation_id"], name: "index_sticker_deliveries_on_conversation_id"
+    t.index ["message_id"], name: "index_sticker_deliveries_on_message_id"
+    t.index ["sticker_id"], name: "index_sticker_deliveries_on_sticker_id"
+    t.index ["user_id"], name: "index_sticker_deliveries_on_user_id"
+  end
+
+  create_table "stickers", force: :cascade do |t|
+    t.integer "account_id", null: false
+    t.string "title", null: false
+    t.string "category"
+    t.string "pack_name"
+    t.string "pack_publisher"
+    t.boolean "animated", default: false, null: false
+    t.integer "width"
+    t.integer "height"
+    t.datetime "archived_at"
+    t.integer "created_by_id"
+    t.integer "source_message_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "archived_at"], name: "index_stickers_on_account_id_and_archived_at"
+    t.index ["account_id", "updated_at"], name: "index_stickers_on_account_id_and_updated_at"
+    t.index ["created_by_id"], name: "index_stickers_on_created_by_id"
+    t.index ["source_message_id"], name: "index_stickers_on_source_message_id"
+  end
+
   create_table "taggings", id: :serial, force: :cascade do |t|
     t.integer "tag_id"
     t.string "taggable_type"
@@ -2085,6 +2124,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_210259) do
   add_foreign_key "ryze_audio_transcriptions", "attachments", on_delete: :cascade
   add_foreign_key "ryze_reaction_echoes", "conversations", on_delete: :cascade
   add_foreign_key "shopify_custom_apps", "accounts"
+  add_foreign_key "sticker_deliveries", "accounts", on_delete: :cascade
+  add_foreign_key "sticker_deliveries", "conversations", on_delete: :cascade
+  add_foreign_key "sticker_deliveries", "messages", on_delete: :nullify
+  add_foreign_key "sticker_deliveries", "stickers", on_delete: :cascade
+  add_foreign_key "sticker_deliveries", "users", on_delete: :nullify
+  add_foreign_key "stickers", "accounts", on_delete: :cascade
+  add_foreign_key "stickers", "messages", column: "source_message_id", on_delete: :nullify
+  add_foreign_key "stickers", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "umbler_label_syncs", "accounts", on_delete: :cascade
   add_foreign_key "user_sessions", "users"
   add_foreign_key "viari_contact_links", "contacts", on_delete: :cascade
