@@ -17,6 +17,8 @@ module AccountSettingsSchema
         'auto_resolve_label': { 'type': %w[string null] },
         'enforce_mfa': { 'type': %w[boolean null] },
         'keep_pending_on_bot_failure': { 'type': %w[boolean null] },
+        'sticker_pack_name': { 'type': %w[string null], 'maxLength': 128 },
+        'sticker_pack_publisher': { 'type': %w[string null], 'maxLength': 128 },
         'captain_auto_resolve_mode': { 'type': %w[string null], 'enum': ['evaluated', 'legacy', 'disabled', nil] },
         'conversation_required_attributes': {
           'type': %w[array null],

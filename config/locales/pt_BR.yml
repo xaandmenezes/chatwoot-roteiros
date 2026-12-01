@@ -17,6 +17,25 @@
 #To learn more, please read the Rails Internationalization guide
 #available at https://guides.rubyonrails.org/i18n.html.
 pt_BR:
+  activerecord:
+    errors:
+      models:
+        sticker:
+          attributes:
+            file:
+              invalid_file_type: 'deve ser uma imagem PNG, JPEG, GIF ou WebP válida'
+              too_large: 'deve ter 16 MB ou menos'
+              animated_webp_too_large: 'figurinhas WebP animadas devem ter 1 MB ou menos'
+              animated_webp_invalid_dimensions: 'figurinhas WebP animadas devem ter 512x512 pixels'
+  stickers:
+    errors:
+      sticker_archived: 'Esta figurinha está arquivada e não pode ser enviada.'
+      sticker_changed: 'O arquivo desta figurinha foi alterado. Atualize a lista e tente novamente.'
+      sticker_attempt_mismatch: 'Esta tentativa de envio já foi usada para outra figurinha ou versão.'
+      sticker_channel_unsupported: 'Figurinhas só podem ser enviadas em conversas do WhatsApp compatíveis.'
+      sticker_invalid_reply_target: 'A mensagem selecionada não pode ser respondida.'
+      sticker_delivery_failed: 'Não foi possível enviar a figurinha.'
+      sticker_source_invalid: 'Apenas mensagens com uma única imagem anexada podem ser salvas como figurinha.'
   hello: 'Olá, mundo'
   administrator_notifications:
     captain:
