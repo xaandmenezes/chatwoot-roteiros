@@ -46,13 +46,25 @@ const getMessageClasses = {
 };
 
 const primaryActor = computed(() => props.inboxItem?.primaryActor);
+const isInternalChat = computed(
+  () => props.inboxItem?.primaryActorType === 'InternalChat::Channel'
+);
 const meta = computed(() => primaryActor.value?.meta);
 const assigneeMeta = computed(() => meta.value?.sender);
+const avatarName = computed(() =>
+  isInternalChat.value
+    ? primaryActor.value?.name || t('SIDEBAR.INTERNAL_CHAT')
+    : assigneeMeta.value?.name || ''
+);
+const avatarSrc = computed(() =>
+  isInternalChat.value ? '' : assigneeMeta.value?.thumbnail || ''
+);
 const isUnread = computed(() => !props.inboxItem?.readAt);
 const inbox = computed(() => props.stateInbox);
 
 const inboxIcon = computed(() => {
-  const { channelType, medium, voiceEnabled } = inbox.value;
+  if (isInternalChat.value) return 'i-lucide-messages-square';
+  const { channelType, medium, voiceEnabled } = inbox.value || {};
   return getInboxIconByType(channelType, medium, 'fill', voiceEnabled);
 });
 
@@ -156,8 +168,9 @@ onBeforeMount(contextMenuActions.close);
   >
     <div class="flex items-start gap-2">
       <Avatar
-        :name="assigneeMeta.name"
-        :src="assigneeMeta.thumbnail"
+        :name="avatarName"
+        :src="avatarSrc"
+        :icon-name="isInternalChat ? 'i-lucide-messages-square' : null"
         :size="20"
         rounded-full
         class="mt-1"

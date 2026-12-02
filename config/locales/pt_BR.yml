@@ -267,6 +267,22 @@ pt_BR:
       no_payment_method: Nenhum método de pagamento encontrado. Por favor, adicione um método de pagamento antes de realizar uma compra.
     reports:
       date_range_too_long: O intervalo de datas não pode exceder 6 meses
+    internal_chat:
+      not_authorized: 'Você não tem permissão para acessar este recurso do chat interno'
+      use_dm_endpoint: 'deve ser criado pelo endpoint de mensagem direta'
+      dm_target_required: 'Selecione pelo menos um membro da equipe para iniciar uma mensagem direta'
+      invalid_dm_participants: 'Um ou mais participantes não pertencem a esta conta'
+      invalid_member: 'Um ou mais usuários não pertencem a esta conta'
+      message_content_required: 'deve conter texto, um anexo ou uma enquete'
+      poll_minimum_options: 'deve conter pelo menos 2 opções'
+      poll_expired: 'Esta enquete já expirou'
+      poll_option_required: 'Selecione pelo menos uma opção'
+      poll_single_choice: 'Esta enquete permite apenas uma opção'
+      poll_invalid_option: 'A opção selecionada não pertence a esta enquete'
+      poll_revote_not_allowed: 'Não é permitido alterar ou retirar o voto nesta enquete'
+  internal_chat:
+    default_channel_description: 'Canal geral para comunicação interna da equipe'
+    direct_message_label: 'Mensagem direta'
   profile:
     mfa:
       enabled: MFA habilitado com sucesso
@@ -344,6 +360,8 @@ pt_BR:
       sla_missed_next_response: 'Meta de SLA de Próxima Resposta não alcançada para a conversa (#%{display_id})'
       sla_missed_resolution: 'Meta de SLA de Resolução não alcançada para a conversa (#%{display_id})'
       voice_call_missed: 'Chamada perdida · %{inbox_name}'
+      internal_chat_mention: '%{sender_name} mencionou você em %{channel_name}'
+      internal_chat_new_message: 'Nova mensagem de %{sender_name} em %{channel_name}'
     attachment: 'Anexo'
     no_content: 'Sem conteúdo'
   conversations:

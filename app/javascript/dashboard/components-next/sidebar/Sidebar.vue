@@ -276,6 +276,7 @@ onMounted(() => {
   store.dispatch('attributes/get');
   store.dispatch('customViews/get', 'conversation');
   store.dispatch('customViews/get', 'contact');
+  store.dispatch('internalChat/fetchChannels').catch(() => {});
 });
 
 watch([accountId, hasConversationUnreadCounts], fetchConversationUnreadCounts, {
@@ -402,6 +403,16 @@ const menuItems = computed(() => {
       activeOn: ['inbox_view', 'inbox_view_conversation'],
       getterKeys: {
         count: 'notifications/getUnreadCount',
+      },
+    },
+    {
+      name: 'InternalChat',
+      label: t('SIDEBAR.INTERNAL_CHAT'),
+      icon: 'i-lucide-messages-square',
+      to: accountScopedRoute('internal_chat_index'),
+      activeOn: ['internal_chat_index', 'internal_chat_channel'],
+      getterKeys: {
+        count: 'internalChat/getTotalUnreadCount',
       },
     },
     {

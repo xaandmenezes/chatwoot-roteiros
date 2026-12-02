@@ -170,9 +170,32 @@ const openConversation = async notificationItem => {
     id,
     primaryActorId,
     primaryActorType,
-    primaryActor: { inboxId, id: conversationId },
+    primaryActor,
     notificationType,
   } = notificationItem;
+
+  if (primaryActorType === 'InternalChat::Channel') {
+    const channelId = primaryActor?.id || primaryActorId;
+    try {
+      await store.dispatch('notifications/read', {
+        id,
+        primaryActorId,
+        primaryActorType,
+        unreadCount: meta.value.unreadCount,
+      });
+      store.dispatch('notifications/unReadCount');
+      router.push({
+        name: 'internal_chat_channel',
+        params: { channelId },
+      });
+    } catch {
+      // error
+    }
+    return;
+  }
+
+  const inboxId = primaryActor?.inboxId;
+  const conversationId = primaryActor?.id;
 
   if (route.params.id === String(conversationId)) return;
 

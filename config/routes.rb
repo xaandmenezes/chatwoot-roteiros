@@ -213,6 +213,34 @@ Rails.application.routes.draw do
             end
           end
           resources :dashboard_apps, only: [:index, :show, :create, :update, :destroy]
+          namespace :internal_chat do
+            resources :categories, only: [:index, :create, :update, :destroy]
+            resources :channels, only: [:index, :show, :create, :update, :destroy] do
+              collection do
+                post :dm
+              end
+              member do
+                post :join
+                post :leave
+                post :mark_read
+                patch :preferences
+                post :typing
+              end
+              resources :members, controller: 'channel_members', only: [:index, :create, :destroy], param: :user_id
+              resources :messages, only: [:index, :create, :update, :destroy] do
+                resource :reactions, only: [:create, :destroy]
+              end
+              resource :draft, only: [:update, :destroy]
+            end
+            resources :polls, only: [] do
+              member do
+                post :vote
+                delete :vote, action: :withdraw_vote
+              end
+            end
+            resources :drafts, only: [:index]
+            get :search, to: 'search#index'
+          end
           namespace :channels do
             resource :twilio_channel, only: [:create]
           end
