@@ -83,6 +83,17 @@ class ActionCableConnector extends BaseActionCableConnector {
       'voice_call.outbound_connected': this.onVoiceCallOutboundConnected,
       'voice_call.outbound_accepted': this.onVoiceCallOutboundAccepted,
       'voice_call.ended': this.onVoiceCallEnded,
+      'internal_chat.message_created': this.onInternalChatMessageCreated,
+      'internal_chat.message_updated': this.onInternalChatMessageUpdated,
+      'internal_chat.message_deleted': this.onInternalChatMessageDeleted,
+      'internal_chat.reaction_updated': this.onInternalChatReactionUpdated,
+      'internal_chat.poll_updated': this.onInternalChatPollUpdated,
+      'internal_chat.channel_created': this.onInternalChatChannelCreated,
+      'internal_chat.channel_updated': this.onInternalChatChannelUpdated,
+      'internal_chat.channel_deleted': this.onInternalChatChannelDeleted,
+      'internal_chat.member_added': this.onInternalChatMemberAdded,
+      'internal_chat.member_removed': this.onInternalChatMemberRemoved,
+      'internal_chat.typing': this.onInternalChatTyping,
     };
   }
 
@@ -601,6 +612,50 @@ class ActionCableConnector extends BaseActionCableConnector {
       }
     }
     useCallsStore().removeCall(data.call_id);
+  };
+
+  onInternalChatMessageCreated = data => {
+    this.app.$store.dispatch('internalChat/onMessageCreated', data);
+  };
+
+  onInternalChatMessageUpdated = data => {
+    this.app.$store.dispatch('internalChat/onMessageUpdated', data);
+  };
+
+  onInternalChatMessageDeleted = data => {
+    this.app.$store.dispatch('internalChat/onMessageDeleted', data);
+  };
+
+  onInternalChatReactionUpdated = data => {
+    this.app.$store.dispatch('internalChat/onReactionUpdated', data);
+  };
+
+  onInternalChatPollUpdated = data => {
+    this.app.$store.dispatch('internalChat/onPollUpdated', data);
+  };
+
+  onInternalChatChannelCreated = data => {
+    this.app.$store.dispatch('internalChat/onChannelCreated', data);
+  };
+
+  onInternalChatChannelUpdated = data => {
+    this.app.$store.dispatch('internalChat/onChannelUpdated', data);
+  };
+
+  onInternalChatChannelDeleted = data => {
+    this.app.$store.dispatch('internalChat/onChannelDeleted', data);
+  };
+
+  onInternalChatMemberAdded = data => {
+    this.app.$store.dispatch('internalChat/onMemberAdded', data);
+  };
+
+  onInternalChatMemberRemoved = data => {
+    this.app.$store.dispatch('internalChat/onMemberRemoved', data);
+  };
+
+  onInternalChatTyping = data => {
+    this.app.$store.dispatch('internalChat/onTyping', data);
   };
 }
 

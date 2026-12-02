@@ -1,0 +1,111 @@
+{
+  "INTERNAL_CHAT": {
+    "TITLE": "Chat Interno",
+    "EMPTY_STATE": {
+      "TITLE": "Bem-vindo ao Chat Interno",
+      "DESCRIPTION": "Selecione um canal na barra lateral ou crie um novo para colaborar com sua equipe."
+    },
+    "SECTIONS": {
+      "FAVORITES": "Favoritos",
+      "PUBLIC_CHANNELS": "Canais",
+      "PRIVATE_CHANNELS": "Canais Privados",
+      "DIRECT_MESSAGES": "Mensagens Diretas"
+    },
+    "SEARCH": {
+      "PLACEHOLDER": "Buscar mensagens...",
+      "NO_RESULTS": "Nenhuma mensagem encontrada."
+    },
+    "CATEGORIES": {
+      "NEW_PLACEHOLDER": "Nome da categoria"
+    },
+    "CHANNELS": {
+      "CREATE_TITLE": "Criar canal",
+      "PUBLIC": "Público",
+      "PRIVATE": "Privado",
+      "NAME_LABEL": "Nome do canal",
+      "NAME_PLACEHOLDER": "ex.: operacoes",
+      "DESCRIPTION_LABEL": "Descrição",
+      "DESCRIPTION_PLACEHOLDER": "Qual é o objetivo deste canal?",
+      "CATEGORY_LABEL": "Categoria",
+      "NO_CATEGORY": "Sem categoria",
+      "INITIAL_MEMBERS": "Adicionar membros",
+      "CREATE_BUTTON": "Criar canal",
+      "JOIN_PROMPT": "Você está visualizando este canal público.",
+      "JOIN_BUTTON": "Entrar no canal"
+    },
+    "DM": {
+      "CREATE_TITLE": "Nova mensagem direta",
+      "SEARCH_AGENTS": "Buscar agentes...",
+      "NO_AGENTS_FOUND": "Nenhum agente encontrado.",
+      "START_BUTTON": "Iniciar conversa"
+    },
+    "MEMBERS": {
+      "TITLE": "Membros de {name}",
+      "CURRENT_COUNT": "Membros ({count})",
+      "REMOVE": "Remover",
+      "ADD_MEMBERS": "Adicionar membros",
+      "ADD_BUTTON": "Adicionar selecionados"
+    },
+    "MESSAGES": {
+      "UNKNOWN_USER": "Usuário desconhecido",
+      "EDITED": "(editada)",
+      "ATTACHMENT": "Anexo",
+      "LOAD_MORE": "Carregar mensagens anteriores",
+      "EMPTY_TITLE": "Este é o início de #{name}",
+      "EMPTY_DESCRIPTION": "Envie uma mensagem para iniciar a conversa."
+    },
+    "COMPOSER": {
+      "PLACEHOLDER": "Escreva uma mensagem... Use @ para mencionar um agente ou # para uma conversa",
+      "THREAD_PLACEHOLDER": "Responder na thread...",
+      "SEND": "Enviar"
+    },
+    "THREADS": {
+      "TITLE": "Thread",
+      "REPLIES_COUNT": "{count} respostas"
+    },
+    "TYPING": {
+      "INDICATOR": "{names} está digitando..."
+    },
+    "POLLS": {
+      "CREATE_TITLE": "Criar enquete",
+      "QUESTION_LABEL": "Pergunta",
+      "QUESTION_PLACEHOLDER": "Faça uma pergunta...",
+      "OPTIONS_LABEL": "Opções",
+      "OPTION_PLACEHOLDER": "Opção {number}",
+      "ADD_OPTION": "Adicionar opção",
+      "ALLOW_MULTIPLE": "Permitir múltipla escolha",
+      "ALLOW_REVOTE": "Permitir alterar o voto",
+      "PUBLIC_RESULTS": "Mostrar votantes publicamente",
+      "CREATE_BUTTON": "Criar enquete",
+      "VOTE": "Votar",
+      "WITHDRAW_VOTE": "Retirar voto",
+      "TOTAL_VOTES": "{count} votos",
+      "MULTIPLE_CHOICE_HINT": "Múltipla escolha"
+    },
+    "MENTIONS": {
+      "RESTRICTED": "Conversa restrita"
+    },
+    "DRAFTS": {
+      "TITLE": "Rascunhos",
+      "EMPTY": "Você não tem rascunhos salvos."
+    },
+    "ACTIONS": {
+      "ADD": "Adicionar",
+      "SAVE": "Salvar",
+      "CANCEL": "Cancelar"
+    },
+    "ERRORS": {
+      "LOAD_MESSAGES": "Não foi possível carregar as mensagens.",
+      "CREATE_CHANNEL": "Não foi possível criar o canal.",
+      "CREATE_DM": "Não foi possível iniciar a mensagem direta.",
+      "CREATE_CATEGORY": "Não foi possível criar a categoria.",
+      "SEND_MESSAGE": "Não foi possível enviar a mensagem.",
+      "EDIT_MESSAGE": "Não foi possível editar a mensagem.",
+      "DELETE_MESSAGE": "Não foi possível excluir a mensagem.",
+      "REACTION": "Não foi possível atualizar a reação.",
+      "POLL_VOTE": "Não foi possível registrar o voto.",
+      "POLL_WITHDRAW": "Não foi possível retirar o voto.",
+      "UPDATE_MEMBERS": "Não foi possível atualizar os membros do canal."
+    }
+  }
+}

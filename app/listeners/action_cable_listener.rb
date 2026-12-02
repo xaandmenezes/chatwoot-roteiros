@@ -3,6 +3,7 @@ class ActionCableListener < BaseListener
   include ActionCableListener::Delivery
   include ActionCableListener::ConversationBroadcasts
   include ActionCableListener::MessageBroadcasts
+  include ActionCableListener::InternalChatBroadcasts
 
   def inbox_member_access_changed(event)
     inbox, user = event.data.values_at(:inbox, :user)
@@ -10,17 +11,11 @@ class ActionCableListener < BaseListener
   end
 
   def notification_created(event)
-    notification, account, unread_count, count = extract_notification_and_account(event)
-    tokens = [event.data[:notification].user.pubsub_token]
-    broadcast(account, tokens, NOTIFICATION_CREATED, { notification: notification.push_event_data, unread_count: unread_count, count: count },
-              conversation: notification.conversation)
+    broadcast_notification(event, NOTIFICATION_CREATED)
   end
 
   def notification_updated(event)
-    notification, account, unread_count, count = extract_notification_and_account(event)
-    tokens = [event.data[:notification].user.pubsub_token]
-    broadcast(account, tokens, NOTIFICATION_UPDATED, { notification: notification.push_event_data, unread_count: unread_count, count: count },
-              conversation: notification.conversation)
+    broadcast_notification(event, NOTIFICATION_UPDATED)
   end
 
   def notification_deleted(event)

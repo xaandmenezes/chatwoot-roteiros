@@ -1,0 +1,111 @@
+{
+  "INTERNAL_CHAT": {
+    "TITLE": "Internal Chat",
+    "EMPTY_STATE": {
+      "TITLE": "Welcome to Internal Chat",
+      "DESCRIPTION": "Select a channel from the sidebar or create a new one to start collaborating with your team."
+    },
+    "SECTIONS": {
+      "FAVORITES": "Favorites",
+      "PUBLIC_CHANNELS": "Channels",
+      "PRIVATE_CHANNELS": "Private Channels",
+      "DIRECT_MESSAGES": "Direct Messages"
+    },
+    "SEARCH": {
+      "PLACEHOLDER": "Search messages...",
+      "NO_RESULTS": "No matching messages found."
+    },
+    "CATEGORIES": {
+      "NEW_PLACEHOLDER": "Category name"
+    },
+    "CHANNELS": {
+      "CREATE_TITLE": "Create channel",
+      "PUBLIC": "Public",
+      "PRIVATE": "Private",
+      "NAME_LABEL": "Channel name",
+      "NAME_PLACEHOLDER": "e.g. operations",
+      "DESCRIPTION_LABEL": "Description",
+      "DESCRIPTION_PLACEHOLDER": "What is this channel about?",
+      "CATEGORY_LABEL": "Category",
+      "NO_CATEGORY": "No category",
+      "INITIAL_MEMBERS": "Add members",
+      "CREATE_BUTTON": "Create channel",
+      "JOIN_PROMPT": "You are previewing this public channel.",
+      "JOIN_BUTTON": "Join channel"
+    },
+    "DM": {
+      "CREATE_TITLE": "New direct message",
+      "SEARCH_AGENTS": "Search agents...",
+      "NO_AGENTS_FOUND": "No agents found.",
+      "START_BUTTON": "Start conversation"
+    },
+    "MEMBERS": {
+      "TITLE": "Members of {name}",
+      "CURRENT_COUNT": "Members ({count})",
+      "REMOVE": "Remove",
+      "ADD_MEMBERS": "Add members",
+      "ADD_BUTTON": "Add selected"
+    },
+    "MESSAGES": {
+      "UNKNOWN_USER": "Unknown user",
+      "EDITED": "(edited)",
+      "ATTACHMENT": "Attachment",
+      "LOAD_MORE": "Load earlier messages",
+      "EMPTY_TITLE": "This is the start of #{name}",
+      "EMPTY_DESCRIPTION": "Send a message to start the conversation."
+    },
+    "COMPOSER": {
+      "PLACEHOLDER": "Write a message... Use @ to mention an agent or # for a conversation",
+      "THREAD_PLACEHOLDER": "Reply in thread...",
+      "SEND": "Send"
+    },
+    "THREADS": {
+      "TITLE": "Thread",
+      "REPLIES_COUNT": "{count} replies"
+    },
+    "TYPING": {
+      "INDICATOR": "{names} is typing..."
+    },
+    "POLLS": {
+      "CREATE_TITLE": "Create poll",
+      "QUESTION_LABEL": "Question",
+      "QUESTION_PLACEHOLDER": "Ask a question...",
+      "OPTIONS_LABEL": "Options",
+      "OPTION_PLACEHOLDER": "Option {number}",
+      "ADD_OPTION": "Add option",
+      "ALLOW_MULTIPLE": "Allow multiple choices",
+      "ALLOW_REVOTE": "Allow changing vote",
+      "PUBLIC_RESULTS": "Show voters publicly",
+      "CREATE_BUTTON": "Create poll",
+      "VOTE": "Vote",
+      "WITHDRAW_VOTE": "Withdraw vote",
+      "TOTAL_VOTES": "{count} votes",
+      "MULTIPLE_CHOICE_HINT": "Multiple choice"
+    },
+    "MENTIONS": {
+      "RESTRICTED": "Restricted conversation"
+    },
+    "DRAFTS": {
+      "TITLE": "Drafts",
+      "EMPTY": "You have no saved drafts."
+    },
+    "ACTIONS": {
+      "ADD": "Add",
+      "SAVE": "Save",
+      "CANCEL": "Cancel"
+    },
+    "ERRORS": {
+      "LOAD_MESSAGES": "Failed to load messages.",
+      "CREATE_CHANNEL": "Failed to create channel.",
+      "CREATE_DM": "Failed to start direct message.",
+      "CREATE_CATEGORY": "Failed to create category.",
+      "SEND_MESSAGE": "Failed to send message.",
+      "EDIT_MESSAGE": "Failed to edit message.",
+      "DELETE_MESSAGE": "Failed to delete message.",
+      "REACTION": "Failed to update reaction.",
+      "POLL_VOTE": "Failed to submit vote.",
+      "POLL_WITHDRAW": "Failed to withdraw vote.",
+      "UPDATE_MEMBERS": "Failed to update channel members."
+    }
+  }
+}

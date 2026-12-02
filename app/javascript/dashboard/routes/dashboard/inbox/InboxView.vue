@@ -89,12 +89,30 @@ const openNotification = async notificationItem => {
     id,
     primary_actor_id: primaryActorId,
     primary_actor_type: primaryActorType,
-    primary_actor: {
-      meta: { unreadCount } = {},
-      id: conversationIdFromNotification,
-    },
+    primary_actor: primaryActor,
     notification_type: notificationType,
   } = notificationItem;
+
+  if (primaryActorType === 'InternalChat::Channel') {
+    const channelId = primaryActor?.id || primaryActorId;
+    try {
+      await store.dispatch('notifications/read', {
+        id,
+        primaryActorId,
+        primaryActorType,
+      });
+      router.push({
+        name: 'internal_chat_channel',
+        params: { channelId },
+      });
+    } catch {
+      // error
+    }
+    return;
+  }
+
+  const unreadCount = primaryActor?.meta?.unreadCount;
+  const conversationIdFromNotification = primaryActor?.id;
 
   useTrack(INBOX_EVENTS.OPEN_CONVERSATION_VIA_INBOX, {
     notificationType,
