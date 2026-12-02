@@ -12,7 +12,7 @@ class Api::V1::Accounts::InternalChat::MessagesController < Api::V1::Accounts::I
   end
 
   def create
-    authorize InternalChat::Message.new(account: Current.account, channel: @channel), :create?
+    authorize InternalChat::Message.new(account_id: Current.account.id, internal_chat_channel_id: @channel.id), :create?
     message = InternalChat::MessageCreateService.new(
       account: Current.account,
       channel: @channel,

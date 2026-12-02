@@ -30,6 +30,7 @@ RSpec.describe 'Internal Chat Messages API', type: :request do
       end.not_to have_enqueued_job(SendReplyJob)
 
       expect(response).to have_http_status(:created)
+      expect(InternalChat::Message.count).to eq(1)
       expect(Message.count).to eq(0)
       expect(channel.drafts.where(user: agent_with_access)).to be_empty
     end
