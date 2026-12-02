@@ -34,13 +34,22 @@ class Notification::PushNotificationService
   def push_message
     {
       title: notification.push_message_title,
-      tag: "#{notification.notification_type}_#{conversation.display_id}_#{notification.id}",
+      tag: push_tag,
       url: push_url
     }
   end
 
+  def push_tag
+    actor_identifier = conversation.present? ? conversation.display_id : notification.primary_actor_id
+    "#{notification.notification_type}_#{actor_identifier}_#{notification.id}"
+  end
+
   def push_url
-    app_account_conversation_url(account_id: conversation.account_id, id: conversation.display_id)
+    if notification.primary_actor.is_a?(InternalChat::Channel)
+      "#{ENV.fetch('FRONTEND_URL', '')}/app/accounts/#{notification.account_id}/internal-chat/channels/#{notification.primary_actor_id}"
+    else
+      app_account_conversation_url(account_id: conversation.account_id, id: conversation.display_id)
+    end
   end
 
   def can_send_browser_push?(subscription)

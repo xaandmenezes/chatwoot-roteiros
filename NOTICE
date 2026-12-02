@@ -1,0 +1,18 @@
+Chatwoot Roteiros (Porto Seguro Roteiros)
+Derived from Chatwoot (https://github.com/chatwoot/chatwoot)
+
+  Chatwoot
+  Copyright (c) 2017-2026 Chatwoot Inc.
+  Licensed under the MIT Expat license, except for content under the
+  "enterprise/" directory, which is licensed under the terms defined in
+  "enterprise/LICENSE".
+
+This repository incorporates design and MIT-licensed portions derived from
+fazer-ai/chatwoot (https://github.com/fazer-ai/chatwoot), specifically
+pertaining to the internal chat subsystem (outside "enterprise/"):
+
+  Chatwoot fazer.ai
+  Copyright (c) 2025-2026 FAZER.AI LTDA
+  Licensed under the MIT Expat license for everything outside "enterprise/".
+
+The full MIT Expat license text and copyright notices are preserved in LICENSE.

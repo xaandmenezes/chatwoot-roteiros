@@ -38,7 +38,7 @@ class AccountUser < ApplicationRecord
 
   accepts_nested_attributes_for :account
 
-  after_create_commit :notify_creation, :create_notification_setting
+  after_create_commit :notify_creation, :create_notification_setting, :add_user_to_default_internal_chat_channel
   after_destroy :notify_deletion, :remove_user_from_account
   after_save :update_presence_in_redis, if: :saved_change_to_availability?
   after_commit :invalidate_filtered_unread_count_visibility, on: [:create, :destroy]
@@ -51,7 +51,7 @@ class AccountUser < ApplicationRecord
   def create_notification_setting
     setting = user.notification_settings.new(account_id: account.id)
     setting.selected_email_flags = [:email_conversation_assignment]
-    setting.selected_push_flags = [:push_conversation_assignment]
+    setting.selected_push_flags = [:push_conversation_assignment, :push_internal_chat_mention, :push_internal_chat_new_message]
     setting.save!
   end
 
@@ -76,6 +76,10 @@ class AccountUser < ApplicationRecord
 
   def notify_creation
     Rails.configuration.dispatcher.dispatch(AGENT_ADDED, Time.zone.now, account: account)
+  end
+
+  def add_user_to_default_internal_chat_channel
+    InternalChat::DefaultChannelSetupService.new(account: account).add_user(user)
   end
 
   def notify_deletion

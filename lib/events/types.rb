@@ -66,4 +66,17 @@ module Events::Types
   # copilot events
   COPILOT_MESSAGE_CREATED = 'copilot.message.created'
   COPILOT_MESSAGE_UPDATED = 'copilot.message.updated'
+
+  # internal chat events
+  INTERNAL_CHAT_MESSAGE_CREATED = 'internal_chat.message_created'
+  INTERNAL_CHAT_MESSAGE_UPDATED = 'internal_chat.message_updated'
+  INTERNAL_CHAT_MESSAGE_DELETED = 'internal_chat.message_deleted'
+  INTERNAL_CHAT_REACTION_UPDATED = 'internal_chat.reaction_updated'
+  INTERNAL_CHAT_POLL_UPDATED = 'internal_chat.poll_updated'
+  INTERNAL_CHAT_CHANNEL_CREATED = 'internal_chat.channel_created'
+  INTERNAL_CHAT_CHANNEL_UPDATED = 'internal_chat.channel_updated'
+  INTERNAL_CHAT_CHANNEL_DELETED = 'internal_chat.channel_deleted'
+  INTERNAL_CHAT_MEMBER_ADDED = 'internal_chat.member_added'
+  INTERNAL_CHAT_MEMBER_REMOVED = 'internal_chat.member_removed'
+  INTERNAL_CHAT_TYPING = 'internal_chat.typing'
 end

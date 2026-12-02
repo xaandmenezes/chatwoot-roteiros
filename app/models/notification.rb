@@ -44,7 +44,21 @@ class Notification < ApplicationRecord
     sla_missed_first_response: 6,
     sla_missed_next_response: 7,
     sla_missed_resolution: 8,
-    voice_call_missed: 9
+    voice_call_missed: 9,
+    internal_chat_mention: 10,
+    internal_chat_new_message: 11
+  }.freeze
+
+  INTERNAL_CHAT_NOTIFICATION_TYPES = %w[internal_chat_mention internal_chat_new_message].freeze
+  CONVERSATION_NOTIFICATION_TITLES = {
+    'conversation_creation' => 'notifications.notification_title.conversation_creation',
+    'conversation_assignment' => 'notifications.notification_title.conversation_assignment',
+    'assigned_conversation_new_message' => 'notifications.notification_title.assigned_conversation_new_message',
+    'participating_conversation_new_message' => 'notifications.notification_title.assigned_conversation_new_message',
+    'conversation_mention' => 'notifications.notification_title.conversation_mention',
+    'sla_missed_first_response' => 'notifications.notification_title.sla_missed_first_response',
+    'sla_missed_next_response' => 'notifications.notification_title.sla_missed_next_response',
+    'sla_missed_resolution' => 'notifications.notification_title.sla_missed_resolution'
   }.freeze
 
   enum :notification_type, NOTIFICATION_TYPES
@@ -54,7 +68,7 @@ class Notification < ApplicationRecord
   after_destroy_commit :dispatch_destroy_event
   after_update_commit :dispatch_update_event
 
-  PRIMARY_ACTORS = ['Conversation'].freeze
+  PRIMARY_ACTORS = ['Conversation', 'InternalChat::Channel'].freeze
 
   def self.visible_to(user, account)
     records = where(user_id: user.id, account_id: account.id)
@@ -93,48 +107,33 @@ class Notification < ApplicationRecord
   end
 
   def fcm_push_data
+    actor_slice = if primary_actor.is_a?(InternalChat::Channel)
+                    primary_actor.push_event_data.with_indifferent_access.slice('id', 'name', 'channel_type')
+                  else
+                    primary_actor.push_event_data.with_indifferent_access.slice('conversation_id', 'id')
+                  end
     {
       id: id,
       notification_type: notification_type,
       primary_actor_id: primary_actor_id,
       primary_actor_type: primary_actor_type,
-      primary_actor: primary_actor.push_event_data.with_indifferent_access.slice('conversation_id', 'id'),
+      primary_actor: actor_slice,
       account_id: account_id
     }
   end
 
-  # rubocop:disable Metrics/MethodLength
   def push_message_title
-    notification_title_map = {
-      'conversation_creation' => 'notifications.notification_title.conversation_creation',
-      'conversation_assignment' => 'notifications.notification_title.conversation_assignment',
-      'assigned_conversation_new_message' => 'notifications.notification_title.assigned_conversation_new_message',
-      'participating_conversation_new_message' => 'notifications.notification_title.assigned_conversation_new_message',
-      'conversation_mention' => 'notifications.notification_title.conversation_mention',
-      'sla_missed_first_response' => 'notifications.notification_title.sla_missed_first_response',
-      'sla_missed_next_response' => 'notifications.notification_title.sla_missed_next_response',
-      'sla_missed_resolution' => 'notifications.notification_title.sla_missed_resolution'
-    }
+    return internal_chat_push_message_title if internal_chat_notification?
 
-    i18n_key = notification_title_map[notification_type]
-    return '' unless i18n_key
-
-    if notification_type == 'conversation_creation'
-      I18n.t(i18n_key, display_id: conversation.display_id, inbox_name: primary_actor.inbox.name)
-    elsif %w[conversation_assignment assigned_conversation_new_message participating_conversation_new_message
-             conversation_mention].include?(notification_type)
-      I18n.t(i18n_key, display_id: conversation.display_id)
-    else
-      I18n.t(i18n_key, display_id: primary_actor.display_id)
-    end
+    conversation_push_message_title
   end
-  # rubocop:enable Metrics/MethodLength
 
   def push_message_body
     case notification_type
     when 'conversation_creation', 'sla_missed_first_response'
       message_body(conversation.messages.first)
-    when 'assigned_conversation_new_message', 'participating_conversation_new_message', 'conversation_mention'
+    when 'assigned_conversation_new_message', 'participating_conversation_new_message', 'conversation_mention',
+         'internal_chat_mention', 'internal_chat_new_message'
       message_body(secondary_actor)
     when 'conversation_assignment', 'sla_missed_next_response', 'sla_missed_resolution'
       message_body((conversation.messages.incoming.last || conversation.messages.outgoing.last))
@@ -144,7 +143,11 @@ class Notification < ApplicationRecord
   end
 
   def conversation
-    primary_actor
+    primary_actor if primary_actor.is_a?(Conversation)
+  end
+
+  def internal_chat_notification?
+    INTERNAL_CHAT_NOTIFICATION_TYPES.include?(notification_type)
   end
 
   private
@@ -173,10 +176,10 @@ class Notification < ApplicationRecord
   def process_notification_delivery
     Notification::PushNotificationJob.perform_later(self) if user_subscribed_to_notification?('push')
 
-    # Should we do something about the case where user subscribed to both push and email ?
-    # In future, we could probably add condition here to enqueue the job for 30 seconds later
-    # when push enabled and then check in email job whether notification has been read already.
-    Notification::EmailNotificationJob.perform_later(self) if user_subscribed_to_notification?('email')
+    # Skip email notifications for internal chat (in-app and push only).
+    if !internal_chat_notification? && user_subscribed_to_notification?('email')
+      Notification::EmailNotificationJob.perform_later(self)
+    end
 
     Notification::RemoveDuplicateNotificationJob.perform_later(self)
   end
@@ -222,6 +225,23 @@ class Notification < ApplicationRecord
       push_message_title: push_message_body,
       push_message_body: push_message_body
     }
+  end
+
+  def internal_chat_push_message_title
+    i18n_key = "notifications.notification_title.#{notification_type}"
+    channel_name = primary_actor.try(:name).presence || I18n.t('internal_chat.direct_message_label')
+    I18n.t(i18n_key, channel_name: channel_name, sender_name: sender_name(secondary_actor))
+  end
+
+  def conversation_push_message_title
+    i18n_key = CONVERSATION_NOTIFICATION_TITLES[notification_type]
+    return '' unless i18n_key
+
+    if notification_type == 'conversation_creation'
+      I18n.t(i18n_key, display_id: conversation.display_id, inbox_name: primary_actor.inbox.name)
+    else
+      I18n.t(i18n_key, display_id: primary_actor.display_id)
+    end
   end
 end
 
