@@ -36,7 +36,7 @@ RSpec.describe 'Internal Chat Messages API', type: :request do
 
     it 'creates thread replies and increments replies_count' do
       root = InternalChat::MessageCreateService.new(
-        channel: channel, sender: agent_with_access, params: { content: 'Mensagem raiz' }
+        account: account, channel: channel, sender: agent_with_access, params: { content: 'Mensagem raiz' }
       ).perform
 
       post messages_path,
