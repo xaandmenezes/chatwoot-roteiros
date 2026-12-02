@@ -15,7 +15,7 @@ RSpec.describe 'Internal Chat Messages API', type: :request do
   let(:messages_path) { "/api/v1/accounts/#{account.id}/internal_chat/channels/#{channel.id}/messages" }
 
   describe 'POST /api/v1/accounts/:account_id/internal_chat/channels/:channel_id/messages' do
-    it 'creates messages, thread replies, and clears drafts without enqueuing SendReplyJob' do
+    it 'creates messages and clears drafts without enqueuing SendReplyJob' do
       patch "/api/v1/accounts/#{account.id}/internal_chat/channels/#{channel.id}/draft",
             params: { content: 'Rascunho pendente' },
             headers: agent_with_access.create_new_auth_token,
@@ -30,18 +30,23 @@ RSpec.describe 'Internal Chat Messages API', type: :request do
       end.not_to have_enqueued_job(SendReplyJob)
 
       expect(response).to have_http_status(:created)
-      root_id = response.parsed_body['id']
       expect(Message.count).to eq(0)
       expect(channel.drafts.where(user: agent_with_access)).to be_empty
+    end
+
+    it 'creates thread replies and increments replies_count' do
+      root = InternalChat::MessageCreateService.new(
+        channel: channel, sender: agent_with_access, params: { content: 'Mensagem raiz' }
+      ).perform
 
       post messages_path,
-           params: { content: 'Resposta na thread', parent_id: root_id },
+           params: { content: 'Resposta na thread', parent_id: root.id },
            headers: admin.create_new_auth_token,
            as: :json
 
       expect(response).to have_http_status(:created)
-      expect(response.parsed_body['parent_id']).to eq(root_id)
-      expect(channel.messages.find(root_id).replies_count).to eq(1)
+      expect(response.parsed_body['parent_id']).to eq(root.id)
+      expect(root.reload.replies_count).to eq(1)
     end
 
     it 'supports file attachments and reactions' do

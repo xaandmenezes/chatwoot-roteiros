@@ -36,12 +36,15 @@ class InternalChat::NotificationService
     return [] if candidate_ids.empty?
 
     muted_ids = message.channel.members.where(user_id: candidate_ids, muted: true).pluck(:user_id)
-    allowed_ids = if message.channel.public_channel?
-                    message.account.account_users.where(user_id: candidate_ids).pluck(:user_id)
-                  else
-                    message.channel.members.where(user_id: candidate_ids).pluck(:user_id)
-                  end
-    allowed_ids - muted_ids
+    allowed_mention_ids(candidate_ids) - muted_ids
+  end
+
+  def allowed_mention_ids(candidate_ids)
+    if message.channel.public_channel?
+      message.account.account_users.where(user_id: candidate_ids).pluck(:user_id)
+    else
+      message.channel.members.where(user_id: candidate_ids).pluck(:user_id)
+    end
   end
 
   def create_notification(recipient, notification_type)

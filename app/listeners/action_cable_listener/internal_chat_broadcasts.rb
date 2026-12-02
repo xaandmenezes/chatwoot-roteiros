@@ -29,27 +29,7 @@ module ActionCableListener::InternalChatBroadcasts
 
   def internal_chat_poll_updated(event)
     channel, poll = event.data.values_at(:channel, :poll)
-    poll_payload = {
-      id: poll.id,
-      message_id: poll.internal_chat_message_id,
-      question: poll.question,
-      multiple_choice: poll.multiple_choice,
-      public_results: poll.public_results,
-      allow_revote: poll.allow_revote,
-      expires_at: poll.expires_at,
-      expired: poll.expired?,
-      total_votes: poll.total_votes,
-      options: poll.options.reload.map do |option|
-        {
-          id: option.id,
-          text: option.text,
-          position: option.position,
-          votes_count: option.votes_count,
-          voter_ids: poll.public_results? ? option.votes.pluck(:user_id) : []
-        }
-      end
-    }
-    payload = { poll_id: poll.id, message_id: poll.internal_chat_message_id, channel_id: channel.id, poll: poll_payload }
+    payload = { poll_id: poll.id, message_id: poll.internal_chat_message_id, channel_id: channel.id, poll: poll_broadcast_payload(poll) }
     broadcast(channel.account, internal_chat_channel_tokens(channel), Events::Types::INTERNAL_CHAT_POLL_UPDATED, payload)
   end
 
@@ -93,6 +73,31 @@ module ActionCableListener::InternalChatBroadcasts
   end
 
   private
+
+  def poll_broadcast_payload(poll)
+    {
+      id: poll.id,
+      message_id: poll.internal_chat_message_id,
+      question: poll.question,
+      multiple_choice: poll.multiple_choice,
+      public_results: poll.public_results,
+      allow_revote: poll.allow_revote,
+      expires_at: poll.expires_at,
+      expired: poll.expired?,
+      total_votes: poll.total_votes,
+      options: poll.options.reload.map { |option| poll_option_broadcast_payload(poll, option) }
+    }
+  end
+
+  def poll_option_broadcast_payload(poll, option)
+    {
+      id: option.id,
+      text: option.text,
+      position: option.position,
+      votes_count: option.votes_count,
+      voter_ids: poll.public_results? ? option.votes.pluck(:user_id) : []
+    }
+  end
 
   def internal_chat_channel_tokens(channel)
     if channel.public_channel?

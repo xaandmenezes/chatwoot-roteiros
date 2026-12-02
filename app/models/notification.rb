@@ -177,9 +177,7 @@ class Notification < ApplicationRecord
     Notification::PushNotificationJob.perform_later(self) if user_subscribed_to_notification?('push')
 
     # Skip email notifications for internal chat (in-app and push only).
-    if !internal_chat_notification? && user_subscribed_to_notification?('email')
-      Notification::EmailNotificationJob.perform_later(self)
-    end
+    Notification::EmailNotificationJob.perform_later(self) if !internal_chat_notification? && user_subscribed_to_notification?('email')
 
     Notification::RemoveDuplicateNotificationJob.perform_later(self)
   end

@@ -92,12 +92,13 @@ class Api::V1::Accounts::InternalChat::ChannelsController < Api::V1::Accounts::I
 
   def typing
     authorize @channel
-    is_typing = ActiveModel::Type::Boolean.new.cast(params[:is_typing])
+    raw_typing = params.key?(:typing) ? params[:typing] : params[:is_typing]
+    is_typing = ActiveModel::Type::Boolean.new.cast(raw_typing)
     dispatch_channel_event(
       Events::Types::INTERNAL_CHAT_TYPING,
       channel: @channel,
       user: Current.user,
-      is_typing: is_typing.nil? ? true : is_typing
+      is_typing: is_typing != false
     )
     head :ok
   end
@@ -134,9 +135,7 @@ class Api::V1::Accounts::InternalChat::ChannelsController < Api::V1::Accounts::I
 
   def update_attributes
     permitted = params.permit(:name, :description, :category_id, :status).to_h
-    if permitted.key?('category_id') && permitted['category_id'].present?
-      Current.account.internal_chat_categories.find(permitted['category_id'])
-    end
+    Current.account.internal_chat_categories.find(permitted['category_id']) if permitted['category_id'].present?
     permitted
   end
 

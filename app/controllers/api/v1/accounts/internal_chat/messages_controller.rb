@@ -78,9 +78,7 @@ class Api::V1::Accounts::InternalChat::MessagesController < Api::V1::Accounts::I
   def poll_params
     raw_poll = params.require(:poll)
     permitted_poll = raw_poll.permit(:question, :multiple_choice, :public_results, :allow_revote, :expires_at, options: [])
-    if permitted_poll[:options].blank? && raw_poll[:options].is_a?(Array)
-      permitted_poll[:options] = raw_poll.permit(options: [:text])[:options]
-    end
+    permitted_poll[:options] = raw_poll.permit(options: [:text])[:options] if permitted_poll[:options].blank? && raw_poll[:options].is_a?(Array)
     permitted_poll
   end
 

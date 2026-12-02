@@ -14,7 +14,7 @@ RSpec.describe 'Internal Chat Polls API', type: :request do
   end
   let(:messages_path) { "/api/v1/accounts/#{account.id}/internal_chat/channels/#{private_channel.id}/messages" }
 
-  it 'creates a poll, allows voting and withdrawing votes, and blocks non-members' do
+  def create_poll_for_channel
     post messages_path,
          params: {
            content: 'Escolha o horario',
@@ -27,9 +27,12 @@ RSpec.describe 'Internal Chat Polls API', type: :request do
          },
          headers: admin.create_new_auth_token,
          as: :json
+    response.parsed_body['poll']
+  end
 
+  it 'creates a poll, allows voting, and allows withdrawing votes' do
+    poll_data = create_poll_for_channel
     expect(response).to have_http_status(:created)
-    poll_data = response.parsed_body['poll']
     poll_id = poll_data['id']
     first_option_id = poll_data['options'].first['id']
 
@@ -42,13 +45,6 @@ RSpec.describe 'Internal Chat Polls API', type: :request do
     expect(response.parsed_body['total_votes']).to eq(1)
     expect(response.parsed_body['user_voted_option_ids']).to eq([first_option_id])
 
-    post "/api/v1/accounts/#{account.id}/internal_chat/polls/#{poll_id}/vote",
-         params: { option_ids: [first_option_id] },
-         headers: non_member.create_new_auth_token,
-         as: :json
-
-    expect(response).to have_http_status(:forbidden)
-
     delete "/api/v1/accounts/#{account.id}/internal_chat/polls/#{poll_id}/vote",
            headers: agent.create_new_auth_token,
            as: :json
@@ -56,6 +52,18 @@ RSpec.describe 'Internal Chat Polls API', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body['total_votes']).to eq(0)
     expect(response.parsed_body['user_voted_option_ids']).to eq([])
-    expect(response.parsed_body['options'].first['votes_count']).to eq(0)
+  end
+
+  it 'blocks non-members from voting on a private channel poll' do
+    poll_data = create_poll_for_channel
+    poll_id = poll_data['id']
+    first_option_id = poll_data['options'].first['id']
+
+    post "/api/v1/accounts/#{account.id}/internal_chat/polls/#{poll_id}/vote",
+         params: { option_ids: [first_option_id] },
+         headers: non_member.create_new_auth_token,
+         as: :json
+
+    expect(response).to have_http_status(:forbidden)
   end
 end

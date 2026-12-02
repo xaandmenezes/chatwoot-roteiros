@@ -6,7 +6,9 @@ class CreateInternalChatTables < ActiveRecord::Migration[7.1]
     create_messages_table
     create_message_attachments_table
     create_reactions_table
-    create_polls_tables
+    create_polls_table
+    create_poll_options_table
+    create_poll_votes_table
     create_drafts_table
   end
 
@@ -107,7 +109,7 @@ class CreateInternalChatTables < ActiveRecord::Migration[7.1]
     end
   end
 
-  def create_polls_tables
+  def create_polls_table
     create_table :internal_chat_polls do |t|
       t.references :internal_chat_message,
                    null: false,
@@ -120,7 +122,9 @@ class CreateInternalChatTables < ActiveRecord::Migration[7.1]
       t.datetime :expires_at
       t.timestamps
     end
+  end
 
+  def create_poll_options_table
     create_table :internal_chat_poll_options do |t|
       t.references :internal_chat_poll, null: false, foreign_key: { on_delete: :cascade }, index: { name: 'idx_ic_poll_options_poll' }
       t.string :text, null: false
@@ -128,7 +132,9 @@ class CreateInternalChatTables < ActiveRecord::Migration[7.1]
       t.integer :votes_count, null: false, default: 0
       t.timestamps
     end
+  end
 
+  def create_poll_votes_table
     create_table :internal_chat_poll_votes do |t|
       t.references :internal_chat_poll_option, null: false, foreign_key: { on_delete: :cascade }, index: { name: 'idx_ic_poll_votes_option' }
       t.references :user, null: false, foreign_key: { on_delete: :cascade }

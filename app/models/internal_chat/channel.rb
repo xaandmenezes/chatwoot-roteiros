@@ -48,9 +48,7 @@ class InternalChat::Channel < ApplicationRecord
     return 0 if membership.blank?
 
     scope = messages.where(parent_id: nil).where.not(sender_id: user.id)
-    if membership.last_read_at.present?
-      scope = scope.where(InternalChat::Message.arel_table[:created_at].gt(membership.last_read_at))
-    end
+    scope = scope.where(InternalChat::Message.arel_table[:created_at].gt(membership.last_read_at)) if membership.last_read_at.present?
     scope.count
   end
 
