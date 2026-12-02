@@ -17,6 +17,8 @@ class InternalChat::Message < ApplicationRecord
 
   enum :content_type, { text: 0, poll: 1, system: 2 }
 
+  validates :sender_id, presence: true, on: :create, unless: :system?
+
   after_create_commit :touch_channel_activity
 
   scope :root_messages, -> { where(parent_id: nil) }
