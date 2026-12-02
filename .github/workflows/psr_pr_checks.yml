@@ -1,0 +1,116 @@
+name: PSR PR Checks
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: psr-pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-checks:
+    # Switch to [self-hosted, psr-vps] once a VPS runner is registered
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ''
+          POSTGRES_DB: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --mount type=tmpfs,destination=/var/lib/postgresql/data
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:alpine
+        ports:
+          - 6379:6379
+        options: --entrypoint redis-server
+
+    env:
+      RAILS_ENV: test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_USERNAME: postgres
+      POSTGRES_PASSWORD: ''
+      REDIS_URL: redis://localhost:6379
+      SECRET_KEY_BASE: psr_pr_checks_test_secret_key_base
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Ruby and Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Detect changed files vs develop
+        id: changed
+        run: |
+          BASE_REF="${{ github.base_ref || 'develop' }}"
+          git fetch origin "$BASE_REF" || true
+          CHANGED=$(git diff --name-only --diff-filter=ACMR "origin/$BASE_REF...HEAD")
+
+          RUBY_FILES=$(echo "$CHANGED" | grep -E '\.rb$' | tr '\n' ' ' || true)
+          RSPEC_FILES=$(echo "$CHANGED" | grep -E '^spec/.*_spec\.rb$' | tr '\n' ' ' || true)
+          JS_FILES=$(echo "$CHANGED" | grep -E '^app/javascript/.*\.(js|vue)$' | tr '\n' ' ' || true)
+          VITEST_FILES=$(echo "$CHANGED" | grep -E '^app/javascript/.*\.spec\.js$' | tr '\n' ' ' || true)
+
+          echo "ruby_files=$RUBY_FILES" >> "$GITHUB_OUTPUT"
+          echo "rspec_files=$RSPEC_FILES" >> "$GITHUB_OUTPUT"
+          echo "js_files=$JS_FILES" >> "$GITHUB_OUTPUT"
+          echo "vitest_files=$VITEST_FILES" >> "$GITHUB_OUTPUT"
+
+          echo "Ruby files: $RUBY_FILES"
+          echo "RSpec files: $RSPEC_FILES"
+          echo "JS/Vue files: $JS_FILES"
+          echo "Vitest files: $VITEST_FILES"
+
+      - name: Run RuboCop on changed Ruby files
+        if: steps.changed.outputs.ruby_files != ''
+        run: bundle exec rubocop --force-exclusion ${{ steps.changed.outputs.ruby_files }}
+
+      - name: Prepare test database and run migrations
+        if: steps.changed.outputs.rspec_files != ''
+        run: bundle exec rails db:create db:schema:load db:migrate
+
+      - name: Run RSpec on changed specs
+        if: steps.changed.outputs.rspec_files != ''
+        run: bundle exec rspec --format documentation ${{ steps.changed.outputs.rspec_files }}
+
+      - name: Run ESLint on changed JS/Vue files
+        if: steps.changed.outputs.js_files != ''
+        run: pnpm exec eslint ${{ steps.changed.outputs.js_files }}
+
+      - name: Run Vitest on changed specs
+        if: steps.changed.outputs.vitest_files != ''
+        run: pnpm test ${{ steps.changed.outputs.vitest_files }}
