@@ -74,6 +74,15 @@ module ActionCableListener::InternalChatBroadcasts
 
   private
 
+  def broadcast_notification(event, event_name)
+    notification, account, unread_count, count = extract_notification_and_account(event)
+    tokens = [notification.user.pubsub_token]
+    conversation = notification.primary_actor.is_a?(Conversation) ? notification.conversation : nil
+    broadcast(account, tokens, event_name,
+              { notification: notification.push_event_data, unread_count: unread_count, count: count },
+              conversation: conversation)
+  end
+
   def poll_broadcast_payload(poll)
     {
       id: poll.id,
