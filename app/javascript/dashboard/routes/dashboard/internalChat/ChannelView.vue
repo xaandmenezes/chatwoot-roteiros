@@ -126,8 +126,8 @@ watch(
 </script>
 
 <template>
-  <div class="flex flex-1 h-full min-w-0 bg-n-surface-1">
-    <section class="flex flex-col flex-1 h-full min-w-0">
+  <div class="flex flex-1 h-full min-w-0 min-h-0 bg-n-surface-1">
+    <section class="flex flex-col flex-1 h-full min-w-0 min-h-0">
       <header
         class="flex items-center justify-between gap-3 px-4 h-14 border-b border-n-weak shrink-0"
       >
@@ -152,7 +152,7 @@ watch(
             variant="ghost"
             color="slate"
             icon="i-lucide-users"
-            :label="channel.member_count || 0"
+            :label="channel.members?.length ?? channel.member_count ?? 0"
             @click="emit('openMembers')"
           />
           <Button
@@ -182,7 +182,7 @@ watch(
 
       <div
         ref="messageListRef"
-        class="flex-1 overflow-y-auto py-3 flex flex-col gap-1"
+        class="flex-1 min-h-0 overflow-y-auto py-3 flex flex-col gap-1"
       >
         <div v-if="hasMoreMessages" class="flex justify-center py-2">
           <Button

@@ -369,7 +369,9 @@ const handleOpenThread = message => {
 </script>
 
 <template>
-  <main class="flex w-full h-full min-w-0 overflow-hidden bg-n-surface-1">
+  <main
+    class="flex flex-1 w-full h-full min-w-0 min-h-0 overflow-hidden bg-n-surface-1"
+  >
     <ChannelSidebar
       :public-channels="publicChannels"
       :private-channels="privateChannels"

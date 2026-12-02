@@ -55,7 +55,7 @@
       "EMPTY_DESCRIPTION": "Send a message to start the conversation."
     },
     "COMPOSER": {
-      "PLACEHOLDER": "Write a message... Use @ to mention an agent or # for a conversation",
+      "PLACEHOLDER": "Write a message... Use {'@'} to mention an agent or # for a conversation",
       "THREAD_PLACEHOLDER": "Reply in thread...",
       "SEND": "Send"
     },
