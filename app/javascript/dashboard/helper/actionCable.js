@@ -94,6 +94,13 @@ class ActionCableConnector extends BaseActionCableConnector {
       'internal_chat.member_added': this.onInternalChatMemberAdded,
       'internal_chat.member_removed': this.onInternalChatMemberRemoved,
       'internal_chat.typing': this.onInternalChatTyping,
+      'scheduled_message.created': this.onScheduledMessageCreated,
+      'scheduled_message.updated': this.onScheduledMessageUpdated,
+      'scheduled_message.deleted': this.onScheduledMessageDeleted,
+      'recurring_scheduled_message.created':
+        this.onRecurringScheduledMessageCreated,
+      'recurring_scheduled_message.updated':
+        this.onRecurringScheduledMessageUpdated,
     };
   }
 
@@ -656,6 +663,46 @@ class ActionCableConnector extends BaseActionCableConnector {
 
   onInternalChatTyping = data => {
     this.app.$store.dispatch('internalChat/onTyping', data);
+  };
+
+  onScheduledMessageCreated = data => {
+    if (!this.isAValidEvent(data)) return;
+    this.app.$store.dispatch(
+      'scheduledMessages/onScheduledMessageCreated',
+      data
+    );
+  };
+
+  onScheduledMessageUpdated = data => {
+    if (!this.isAValidEvent(data)) return;
+    this.app.$store.dispatch(
+      'scheduledMessages/onScheduledMessageUpdated',
+      data
+    );
+  };
+
+  onScheduledMessageDeleted = data => {
+    if (!this.isAValidEvent(data)) return;
+    this.app.$store.dispatch(
+      'scheduledMessages/onScheduledMessageDeleted',
+      data
+    );
+  };
+
+  onRecurringScheduledMessageCreated = data => {
+    if (!this.isAValidEvent(data)) return;
+    this.app.$store.dispatch(
+      'recurringScheduledMessages/onRecurringScheduledMessageCreated',
+      data
+    );
+  };
+
+  onRecurringScheduledMessageUpdated = data => {
+    if (!this.isAValidEvent(data)) return;
+    this.app.$store.dispatch(
+      'recurringScheduledMessages/onRecurringScheduledMessageUpdated',
+      data
+    );
   };
 }
 
