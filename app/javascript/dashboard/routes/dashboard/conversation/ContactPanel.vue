@@ -26,6 +26,7 @@ import SidebarActionsHeader from 'dashboard/components-next/SidebarActionsHeader
 import LinearIssuesList from 'dashboard/components/widgets/conversation/linear/IssuesList.vue';
 import LinearSetupCTA from 'dashboard/components/widgets/conversation/linear/LinearSetupCTA.vue';
 import StripeCustomer from 'dashboard/components/widgets/conversation/StripeCustomer.vue';
+import ScheduledMessagesPanel from 'dashboard/components/widgets/conversation/ScheduledMessages/ScheduledMessagesPanel.vue';
 
 const props = defineProps({
   conversationId: {
@@ -97,6 +98,12 @@ const currentChat = useMapGetter('getSelectedChat');
 const conversationId = computed(() => props.conversationId);
 const conversationMetadataGetter = useMapGetter(
   'conversationMetadata/getConversationMetadata'
+);
+const scheduledMessagesPendingCount = computed(
+  () =>
+    store.getters['scheduledMessages/getPendingCount']?.(
+      conversationId.value
+    ) || 0
 );
 const currentConversationMetaData = computed(() =>
   conversationMetadataGetter.value(conversationId.value)
@@ -201,6 +208,30 @@ onMounted(() => {
               @toggle="toggleLeadAttribution"
             >
               <LeadAttributionCard :conversation-id="conversationId" />
+            </AccordionItem>
+          </div>
+          <div v-else-if="element.name === 'scheduled_messages'">
+            <AccordionItem
+              :title="$t('CONVERSATION_SIDEBAR.ACCORDION.SCHEDULED_MESSAGES')"
+              :is-open="isContactSidebarItemOpen('is_scheduled_messages_open')"
+              compact
+              @toggle="
+                value =>
+                  toggleSidebarUIState('is_scheduled_messages_open', value)
+              "
+            >
+              <template #button>
+                <span
+                  v-if="scheduledMessagesPendingCount"
+                  class="me-2 inline-flex items-center justify-center rounded-full bg-n-brand/15 px-1.5 py-0.5 text-[11px] font-semibold text-n-blue-11"
+                >
+                  {{ scheduledMessagesPendingCount }}
+                </span>
+              </template>
+              <ScheduledMessagesPanel
+                :conversation-id="conversationId"
+                :inbox-id="inboxId"
+              />
             </AccordionItem>
           </div>
           <div

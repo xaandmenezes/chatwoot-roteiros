@@ -269,6 +269,17 @@ Rails.application.routes.draw do
               resource :psr_attribution, only: [:show], controller: :psr_attribution
               resources :catalog_deliveries, only: [:create]
               resources :sticker_deliveries, only: [:create]
+              resources :scheduled_messages, only: [:index, :create, :update, :destroy] do
+                member do
+                  post :cancel
+                  post :retry
+                end
+              end
+              resources :recurring_scheduled_messages, only: [:index, :create, :update, :destroy] do
+                member do
+                  post :cancel
+                end
+              end
               resource :contact_info_request, only: [:show, :create]
               resources :assignments, only: [:create]
               resources :labels, only: [:create, :index]

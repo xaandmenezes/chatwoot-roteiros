@@ -79,4 +79,11 @@ module Events::Types
   INTERNAL_CHAT_MEMBER_ADDED = 'internal_chat.member_added'
   INTERNAL_CHAT_MEMBER_REMOVED = 'internal_chat.member_removed'
   INTERNAL_CHAT_TYPING = 'internal_chat.typing'
+
+  # scheduled message events
+  SCHEDULED_MESSAGE_CREATED = 'scheduled_message.created'
+  SCHEDULED_MESSAGE_UPDATED = 'scheduled_message.updated'
+  SCHEDULED_MESSAGE_DELETED = 'scheduled_message.deleted'
+  RECURRING_SCHEDULED_MESSAGE_CREATED = 'recurring_scheduled_message.created'
+  RECURRING_SCHEDULED_MESSAGE_UPDATED = 'recurring_scheduled_message.updated'
 end

@@ -6,6 +6,7 @@ import { createStore } from 'vuex';
 import ReplyBox from '../ReplyBox.vue';
 import CatalogPickerModal from '../Catalogs/CatalogPickerModal.vue';
 import StickerPickerModal from '../Stickers/StickerPickerModal.vue';
+import ScheduledMessageModal from '../ScheduledMessages/ScheduledMessageModal.vue';
 import WhatsappTemplates from '../WhatsappTemplates/Modal.vue';
 import { emitter } from 'shared/helpers/mitt';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
@@ -876,6 +877,50 @@ describe('ReplyBox', () => {
       });
       await nextTick();
       expect(wrapper.findComponent(StickerPickerModal).exists()).toBe(false);
+      wrapper.unmount();
+    });
+  });
+
+  describe('scheduled message modal', () => {
+    it('opens ScheduledMessageModal pre-filled with current free-text message', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+      });
+      wrapper.vm.message = 'Mensagem agendada do composer';
+      await nextTick();
+
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('scheduleMessage');
+      await nextTick();
+
+      const modal = wrapper.findComponent(ScheduledMessageModal);
+      expect(modal.exists()).toBe(true);
+      expect(modal.props('conversationId')).toBe(1);
+      expect(modal.props('inboxId')).toBe(1);
+      expect(modal.props('initialContent')).toBe(
+        'Mensagem agendada do composer'
+      );
+
+      modal.vm.$emit('close');
+      await nextTick();
+      expect(wrapper.findComponent(ScheduledMessageModal).exists()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('closes ScheduledMessageModal when switching to private note', async () => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Api' },
+      });
+      wrapper
+        .findComponent({ name: 'ReplyBottomPanel' })
+        .vm.$emit('scheduleMessage');
+      await nextTick();
+      expect(wrapper.findComponent(ScheduledMessageModal).exists()).toBe(true);
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+      expect(wrapper.findComponent(ScheduledMessageModal).exists()).toBe(false);
       wrapper.unmount();
     });
   });

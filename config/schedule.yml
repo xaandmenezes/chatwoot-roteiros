@@ -15,6 +15,12 @@ recover_ryze_audio_transcriptions_job:
   queue: ryze_audio_transcription
   status: <%= ENV['RYZE_AUDIO_TRANSCRIPTION_ENABLED'] == 'true' ? 'enabled' : 'disabled' %>
 
+# Process due scheduled messages and recover any missed Sidekiq delayed dispatches.
+trigger_scheduled_messages_job:
+  cron: '* * * * *'
+  class: 'ScheduledMessages::TriggerScheduledMessagesJob'
+  queue: scheduled_jobs
+
 # executed daily at 0000 UTC; schedules deferred jobs at stable times for each installation
 internal_check_new_versions_job:
   cron: '0 0 * * *'
