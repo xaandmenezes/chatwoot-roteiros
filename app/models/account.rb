@@ -246,6 +246,7 @@ end
 
 Account.include(Psr::AccountAssociations)
 Account.include(InternalChat::AccountAssociations)
+Account.include(ScheduledMessages::AccountAssociations)
 Account.include(AccountStickers)
 Account.prepend_mod_with('Account')
 Account.prepend_mod_with('Account::PlanUsageAndLimits')

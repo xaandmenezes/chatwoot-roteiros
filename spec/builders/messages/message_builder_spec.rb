@@ -412,4 +412,44 @@ describe Messages::MessageBuilder do
       end
     end
   end
+
+  describe 'scheduled message additional_attributes deep merge' do
+    it 'preserves scheduled_message_id alongside template_params and campaign_id' do
+      params = ActionController::Parameters.new(
+        content: 'Template body',
+        campaign_id: 42,
+        template_params: { name: 'promo', language: 'en' },
+        scheduled_message_id: 99
+      )
+
+      message = described_class.new(user, conversation, params, api_token_request: false).perform
+
+      expect(message.additional_attributes).to include(
+        'campaign_id' => 42,
+        'scheduled_message_id' => 99,
+        'template_params' => { 'name' => 'promo', 'language' => 'en' }
+      )
+    end
+
+    it 'preserves scheduled_message_id alongside ryze_outbound_delivery on Ryze pilot' do
+      channel_api = create(:channel_api, account: account)
+      bridge = create(:user, account: account)
+      chat_jid = '5511999999999@s.whatsapp.net'
+      pilot_conversation = create(:conversation, account: account, inbox: channel_api.inbox, additional_attributes: { 'whatsapp_jid' => chat_jid })
+      scheduled_stub = Struct.new(:id).new(123)
+      params = ActionController::Parameters.new(content: 'Scheduled Ryze text', scheduled_message: scheduled_stub)
+
+      message = with_modified_env(
+        RYZE_INSTANCE_NAME: 'test-instance', RYZE_WEBHOOK_SECRET: 'test-secret',
+        RYZE_EDIT_API_TOKEN: 'test-token', RYZE_INBOX_ID: channel_api.inbox.id.to_s,
+        RYZE_PILOT_CHAT_JID: chat_jid, RYZE_NATIVE_BRIDGE_USER_ID: bridge.id.to_s,
+        RYZE_EDIT_CONVERSATION_ID: pilot_conversation.reload.display_id.to_s
+      ) do
+        described_class.new(user, pilot_conversation, params, api_token_request: false).perform
+      end
+
+      expect(message.additional_attributes['scheduled_message_id']).to eq(123)
+      expect(message.additional_attributes['ryze_outbound_delivery']).to include('state' => 'queued')
+    end
+  end
 end

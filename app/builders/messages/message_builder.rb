@@ -359,6 +359,12 @@ class Messages::MessageBuilder
     @params[:template_params].present? ? { additional_attributes: { template_params: JSON.parse(@params[:template_params].to_json) } } : {}
   end
 
+  def scheduled_message_attributes
+    scheduled_id = @params[:scheduled_message_id].presence ||
+                   (@params[:scheduled_message].respond_to?(:id) ? @params[:scheduled_message].id : @params[:scheduled_message].presence)
+    scheduled_id.present? ? { additional_attributes: { scheduled_message_id: scheduled_id } } : {}
+  end
+
   def message_sender
     return if @params[:sender_type] != 'AgentBot'
 
@@ -366,7 +372,7 @@ class Messages::MessageBuilder
   end
 
   def message_params
-    {
+    base = {
       account_id: @conversation.account_id,
       inbox_id: @conversation.inbox_id,
       message_type: message_type,
@@ -379,7 +385,11 @@ class Messages::MessageBuilder
       in_reply_to: @in_reply_to,
       echo_id: @params[:echo_id],
       source_id: @params[:source_id]
-    }.merge(external_created_at).merge(automation_rule_id).merge(campaign_id).merge(template_params)
+    }
+
+    [external_created_at, automation_rule_id, campaign_id, template_params, scheduled_message_attributes].reduce(base) do |acc, extra|
+      acc.deep_merge(extra)
+    end
   end
 
   def email_inbox?
