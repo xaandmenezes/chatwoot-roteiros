@@ -158,6 +158,7 @@ RSpec.describe 'Conversation catalog deliveries API', type: :request do
       catalog.file.attach(io: StringIO.new('replacement'), filename: 'replacement.pdf', content_type: Catalog::PDF_CONTENT_TYPE)
       catalog.save!
       catalog.update!(archived_at: Time.current)
+      perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
 
       message.reload
       expect(message.attachments.sole.file.blob.id).to eq(delivered_blob_id)
@@ -242,11 +243,49 @@ RSpec.describe 'Conversation catalog deliveries API', type: :request do
         expect(response).to have_http_status(:ok)
       end
 
-      first_blob_id = first_conversation.messages.sole.attachments.sole.file.blob.id
-      second_blob_id = second_conversation.messages.sole.attachments.sole.file.blob.id
+      first_attachment = first_conversation.messages.sole.attachments.sole
+      second_attachment = second_conversation.messages.sole.attachments.sole
+      first_blob_id = first_attachment.file.blob.id
+      second_blob_id = second_attachment.file.blob.id
       expect(first_blob_id).not_to eq(catalog.file.blob.id)
-      expect(second_blob_id).not_to eq(catalog.file.blob.id)
-      expect(second_blob_id).not_to eq(first_blob_id)
+      expect(second_blob_id).to eq(first_blob_id)
+    end
+
+    it 'keeps per-conversation download isolation when two agents share the deduplicated catalog blob' do
+      restricted_inbox = create(:channel_api, account: account).inbox
+      first_agent = create(:user, account: account, role: :agent)
+      second_agent = create(:user, account: account, role: :agent)
+      create(:inbox_member, inbox: restricted_inbox, user: first_agent)
+      create(:inbox_member, inbox: restricted_inbox, user: second_agent)
+
+      first_conversation = create(:conversation, account: account, inbox: restricted_inbox, assignee: first_agent)
+      second_conversation = create(:conversation, account: account, inbox: restricted_inbox, assignee: second_agent)
+
+      with_modified_env(PSR_RESTRICTED_INBOX_ID: restricted_inbox.id.to_s) do
+        post api_v1_account_conversation_catalog_deliveries_path(account.id, first_conversation.display_id),
+             params: delivery_params(attempt_key: 'agent-1-iso'),
+             headers: first_agent.create_new_auth_token,
+             as: :json
+        post api_v1_account_conversation_catalog_deliveries_path(account.id, second_conversation.display_id),
+             params: delivery_params(attempt_key: 'agent-2-iso'),
+             headers: second_agent.create_new_auth_token,
+             as: :json
+
+        first_attachment = first_conversation.messages.sole.attachments.sole
+        second_attachment = second_conversation.messages.sole.attachments.sole
+
+        get URI(first_attachment.file_url).request_uri, headers: first_agent.create_new_auth_token
+        expect(response).to have_http_status(:ok)
+
+        get URI(first_attachment.file_url).request_uri, headers: second_agent.create_new_auth_token
+        expect(response).to have_http_status(:unauthorized)
+
+        get URI(second_attachment.file_url).request_uri, headers: second_agent.create_new_auth_token
+        expect(response).to have_http_status(:ok)
+
+        get URI(second_attachment.file_url).request_uri, headers: first_agent.create_new_auth_token
+        expect(response).to have_http_status(:unauthorized)
+      end
     end
   end
 

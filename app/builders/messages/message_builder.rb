@@ -242,15 +242,30 @@ class Messages::MessageBuilder
   end
 
   def process_attachments
-    (Array(@attachments) + forwarded_attachments).each_with_index do |uploaded_attachment, index|
+    incoming_uploads = Array(@attachments)
+    (incoming_uploads + forwarded_attachments).each_with_index do |uploaded_attachment, index|
+      resolved_attachment, deduplicated = resolve_attachment(uploaded_attachment, allow_pdf_dedup: index < incoming_uploads.size)
       attachment = @message.attachments.build(
         account_id: @message.account_id,
-        file: uploaded_attachment
+        file: resolved_attachment
       )
-
-      attachment.file_type = attachment_file_type(uploaded_attachment)
+      attachment.skip_restricted_blob_reuse_validation = true if deduplicated
+      attachment.file_type = attachment_file_type(resolved_attachment)
       tag_voice_message(attachment, index)
     end
+  end
+
+  def resolve_attachment(uploaded_attachment, allow_pdf_dedup:)
+    return [uploaded_attachment, false] unless allow_pdf_dedup
+    return [uploaded_attachment.blob, true] if uploaded_attachment.is_a?(Attachments::PdfBlobDeduplicator::ReusedBlob)
+    return [uploaded_attachment, false] unless deduplicate_outgoing_pdf?(uploaded_attachment)
+
+    reused_blob = Attachments::PdfBlobDeduplicator.find_for_upload(account_id: @account.id, upload: uploaded_attachment)
+    reused_blob ? [reused_blob, true] : [uploaded_attachment, false]
+  end
+
+  def deduplicate_outgoing_pdf?(uploaded_attachment)
+    @message_type.to_s == 'outgoing' && !@private && Attachments::PdfBlobDeduplicator.deduplicable_upload?(uploaded_attachment)
   end
 
   def attachment_file_type(uploaded_attachment)

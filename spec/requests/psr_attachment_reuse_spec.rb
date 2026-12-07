@@ -106,4 +106,65 @@ RSpec.describe 'Resending restricted attachments', type: :request do
       MacrosExecutionJob.perform_now(macro, conversation_ids: [destination.display_id], user: agent)
     end.not_to change(destination.messages.outgoing, :count)
   end
+
+  context 'when raw outgoing PDF uploads match across restricted conversations' do
+    let(:other_conversation) { create(:conversation, account: account, inbox: inbox, assignee: other_agent) }
+    let(:other_headers) { other_agent.create_new_auth_token }
+
+    it 'deduplicates agent and bridge uploads into a single blob' do
+      admin = create(:user, account: account, role: :administrator)
+      bridge_headers = { api_access_token: admin.access_token.token }
+
+      post "/api/v1/accounts/#{account.id}/conversations/#{source.display_id}/messages",
+           headers: headers,
+           params: { attachments: [fixture_file_upload('spec/assets/sample.pdf', 'application/pdf')] }
+      expect(response).to have_http_status(:ok)
+
+      post "/api/v1/accounts/#{account.id}/conversations/#{other_conversation.display_id}/messages",
+           headers: other_headers,
+           params: { attachments: [fixture_file_upload('spec/assets/sample.pdf', 'application/pdf')] }
+      expect(response).to have_http_status(:ok)
+
+      post "/api/v1/accounts/#{account.id}/conversations/#{other_conversation.display_id}/messages",
+           headers: bridge_headers,
+           params: { message_type: 'outgoing', attachments: [fixture_file_upload('spec/assets/sample.pdf', 'application/pdf')] }
+      expect(response).to have_http_status(:ok)
+
+      first_attachment = source.messages.outgoing.last.attachments.sole
+      second_attachment, third_attachment = other_conversation.messages.outgoing.order(:id).last(2).map { |msg| msg.attachments.sole }
+
+      expect(second_attachment.file.blob_id).to eq(first_attachment.file.blob_id)
+      expect(third_attachment.file.blob_id).to eq(first_attachment.file.blob_id)
+    end
+
+    it 'preserves per-conversation download isolation and blocks signed_id reuse' do
+      post "/api/v1/accounts/#{account.id}/conversations/#{source.display_id}/messages",
+           headers: headers,
+           params: { attachments: [fixture_file_upload('spec/assets/sample.pdf', 'application/pdf')] }
+      post "/api/v1/accounts/#{account.id}/conversations/#{other_conversation.display_id}/messages",
+           headers: other_headers,
+           params: { attachments: [fixture_file_upload('spec/assets/sample.pdf', 'application/pdf')] }
+
+      first_attachment = source.messages.outgoing.last.attachments.sole
+      second_attachment = other_conversation.messages.outgoing.last.attachments.sole
+
+      get URI(first_attachment.file_url).request_uri, headers: headers
+      expect(response).to have_http_status(:ok)
+      get URI(first_attachment.file_url).request_uri, headers: other_headers
+      expect(response).to have_http_status(:unauthorized)
+
+      get URI(second_attachment.file_url).request_uri, headers: other_headers
+      expect(response).to have_http_status(:ok)
+      get URI(second_attachment.file_url).request_uri, headers: headers
+      expect(response).to have_http_status(:unauthorized)
+
+      expect do
+        post "/api/v1/accounts/#{account.id}/conversations/#{destination.display_id}/messages",
+             headers: headers,
+             params: { content: 'stolen', attachments: [second_attachment.file.blob.signed_id] },
+             as: :json
+      end.not_to change(destination.messages, :count)
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
 end
