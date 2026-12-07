@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_195449) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_235756) do
   # These extensions should be enabled to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -109,6 +109,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_195449) do
     t.string "checksum"
     t.datetime "created_at", precision: nil, null: false
     t.string "service_name", null: false
+    t.index ["checksum", "byte_size", "service_name"], name: "index_active_storage_blobs_on_pdf_dedup", where: "(((content_type)::text = 'application/pdf'::text) AND (checksum IS NOT NULL))"
     t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
   end
 
@@ -1482,6 +1483,145 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_195449) do
     t.jsonb "settings", default: {}
   end
 
+  create_table "internal_chat_categories", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_internal_chat_categories_on_account_id_and_name", unique: true
+    t.index ["account_id", "position"], name: "index_internal_chat_categories_on_account_id_and_position"
+    t.index ["account_id"], name: "index_internal_chat_categories_on_account_id"
+  end
+
+  create_table "internal_chat_channel_members", force: :cascade do |t|
+    t.bigint "internal_chat_channel_id", null: false
+    t.bigint "user_id", null: false
+    t.integer "role", default: 0, null: false
+    t.boolean "muted", default: false, null: false
+    t.datetime "last_read_at"
+    t.boolean "favorited", default: false, null: false
+    t.boolean "hidden", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["internal_chat_channel_id", "user_id"], name: "idx_ic_channel_members_channel_user", unique: true
+    t.index ["user_id", "favorited"], name: "idx_ic_channel_members_user_favorited"
+    t.index ["user_id"], name: "index_internal_chat_channel_members_on_user_id"
+  end
+
+  create_table "internal_chat_channels", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "category_id"
+    t.string "name"
+    t.text "description"
+    t.integer "channel_type", default: 0, null: false
+    t.integer "status", default: 0, null: false
+    t.bigint "created_by_id"
+    t.datetime "last_activity_at", null: false
+    t.integer "messages_count", default: 0, null: false
+    t.uuid "uuid", default: -> { "gen_random_uuid()" }, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "category_id"], name: "index_internal_chat_channels_on_account_id_and_category_id"
+    t.index ["account_id", "channel_type"], name: "index_internal_chat_channels_on_account_id_and_channel_type"
+    t.index ["account_id", "status"], name: "index_internal_chat_channels_on_account_id_and_status"
+    t.index ["account_id"], name: "index_internal_chat_channels_on_account_id"
+    t.index ["category_id"], name: "index_internal_chat_channels_on_category_id"
+    t.index ["description"], name: "idx_ic_channels_description_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["name"], name: "idx_ic_channels_name_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["uuid"], name: "index_internal_chat_channels_on_uuid", unique: true
+  end
+
+  create_table "internal_chat_drafts", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "internal_chat_channel_id", null: false
+    t.text "content", null: false
+    t.bigint "parent_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_internal_chat_drafts_on_account_id"
+    t.index ["internal_chat_channel_id"], name: "idx_ic_drafts_channel"
+    t.index ["user_id", "internal_chat_channel_id", "parent_id"], name: "idx_ic_drafts_user_channel_thread", unique: true, where: "(parent_id IS NOT NULL)"
+    t.index ["user_id", "internal_chat_channel_id"], name: "idx_ic_drafts_user_channel_root", unique: true, where: "(parent_id IS NULL)"
+    t.index ["user_id", "updated_at"], name: "idx_ic_drafts_user_updated"
+    t.index ["user_id"], name: "index_internal_chat_drafts_on_user_id"
+  end
+
+  create_table "internal_chat_message_attachments", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "internal_chat_message_id", null: false
+    t.integer "file_type", default: 0, null: false
+    t.string "external_url"
+    t.string "extension"
+    t.jsonb "meta", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_internal_chat_message_attachments_on_account_id"
+    t.index ["internal_chat_message_id"], name: "idx_ic_msg_attachments_message"
+  end
+
+  create_table "internal_chat_messages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "internal_chat_channel_id", null: false
+    t.bigint "sender_id"
+    t.text "content"
+    t.integer "content_type", default: 0, null: false
+    t.bigint "parent_id"
+    t.integer "replies_count", default: 0, null: false
+    t.jsonb "content_attributes", default: {}, null: false
+    t.string "echo_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "created_at"], name: "idx_ic_messages_account_created"
+    t.index ["account_id"], name: "index_internal_chat_messages_on_account_id"
+    t.index ["content"], name: "idx_ic_messages_content_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["internal_chat_channel_id", "created_at"], name: "idx_ic_messages_channel_created"
+    t.index ["parent_id"], name: "index_internal_chat_messages_on_parent_id"
+    t.index ["sender_id"], name: "index_internal_chat_messages_on_sender_id"
+  end
+
+  create_table "internal_chat_poll_options", force: :cascade do |t|
+    t.bigint "internal_chat_poll_id", null: false
+    t.string "text", null: false
+    t.integer "position", default: 0, null: false
+    t.integer "votes_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["internal_chat_poll_id"], name: "idx_ic_poll_options_poll"
+  end
+
+  create_table "internal_chat_poll_votes", force: :cascade do |t|
+    t.bigint "internal_chat_poll_option_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["internal_chat_poll_option_id", "user_id"], name: "idx_ic_poll_votes_option_user", unique: true
+    t.index ["internal_chat_poll_option_id"], name: "idx_ic_poll_votes_option"
+    t.index ["user_id"], name: "index_internal_chat_poll_votes_on_user_id"
+  end
+
+  create_table "internal_chat_polls", force: :cascade do |t|
+    t.bigint "internal_chat_message_id", null: false
+    t.string "question", null: false
+    t.boolean "multiple_choice", default: false, null: false
+    t.boolean "public_results", default: true, null: false
+    t.boolean "allow_revote", default: true, null: false
+    t.datetime "expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["internal_chat_message_id"], name: "idx_ic_polls_message_unique", unique: true
+  end
+
+  create_table "internal_chat_reactions", force: :cascade do |t|
+    t.bigint "internal_chat_message_id", null: false
+    t.bigint "user_id", null: false
+    t.string "emoji", null: false
+    t.datetime "created_at", null: false
+    t.index ["internal_chat_message_id", "user_id", "emoji"], name: "idx_ic_reactions_message_user_emoji", unique: true
+    t.index ["internal_chat_message_id"], name: "idx_ic_reactions_message"
+    t.index ["user_id"], name: "index_internal_chat_reactions_on_user_id"
+  end
+
   create_table "labels", force: :cascade do |t|
     t.string "title"
     t.text "description"
@@ -2120,6 +2260,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_195449) do
   add_foreign_key "data_exports", "accounts"
   add_foreign_key "data_exports", "users", column: "initiated_by_id", on_delete: :nullify
   add_foreign_key "inboxes", "portals"
+  add_foreign_key "internal_chat_channel_members", "internal_chat_channels", on_delete: :cascade
+  add_foreign_key "internal_chat_channel_members", "users", on_delete: :cascade
+  add_foreign_key "internal_chat_channels", "internal_chat_categories", column: "category_id", on_delete: :nullify
+  add_foreign_key "internal_chat_channels", "users", column: "created_by_id", on_delete: :nullify
+  add_foreign_key "internal_chat_drafts", "internal_chat_channels", on_delete: :cascade
+  add_foreign_key "internal_chat_drafts", "users", on_delete: :cascade
+  add_foreign_key "internal_chat_message_attachments", "internal_chat_messages", on_delete: :cascade
+  add_foreign_key "internal_chat_messages", "accounts", on_delete: :cascade
+  add_foreign_key "internal_chat_messages", "internal_chat_channels", on_delete: :cascade
+  add_foreign_key "internal_chat_messages", "internal_chat_messages", column: "parent_id", on_delete: :cascade
+  add_foreign_key "internal_chat_messages", "users", column: "sender_id", on_delete: :nullify
+  add_foreign_key "internal_chat_poll_options", "internal_chat_polls", on_delete: :cascade
+  add_foreign_key "internal_chat_poll_votes", "internal_chat_poll_options", on_delete: :cascade
+  add_foreign_key "internal_chat_poll_votes", "users", on_delete: :cascade
+  add_foreign_key "internal_chat_polls", "internal_chat_messages", on_delete: :cascade
+  add_foreign_key "internal_chat_reactions", "internal_chat_messages", on_delete: :cascade
+  add_foreign_key "internal_chat_reactions", "users", on_delete: :cascade
   add_foreign_key "message_revocations", "messages", on_delete: :cascade
   add_foreign_key "ryze_audio_transcriptions", "attachments", on_delete: :cascade
   add_foreign_key "ryze_reaction_echoes", "conversations", on_delete: :cascade
