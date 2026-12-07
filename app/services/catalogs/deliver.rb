@@ -37,20 +37,15 @@ class Catalogs::Deliver
 
     validate_delivery_attributes!
     ensure_sendable!
-    upload = catalog_upload
+    upload, payload = prepare_delivery_payload
     CatalogDelivery.transaction do
       lock_and_revalidate_catalog!
-      create_delivery(upload)
+      create_delivery(payload)
     end
   rescue ActiveRecord::RecordNotUnique
     verify_attempt!(existing_delivery!)
   rescue ActiveRecord::RecordInvalid => e
-    raise unless e.record.is_a?(CatalogDelivery)
-
-    duplicate = existing_delivery
-    raise unless duplicate
-
-    verify_attempt!(duplicate)
+    verify_duplicate_delivery!(e)
   ensure
     upload&.tempfile&.close!
   end
@@ -94,6 +89,34 @@ class Catalogs::Deliver
     raise CatalogArchived if @catalog.archived?
     raise CatalogChanged unless @catalog.file.attached?
     raise CatalogChanged unless @catalog.file_version == @file_version
+  end
+
+  def prepare_delivery_payload
+    reused_blob = reusable_delivered_blob
+    return [nil, Attachments::PdfBlobDeduplicator::ReusedBlob.new(blob: reused_blob)] if reused_blob
+
+    upload = catalog_upload
+    [upload, upload]
+  end
+
+  def verify_duplicate_delivery!(error)
+    raise unless error.record.is_a?(CatalogDelivery)
+
+    duplicate = existing_delivery
+    raise unless duplicate
+
+    verify_attempt!(duplicate)
+  end
+
+  def reusable_delivered_blob
+    blob = @catalog.file.blob
+    Attachments::PdfBlobDeduplicator.find_reusable(
+      account_id: @conversation.account_id,
+      checksum: blob.checksum,
+      byte_size: blob.byte_size,
+      filename: @catalog.pdf_filename,
+      service_name: blob.service_name
+    )
   end
 
   def create_delivery(upload)
