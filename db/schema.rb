@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_214723) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_06_235756) do
   # These extensions should be enabled to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -109,6 +109,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_214723) do
     t.string "checksum"
     t.datetime "created_at", precision: nil, null: false
     t.string "service_name", null: false
+    t.index ["checksum", "byte_size", "service_name"], name: "index_active_storage_blobs_on_pdf_dedup", where: "(((content_type)::text = 'application/pdf'::text) AND (checksum IS NOT NULL))"
     t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
   end
 

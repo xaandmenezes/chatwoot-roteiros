@@ -2,6 +2,8 @@ module Attachment::RestrictedDelivery
   extend ActiveSupport::Concern
 
   included do
+    attr_accessor :skip_restricted_blob_reuse_validation
+
     validate :validate_restricted_blob_reuse, if: -> { attachment_changes.key?('file') && file.attached? }
   end
 
@@ -18,6 +20,7 @@ module Attachment::RestrictedDelivery
   private
 
   def validate_restricted_blob_reuse
+    return if skip_restricted_blob_reuse_validation
     return if Attachment::BlobReuse.new(file.blob).allowed_in?(message&.conversation, actor: Current.user)
 
     errors.add(:file, :invalid)
