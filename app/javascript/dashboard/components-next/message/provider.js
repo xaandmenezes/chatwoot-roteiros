@@ -102,6 +102,7 @@ const MessageControl = Symbol('MessageControl');
  * @property {import('vue').Ref<number|null>} [senderId=null] - The ID of the sender
  * @property {import('vue').Ref<string|null>} [error=null] - Error message if the message failed to send
  * @property {import('vue').Ref<Attachment[]>} [attachments=[]] - The attachments associated with the message
+ * @property {import('vue').Ref<Object>} [additionalAttributes={}] - Additional attributes of the message
  * @property {import('vue').Ref<ContentAttributes>} [contentAttributes={}] - Additional attributes of the message content
  * @property {import('vue').Ref<MessageContentType>} contentType - Content type of the message
  * @property {import('vue').Ref<MessageStatus>} status - The delivery status of the message

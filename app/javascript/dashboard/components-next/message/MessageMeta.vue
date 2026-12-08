@@ -34,12 +34,19 @@ const {
   createdAt,
   sourceId,
   messageType,
+  additionalAttributes,
   contentAttributes,
 } = useMessageContext();
 const { t } = useI18n();
 
 const isEdited = computed(
   () => contentAttributes.value?.edited && !contentAttributes.value?.deleted
+);
+
+const isScheduled = computed(
+  () =>
+    Boolean(additionalAttributes?.value?.scheduledMessageId) &&
+    !contentAttributes.value?.deleted
 );
 
 const readableTime = computed(() => inlineTimestamp(createdAt.value));
@@ -143,6 +150,22 @@ const statusToShow = computed(() => {
 
 <template>
   <div class="text-xs flex items-center gap-1.5">
+    <span
+      v-if="isScheduled"
+      v-tooltip.top="{
+        content: t('CONVERSATION.SCHEDULED_TOOLTIP'),
+        delay: { show: 300, hide: 0 },
+      }"
+      class="inline-flex items-center gap-1"
+      data-test="scheduled-message-indicator"
+    >
+      <Icon icon="i-lucide-clock" class="size-3 shrink-0" />
+      <span>{{ t('CONVERSATION.SCHEDULED') }}</span>
+      <span
+        class="size-0.5 rounded-full bg-current opacity-70"
+        aria-hidden="true"
+      />
+    </span>
     <div class="inline">
       <time
         v-tooltip.top="{

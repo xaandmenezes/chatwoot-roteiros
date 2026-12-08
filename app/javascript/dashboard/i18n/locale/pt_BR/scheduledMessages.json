@@ -116,6 +116,7 @@
       "SCHEDULED_TITLE": "Agendamentos",
       "OCCURRENCES_SENT": "{count} enviada(s)",
       "NEXT_TRIGGER": "Próximo envio: {date}",
+      "SCHEDULED_BY": "Agendado por {name}",
       "RECURRING_BADGE": "Recorrente",
       "TEMPLATE_BADGE": "Template: {name}",
       "HOLD_ON_REPLY_BADGE": "Suspende na resposta",

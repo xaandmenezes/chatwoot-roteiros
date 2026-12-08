@@ -116,6 +116,7 @@
       "SCHEDULED_TITLE": "Scheduled deliveries",
       "OCCURRENCES_SENT": "{count} sent",
       "NEXT_TRIGGER": "Next: {date}",
+      "SCHEDULED_BY": "Scheduled by {name}",
       "RECURRING_BADGE": "Recurring",
       "TEMPLATE_BADGE": "Template: {name}",
       "HOLD_ON_REPLY_BADGE": "Pauses on reply",
