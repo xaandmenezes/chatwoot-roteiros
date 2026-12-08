@@ -155,6 +155,9 @@ const extractAttachmentName = attachment => {
   );
 };
 
+const extractAuthorName = record =>
+  record?.author?.available_name || record?.author?.name || '';
+
 const canEditSingle = item =>
   ['draft', 'pending', 'held'].includes(item.status);
 const canCancelSingle = item => ['pending', 'held'].includes(item.status);
@@ -343,6 +346,21 @@ const runAction = async (actionName, id) => {
             }}
           </p>
 
+          <p
+            v-if="extractAuthorName(recurring)"
+            class="m-0 flex items-center gap-1 text-[11px] text-n-slate-10"
+            :data-test="`recurring-author-${recurring.id}`"
+          >
+            <Icon icon="i-lucide-user" class="size-3 shrink-0" />
+            <span class="truncate">
+              {{
+                t('SCHEDULED_MESSAGES.PANEL.SCHEDULED_BY', {
+                  name: extractAuthorName(recurring),
+                })
+              }}
+            </span>
+          </p>
+
           <div
             v-if="
               recurring.status === 'cancelled' && recurring.cancellation_reason
@@ -460,6 +478,21 @@ const runAction = async (actionName, id) => {
             class="m-0 text-xs text-n-slate-12 whitespace-pre-wrap break-words"
           >
             {{ item.content }}
+          </p>
+
+          <p
+            v-if="extractAuthorName(item)"
+            class="m-0 flex items-center gap-1 text-[11px] text-n-slate-10"
+            :data-test="`scheduled-author-${item.id}`"
+          >
+            <Icon icon="i-lucide-user" class="size-3 shrink-0" />
+            <span class="truncate">
+              {{
+                t('SCHEDULED_MESSAGES.PANEL.SCHEDULED_BY', {
+                  name: extractAuthorName(item),
+                })
+              }}
+            </span>
           </p>
 
           <div
