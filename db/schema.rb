@@ -1925,6 +1925,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_235756) do
     t.index ["account_id", "mapping_type", "label_title"], name: "idx_on_account_id_mapping_type_label_title_4d61276eaf", unique: true
   end
 
+  create_table "recurring_scheduled_messages", force: :cascade do |t|
+    t.text "content"
+    t.jsonb "template_params", default: {}, null: false
+    t.jsonb "recurrence_rule", default: {}, null: false
+    t.integer "status", default: 0, null: false
+    t.integer "occurrences_sent", default: 0, null: false
+    t.boolean "hold_on_reply", default: true, null: false
+    t.string "timezone", default: "UTC", null: false
+    t.string "cancellation_reason"
+    t.datetime "cancelled_at"
+    t.datetime "completed_at"
+    t.bigint "account_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "inbox_id", null: false
+    t.string "author_type"
+    t.bigint "author_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "status"], name: "idx_recurring_sched_msgs_account_status"
+    t.index ["account_id"], name: "index_recurring_scheduled_messages_on_account_id"
+    t.index ["author_type", "author_id"], name: "index_recurring_scheduled_messages_on_author"
+    t.index ["conversation_id", "status"], name: "idx_recurring_sched_msgs_conv_status"
+    t.index ["conversation_id"], name: "index_recurring_scheduled_messages_on_conversation_id"
+    t.index ["inbox_id", "status"], name: "idx_recurring_sched_msgs_inbox_status"
+    t.index ["inbox_id"], name: "index_recurring_scheduled_messages_on_inbox_id"
+  end
+
   create_table "related_categories", force: :cascade do |t|
     t.bigint "category_id"
     t.bigint "related_category_id"
@@ -1991,6 +2018,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_235756) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["conversation_id", "provider_key"], name: "index_ryze_reaction_echoes_on_conversation_id_and_provider_key", unique: true
+  end
+
+  create_table "scheduled_messages", force: :cascade do |t|
+    t.text "content"
+    t.jsonb "template_params", default: {}, null: false
+    t.datetime "scheduled_at"
+    t.integer "status", default: 0, null: false
+    t.boolean "hold_on_reply", default: true, null: false
+    t.string "timezone", default: "UTC", null: false
+    t.integer "attempts_count", default: 0, null: false
+    t.datetime "processing_started_at"
+    t.datetime "sent_at"
+    t.datetime "failed_at"
+    t.datetime "held_at"
+    t.datetime "cancelled_at"
+    t.text "failure_reason"
+    t.string "status_reason"
+    t.datetime "next_occurrence_created_at"
+    t.bigint "account_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "inbox_id", null: false
+    t.string "author_type"
+    t.bigint "author_id"
+    t.bigint "message_id"
+    t.bigint "recurring_scheduled_message_id"
+    t.bigint "held_by_message_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "conversation_id", "status"], name: "idx_sched_msgs_account_conv_status"
+    t.index ["account_id"], name: "index_scheduled_messages_on_account_id"
+    t.index ["author_type", "author_id"], name: "index_scheduled_messages_on_author"
+    t.index ["conversation_id", "scheduled_at"], name: "idx_sched_msgs_conv_scheduled_at"
+    t.index ["conversation_id", "status", "hold_on_reply", "scheduled_at"], name: "idx_sched_msgs_hold_lookup"
+    t.index ["conversation_id"], name: "index_scheduled_messages_on_conversation_id"
+    t.index ["inbox_id"], name: "index_scheduled_messages_on_inbox_id"
+    t.index ["message_id"], name: "idx_sched_msgs_unique_message_id", unique: true, where: "(message_id IS NOT NULL)"
+    t.index ["recurring_scheduled_message_id", "status"], name: "idx_sched_msgs_recurring_status"
+    t.index ["recurring_scheduled_message_id"], name: "idx_sched_msgs_one_active_per_series", unique: true, where: "((recurring_scheduled_message_id IS NOT NULL) AND (status = ANY (ARRAY[1, 2])))"
+    t.index ["recurring_scheduled_message_id"], name: "index_scheduled_messages_on_recurring_scheduled_message_id"
+    t.index ["status", "scheduled_at"], name: "idx_sched_msgs_status_scheduled_at"
   end
 
   create_table "shopify_custom_apps", force: :cascade do |t|

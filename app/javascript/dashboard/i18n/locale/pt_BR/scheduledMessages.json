@@ -1,0 +1,133 @@
+{
+  "SCHEDULED_MESSAGES": {
+    "TIMEZONE_LABEL": "Fuso horário da conta: {timezone}",
+    "STATUS": {
+      "DRAFT": "Rascunho",
+      "PENDING": "Agendada",
+      "PROCESSING": "Enviando",
+      "SENT": "Enviada",
+      "FAILED": "Falhou",
+      "HELD": "Suspensa",
+      "CANCELLED": "Cancelada",
+      "ACTIVE": "Ativa",
+      "COMPLETED": "Concluída"
+    },
+    "REASONS": {
+      "CUSTOMER_REPLIED_HELD": "Suspensa: cliente respondeu antes do envio",
+      "CUSTOMER_REPLIED_RECURRING": "Cancelada porque o cliente respondeu"
+    },
+    "SHORTCUTS": {
+      "LABEL": "Atalhos rápidos",
+      "IN_1_HOUR": "Em 1 hora",
+      "TOMORROW_MORNING": "Amanhã às 09:00",
+      "NEXT_MONDAY": "Próxima segunda às 09:00"
+    },
+    "RECURRENCE": {
+      "ENABLE_LABEL": "Repetir mensagem",
+      "ENABLE_HINT": "Agenda automaticamente a próxima ocorrência após cada envio",
+      "FREQUENCY_LABEL": "Frequência",
+      "FREQUENCIES": {
+        "DAILY": "Diariamente",
+        "WEEKLY": "Semanalmente",
+        "MONTHLY": "Mensalmente",
+        "YEARLY": "Anualmente"
+      },
+      "INTERVAL_LABEL": "Repetir a cada",
+      "UNITS": {
+        "DAILY": "dia(s)",
+        "WEEKLY": "semana(s)",
+        "MONTHLY": "mês(es)",
+        "YEARLY": "ano(s)"
+      },
+      "WEEK_DAYS_LABEL": "Dias da semana",
+      "WEEK_DAYS": {
+        "0": "Dom",
+        "1": "Seg",
+        "2": "Ter",
+        "3": "Qua",
+        "4": "Qui",
+        "5": "Sex",
+        "6": "Sáb"
+      },
+      "MONTHLY_TYPE_LABEL": "Padrão mensal",
+      "MONTHLY_DAY_OF_MONTH": "Dia {day} do mês",
+      "MONTHLY_DAY_OF_WEEK": "{ordinal} {weekday} do mês",
+      "ORDINAL": {
+        "1": "1ª",
+        "2": "2ª",
+        "3": "3ª",
+        "4": "4ª",
+        "5": "5ª",
+        "-1": "Última"
+      },
+      "END_LABEL": "Término",
+      "END_NEVER": "Nunca",
+      "END_ON_DATE": "Em uma data",
+      "END_AFTER_COUNT": "Após ocorrências",
+      "END_DATE_LABEL": "Data final",
+      "END_COUNT_LABEL": "Número de ocorrências"
+    },
+    "FORM": {
+      "CREATE_TITLE": "Agendar mensagem",
+      "EDIT_TITLE": "Editar mensagem agendada",
+      "RESCHEDULE_TITLE": "Editar / Reagendar mensagem",
+      "EDIT_RECURRING_TITLE": "Editar recorrência",
+      "MODE_FREE": "Mensagem livre",
+      "MODE_TEMPLATE": "Template aprovado",
+      "CHANNEL_CAPABILITY_FREE_ONLY": "Canal ({transport}): o agendamento envia mensagem livre com anexo opcional. Templates aprovados da Meta não são suportados neste canal.",
+      "CONTENT_LABEL": "Mensagem",
+      "CONTENT_PLACEHOLDER": "Escreva a mensagem para agendar...",
+      "ATTACHMENT_LABEL": "Anexo (opcional)",
+      "ATTACHMENT_SELECT": "Selecionar arquivo",
+      "ATTACHMENT_REMOVE": "Remover",
+      "EXISTING_ATTACHMENT": "Anexo atual: {name}",
+      "TEMPLATE_SELECT_LABEL": "Template aprovado",
+      "TEMPLATE_SELECT_PLACEHOLDER": "Selecione um template aprovado",
+      "TEMPLATE_EMPTY": "Nenhum template aprovado disponível nesta caixa de entrada.",
+      "TEMPLATE_VARIABLES_LABEL": "Variáveis do corpo",
+      "TEMPLATE_HEADER_VARIABLES_LABEL": "Variáveis do cabeçalho",
+      "TEMPLATE_MEDIA_URL_LABEL": "URL de mídia do cabeçalho ({format})",
+      "TEMPLATE_DOCUMENT_NAME_LABEL": "Nome do arquivo do documento",
+      "TEMPLATE_BUTTON_PARAMS_LABEL": "Parâmetros dos botões",
+      "TEMPLATE_VARIABLE_PLACEHOLDER": "Valor para {variable}",
+      "TEMPLATE_PREVIEW_LABEL": "Prévia do template",
+      "SCHEDULE_AT_LABEL": "Data e hora ({timezone})",
+      "HOLD_ON_REPLY_LABEL": "Suspender envio / cancelar recorrência se o cliente responder antes",
+      "CANCEL_BUTTON": "Cancelar",
+      "SUBMIT_SCHEDULE": "Agendar",
+      "SUBMIT_SAVE": "Salvar alterações",
+      "ERRORS": {
+        "EMPTY_CONTENT": "Digite uma mensagem ou anexe um arquivo.",
+        "INVALID_DATETIME": "Informe uma data e hora válidas.",
+        "PAST_DATETIME": "A data de agendamento deve estar no futuro ({timezone}).",
+        "TEMPLATE_REQUIRED": "Selecione um template aprovado.",
+        "TEMPLATE_INCOMPLETE": "Preencha todos os parâmetros obrigatórios do template.",
+        "END_DATE_REQUIRED": "Selecione uma data final para a recorrência.",
+        "SAVE_FAILED": "Não foi possível salvar a mensagem agendada."
+      }
+    },
+    "PANEL": {
+      "SCHEDULE_BUTTON": "Agendar",
+      "LOADING": "Carregando agendamentos...",
+      "LOAD_ERROR": "Não foi possível carregar os agendamentos.",
+      "RETRY_LOAD": "Tentar novamente",
+      "EMPTY": "Nenhuma mensagem agendada para esta conversa.",
+      "RECURRENCES_TITLE": "Recorrências",
+      "SCHEDULED_TITLE": "Agendamentos",
+      "OCCURRENCES_SENT": "{count} enviada(s)",
+      "NEXT_TRIGGER": "Próximo envio: {date}",
+      "RECURRING_BADGE": "Recorrente",
+      "TEMPLATE_BADGE": "Template: {name}",
+      "HOLD_ON_REPLY_BADGE": "Suspende na resposta",
+      "DEFAULT_FAILURE_REASON": "Falha no envio",
+      "ACTION_ERROR": "Não foi possível atualizar o agendamento.",
+      "ACTIONS": {
+        "EDIT": "Editar",
+        "RESCHEDULE": "Editar / Reagendar",
+        "CANCEL": "Cancelar",
+        "RETRY": "Tentar novamente",
+        "DELETE": "Excluir"
+      }
+    }
+  }
+}

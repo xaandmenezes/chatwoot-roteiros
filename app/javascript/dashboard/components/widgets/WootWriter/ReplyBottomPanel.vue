@@ -139,6 +139,7 @@ export default {
     'selectWhatsappTemplate',
     'selectContentTemplate',
     'requestContactInfoTemplate',
+    'scheduleMessage',
   ],
   setup(props) {
     const { setSignatureFlagForInbox, fetchSignatureFlagFromUISettings } =
@@ -361,6 +362,17 @@ export default {
         faded
         sm
         @click="toggleMessageSignature"
+      />
+      <NextButton
+        v-if="!isOnPrivateNote && !isEditorDisabled"
+        v-tooltip.top-end="$t('CONVERSATION.REPLYBOX.TIP_SCHEDULE_ICON')"
+        icon="i-ph-clock"
+        slate
+        faded
+        sm
+        :aria-label="$t('CONVERSATION.REPLYBOX.TIP_SCHEDULE_ICON')"
+        data-test="schedule-message-button"
+        @click="$emit('scheduleMessage')"
       />
       <NextButton
         v-if="enableWhatsAppTemplates"

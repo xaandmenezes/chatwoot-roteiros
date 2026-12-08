@@ -1,0 +1,133 @@
+{
+  "SCHEDULED_MESSAGES": {
+    "TIMEZONE_LABEL": "Account timezone: {timezone}",
+    "STATUS": {
+      "DRAFT": "Draft",
+      "PENDING": "Scheduled",
+      "PROCESSING": "Sending",
+      "SENT": "Sent",
+      "FAILED": "Failed",
+      "HELD": "Held",
+      "CANCELLED": "Cancelled",
+      "ACTIVE": "Active",
+      "COMPLETED": "Completed"
+    },
+    "REASONS": {
+      "CUSTOMER_REPLIED_HELD": "Held: customer replied before sending",
+      "CUSTOMER_REPLIED_RECURRING": "Cancelled because the customer replied"
+    },
+    "SHORTCUTS": {
+      "LABEL": "Quick schedule",
+      "IN_1_HOUR": "In 1 hour",
+      "TOMORROW_MORNING": "Tomorrow at 09:00",
+      "NEXT_MONDAY": "Next Monday at 09:00"
+    },
+    "RECURRENCE": {
+      "ENABLE_LABEL": "Repeat message",
+      "ENABLE_HINT": "Automatically schedules the next occurrence after each delivery",
+      "FREQUENCY_LABEL": "Frequency",
+      "FREQUENCIES": {
+        "DAILY": "Daily",
+        "WEEKLY": "Weekly",
+        "MONTHLY": "Monthly",
+        "YEARLY": "Yearly"
+      },
+      "INTERVAL_LABEL": "Repeat every",
+      "UNITS": {
+        "DAILY": "day(s)",
+        "WEEKLY": "week(s)",
+        "MONTHLY": "month(s)",
+        "YEARLY": "year(s)"
+      },
+      "WEEK_DAYS_LABEL": "Repeat on",
+      "WEEK_DAYS": {
+        "0": "Sun",
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat"
+      },
+      "MONTHLY_TYPE_LABEL": "Monthly pattern",
+      "MONTHLY_DAY_OF_MONTH": "Day {day} of the month",
+      "MONTHLY_DAY_OF_WEEK": "{ordinal} {weekday} of the month",
+      "ORDINAL": {
+        "1": "1st",
+        "2": "2nd",
+        "3": "3rd",
+        "4": "4th",
+        "5": "5th",
+        "-1": "Last"
+      },
+      "END_LABEL": "Ends",
+      "END_NEVER": "Never",
+      "END_ON_DATE": "On date",
+      "END_AFTER_COUNT": "After occurrences",
+      "END_DATE_LABEL": "End date",
+      "END_COUNT_LABEL": "Occurrences"
+    },
+    "FORM": {
+      "CREATE_TITLE": "Schedule message",
+      "EDIT_TITLE": "Edit scheduled message",
+      "RESCHEDULE_TITLE": "Edit / Reschedule message",
+      "EDIT_RECURRING_TITLE": "Edit recurring schedule",
+      "MODE_FREE": "Free message",
+      "MODE_TEMPLATE": "Approved template",
+      "CHANNEL_CAPABILITY_FREE_ONLY": "Channel ({transport}): scheduled delivery supports free messages and optional attachments. Approved Meta templates are not supported on this channel.",
+      "CONTENT_LABEL": "Message",
+      "CONTENT_PLACEHOLDER": "Write the message to schedule...",
+      "ATTACHMENT_LABEL": "Attachment (optional)",
+      "ATTACHMENT_SELECT": "Choose file",
+      "ATTACHMENT_REMOVE": "Remove",
+      "EXISTING_ATTACHMENT": "Current attachment: {name}",
+      "TEMPLATE_SELECT_LABEL": "Approved template",
+      "TEMPLATE_SELECT_PLACEHOLDER": "Select an approved template",
+      "TEMPLATE_EMPTY": "No approved WhatsApp templates available for this inbox.",
+      "TEMPLATE_VARIABLES_LABEL": "Body variables",
+      "TEMPLATE_HEADER_VARIABLES_LABEL": "Header variables",
+      "TEMPLATE_MEDIA_URL_LABEL": "{format} header URL",
+      "TEMPLATE_DOCUMENT_NAME_LABEL": "Document filename",
+      "TEMPLATE_BUTTON_PARAMS_LABEL": "Button parameters",
+      "TEMPLATE_VARIABLE_PLACEHOLDER": "Value for {variable}",
+      "TEMPLATE_PREVIEW_LABEL": "Template preview",
+      "SCHEDULE_AT_LABEL": "Date and time ({timezone})",
+      "HOLD_ON_REPLY_LABEL": "Pause sending / cancel recurrence if customer replies before",
+      "CANCEL_BUTTON": "Cancel",
+      "SUBMIT_SCHEDULE": "Schedule",
+      "SUBMIT_SAVE": "Save changes",
+      "ERRORS": {
+        "EMPTY_CONTENT": "Enter a message or attach a file.",
+        "INVALID_DATETIME": "Select a valid date and time.",
+        "PAST_DATETIME": "Scheduled time must be in the future ({timezone}).",
+        "TEMPLATE_REQUIRED": "Select an approved template.",
+        "TEMPLATE_INCOMPLETE": "Fill in all required template parameters.",
+        "END_DATE_REQUIRED": "Select an end date for the recurrence.",
+        "SAVE_FAILED": "Could not save the scheduled message."
+      }
+    },
+    "PANEL": {
+      "SCHEDULE_BUTTON": "Schedule",
+      "LOADING": "Loading scheduled messages...",
+      "LOAD_ERROR": "Could not load scheduled messages.",
+      "RETRY_LOAD": "Retry",
+      "EMPTY": "No scheduled messages for this conversation.",
+      "RECURRENCES_TITLE": "Recurrences",
+      "SCHEDULED_TITLE": "Scheduled deliveries",
+      "OCCURRENCES_SENT": "{count} sent",
+      "NEXT_TRIGGER": "Next: {date}",
+      "RECURRING_BADGE": "Recurring",
+      "TEMPLATE_BADGE": "Template: {name}",
+      "HOLD_ON_REPLY_BADGE": "Pauses on reply",
+      "DEFAULT_FAILURE_REASON": "Delivery failed",
+      "ACTION_ERROR": "Could not update scheduled message.",
+      "ACTIONS": {
+        "EDIT": "Edit",
+        "RESCHEDULE": "Edit / Reschedule",
+        "CANCEL": "Cancel",
+        "RETRY": "Retry",
+        "DELETE": "Delete"
+      }
+    }
+  }
+}

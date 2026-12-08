@@ -4,6 +4,7 @@ class ActionCableListener < BaseListener
   include ActionCableListener::ConversationBroadcasts
   include ActionCableListener::MessageBroadcasts
   include ActionCableListener::InternalChatBroadcasts
+  include ActionCableListener::ScheduledMessageBroadcasts
 
   def inbox_member_access_changed(event)
     inbox, user = event.data.values_at(:inbox, :user)

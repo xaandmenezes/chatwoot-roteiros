@@ -93,6 +93,9 @@ describe('useUISettings', () => {
     expect(conversationSidebarItemsOrder.value).toContainEqual({
       name: 'lead_attribution',
     });
+    expect(conversationSidebarItemsOrder.value).toContainEqual({
+      name: 'scheduled_messages',
+    });
     getUISettingsMock.value = previous;
   });
 

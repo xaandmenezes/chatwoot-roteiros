@@ -1,0 +1,1 @@
+json.merge! recurring_scheduled_message.push_event_data

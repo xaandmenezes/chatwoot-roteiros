@@ -33,6 +33,7 @@ import WhatsappTemplates from './WhatsappTemplates/Modal.vue';
 import ContentTemplates from './ContentTemplates/ContentTemplatesModal.vue';
 import CatalogPickerModal from './Catalogs/CatalogPickerModal.vue';
 import StickerPickerModal from './Stickers/StickerPickerModal.vue';
+import ScheduledMessageModal from './ScheduledMessages/ScheduledMessageModal.vue';
 import { MESSAGE_MAX_LENGTH } from 'shared/helpers/MessageTypeHelper';
 import { isComposing } from 'shared/helpers/KeyboardHelpers';
 import inboxMixin, { INBOX_FEATURES } from 'shared/mixins/inboxMixin';
@@ -88,6 +89,7 @@ export default {
     ReplyTopPanel,
     CatalogPickerModal,
     StickerPickerModal,
+    ScheduledMessageModal,
     ContentTemplates,
     WhatsappTemplates,
     WootMessageEditor,
@@ -200,6 +202,7 @@ export default {
       showContentTemplatesModal: false,
       showCatalogPickerModal: false,
       showStickerPickerModal: false,
+      showScheduledMessageModal: false,
       updateEditorSelectionWith: '',
       undefinedVariableMessage: '',
       showMentions: false,
@@ -605,6 +608,9 @@ export default {
         !this.currentChat.can_reply
       );
     },
+    scheduledInitialContent() {
+      return this.hasMeaningfulEditorContent ? this.message : '';
+    },
   },
   watch: {
     currentChat(conversation, oldConversation) {
@@ -656,6 +662,7 @@ export default {
         this.resetRecorderAndClearAttachments();
         this.hideCatalogPicker();
         this.hideStickerPicker();
+        this.hideScheduledMessageModal();
         this.isQuoteRemoved = false;
       }
     },
@@ -674,6 +681,12 @@ export default {
     },
     canSendSticker(isAvailable) {
       if (!isAvailable) this.hideStickerPicker();
+    },
+    isOnPrivateNote(isNote) {
+      if (isNote) this.hideScheduledMessageModal();
+    },
+    isEditorDisabled(disabled) {
+      if (disabled) this.hideScheduledMessageModal();
     },
     ryzePresenceDestination: {
       immediate: true,
@@ -983,6 +996,20 @@ export default {
       this.hideStickerPicker();
       if (message) this.$store.dispatch('addMessage', message);
       if (this.inReplyTo?.id) this.resetReplyToMessage();
+    },
+    openScheduledMessageModal() {
+      if (this.isOnPrivateNote || this.isEditorDisabled) return;
+      this.showScheduledMessageModal = true;
+    },
+    hideScheduledMessageModal() {
+      this.showScheduledMessageModal = false;
+    },
+    onScheduledMessageSaved(result) {
+      this.hideScheduledMessageModal();
+      if (result?.usedInitialContent) {
+        this.clearMessage();
+        this.removeFromDraft();
+      }
     },
     confirmOnSendReply() {
       if (this.isReplyButtonDisabled) {
@@ -1709,6 +1736,7 @@ export default {
         @select-content-template="openContentTemplateModal"
         @toggle-insert-article="toggleInsertArticle"
         @request-contact-info-template="openContactInfoTemplateModal"
+        @schedule-message="openScheduledMessageModal"
       />
     </Transition>
 
@@ -1743,6 +1771,16 @@ export default {
       :in-reply-to="shouldShowReplyToMessage ? inReplyTo : null"
       @close="hideStickerPicker"
       @sent="onStickerSent"
+    />
+
+    <ScheduledMessageModal
+      v-if="showScheduledMessageModal"
+      :show="showScheduledMessageModal"
+      :conversation-id="conversationId"
+      :inbox-id="inboxId"
+      :initial-content="scheduledInitialContent"
+      @close="hideScheduledMessageModal"
+      @saved="onScheduledMessageSaved"
     />
 
     <ConversationResolveAttributesModal
