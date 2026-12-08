@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
+import ScheduleDateTimePicker from './ScheduleDateTimePicker.vue';
 import {
   RECURRENCE_FREQUENCIES,
   RECURRENCE_MONTHLY_TYPES,
@@ -179,8 +180,8 @@ const onEndTypeChange = endType => {
   patchRule({ end_type: endType });
 };
 
-const onEndDateInput = event => {
-  patchRule({ end_date: event.target.value });
+const onEndDateChange = value => {
+  patchRule({ end_date: value });
 };
 
 const onEndCountInput = event => {
@@ -331,20 +332,20 @@ const onEndCountInput = event => {
           </label>
         </div>
 
-        <label
+        <div
           v-if="currentRule.end_type === 'on_date'"
-          class="flex flex-col gap-1 text-xs font-medium text-n-slate-11"
+          class="flex flex-col gap-1 text-xs font-medium text-n-slate-11 sm:w-56"
         >
           <span>{{ t('SCHEDULED_MESSAGES.RECURRENCE.END_DATE_LABEL') }}</span>
-          <input
-            :value="currentRule.end_date"
-            type="date"
+          <ScheduleDateTimePicker
+            :model-value="currentRule.end_date"
+            mode="date"
+            :timezone="timezone"
             :disabled="disabled"
-            data-test="recurrence-end-date"
-            class="h-9 w-full rounded-lg border border-n-weak bg-n-surface-1 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none sm:w-52"
-            @input="onEndDateInput"
+            trigger-test-id="recurrence-end-date"
+            @update:model-value="onEndDateChange"
           />
-        </label>
+        </div>
 
         <label
           v-if="currentRule.end_type === 'after_count'"

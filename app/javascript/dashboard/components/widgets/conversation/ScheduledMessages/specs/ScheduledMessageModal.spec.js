@@ -246,9 +246,8 @@ describe('ScheduledMessageModal', () => {
     await flushPromises();
 
     // 11:30 in Sao Paulo (-03:00) is 14:30Z, which is 30m in the past from 15:00Z
-    await wrapper
-      .get('[data-test="scheduled-at-input"]')
-      .setValue('2026-12-03T11:30');
+    await wrapper.get('[data-test="scheduled-at-input"]').trigger('click');
+    await wrapper.get('[data-test="schedule-time-input"]').setValue('11:30');
     await wrapper
       .get('[data-test="submit-scheduled-message"]')
       .trigger('click');
@@ -260,9 +259,7 @@ describe('ScheduledMessageModal', () => {
     );
 
     // 12:30 in Sao Paulo (-03:00) is 15:30Z -> valid future time
-    await wrapper
-      .get('[data-test="scheduled-at-input"]')
-      .setValue('2026-12-03T12:30');
+    await wrapper.get('[data-test="time-slot-12:30"]').trigger('click');
     await wrapper
       .get('[data-test="submit-scheduled-message"]')
       .trigger('click');
@@ -337,8 +334,11 @@ describe('ScheduledMessageModal', () => {
 
     expect(wrapper.get('textarea').element.value).toBe('Mensagem suspensa');
     expect(wrapper.get('input[type="checkbox"]').element.checked).toBe(false);
-    expect(wrapper.get('[data-test="scheduled-at-input"]').element.value).toBe(
-      '2026-12-03T11:00'
+    expect(wrapper.get('[data-test="scheduled-at-input"]').text()).toContain(
+      '03/12/2026'
+    );
+    expect(wrapper.get('[data-test="scheduled-at-input"]').text()).toContain(
+      '11:00'
     );
 
     await wrapper.get('[data-test="shortcut-in_1_hour"]').trigger('click');

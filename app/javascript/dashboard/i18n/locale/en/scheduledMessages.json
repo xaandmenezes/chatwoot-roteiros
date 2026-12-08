@@ -106,6 +106,16 @@
         "SAVE_FAILED": "Could not save the scheduled message."
       }
     },
+    "PICKER": {
+      "SELECT_DATETIME": "Select date and time",
+      "SELECT_DATE": "Select date",
+      "PREVIOUS_MONTH": "Previous month",
+      "NEXT_MONTH": "Next month",
+      "TIME_LABEL": "Time",
+      "TIME_PLACEHOLDER": "HH:MM",
+      "EXACT_HINT": "exact",
+      "APPLY": "Apply"
+    },
     "PANEL": {
       "SCHEDULE_BUTTON": "Schedule",
       "LOADING": "Loading scheduled messages...",
