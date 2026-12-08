@@ -339,6 +339,15 @@ RSpec.describe 'Conversation Messages API', type: :request do
         expect(response.parsed_body.fetch('payload').first['additional_attributes']).to eq('ryze_edited_at' => revision)
       end
 
+      it 'preserves scheduled_message_id in additional_attributes when loading conversation history' do
+        create(:message, conversation: conversation, account: account,
+                         additional_attributes: { scheduled_message_id: 42, internal: 'unrelated' })
+
+        get api_v1_account_conversation_messages_url(account, conversation.display_id), headers: agent.create_new_auth_token, as: :json
+
+        expect(response.parsed_body.fetch('payload').first['additional_attributes']).to eq('scheduled_message_id' => 42)
+      end
+
       it 'shows the conversation' do
         get "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/messages",
             headers: agent.create_new_auth_token,
