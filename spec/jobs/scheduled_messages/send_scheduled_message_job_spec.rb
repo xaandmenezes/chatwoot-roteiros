@@ -186,6 +186,72 @@ RSpec.describe ScheduledMessages::SendScheduledMessageJob do
       expect(recurring.reload.status).to eq('cancelled')
     end
 
+    it 'dispatches a held message after rescheduling without re-holding on the prior customer reply' do
+      channel_api = create(:channel_api, account: account)
+      conversation = create(:conversation, account: account, inbox: channel_api.inbox)
+      base_time = Time.zone.parse('2026-12-08 17:53:00 UTC')
+
+      sm = travel_to(base_time) do
+        create(:scheduled_message, conversation: conversation, author: user, scheduled_at: base_time + 7.minutes, hold_on_reply: true)
+      end
+
+      travel_to(base_time + 2.minutes) do
+        create(:message, message_type: :incoming, conversation: conversation, account: account, inbox: channel_api.inbox)
+      end
+      expect(sm.reload.status).to eq('held')
+      activity_count_after_initial_hold = conversation.messages.activity.count
+
+      travel_to(base_time + 3.minutes) do
+        sm.update!(status: :pending, scheduled_at: base_time + 9.minutes, held_at: nil, held_by_message_id: nil, status_reason: nil)
+      end
+
+      travel_to(base_time + 10.minutes) do
+        expect do
+          described_class.perform_now(sm.id)
+        end.to change { conversation.messages.outgoing.count }.by(1)
+      end
+
+      expect(sm.reload.status).to eq('sent')
+      expect(sm.message_id).to be_present
+      expect(conversation.messages.activity.count).to eq(activity_count_after_initial_hold)
+    end
+
+    it 'holds a rescheduled message again if a new customer reply arrives after the reschedule' do
+      channel_api = create(:channel_api, account: account)
+      conversation = create(:conversation, account: account, inbox: channel_api.inbox)
+      base_time = Time.zone.parse('2026-12-08 17:53:00 UTC')
+
+      sm = travel_to(base_time) do
+        create(:scheduled_message, conversation: conversation, author: user, scheduled_at: base_time + 7.minutes, hold_on_reply: true)
+      end
+
+      travel_to(base_time + 2.minutes) do
+        create(:message, message_type: :incoming, conversation: conversation, account: account, inbox: channel_api.inbox)
+      end
+      expect(sm.reload.status).to eq('held')
+
+      travel_to(base_time + 3.minutes) do
+        sm.update!(status: :pending, scheduled_at: base_time + 9.minutes, held_at: nil, held_by_message_id: nil, status_reason: nil)
+      end
+
+      new_reply = travel_to(base_time + 5.minutes) do
+        create(:message, message_type: :incoming, conversation: conversation, account: account, inbox: channel_api.inbox)
+      end
+      # Simulate missed live callback to exercise DispatchService race check against the new reply
+      travel_to(base_time + 3.minutes) do
+        sm.perform_lifecycle_update!(status: :pending, held_at: nil, held_by_message_id: nil, status_reason: nil)
+      end
+
+      travel_to(base_time + 10.minutes) do
+        expect do
+          described_class.perform_now(sm.id)
+        end.not_to(change { conversation.messages.outgoing.count })
+      end
+
+      expect(sm.reload.status).to eq('held')
+      expect(sm.held_by_message_id).to eq(new_reply.id)
+    end
+
     it 'retries an existing failed Channel::Api message via WebhookJob without creating a second Message' do
       channel_api = create(:channel_api, account: account, webhook_url: 'https://hooks.example.com/inbox')
       conversation = create(:conversation, account: account, inbox: channel_api.inbox)
