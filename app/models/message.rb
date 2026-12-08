@@ -43,6 +43,7 @@ class Message < ApplicationRecord
 
   include MessageFilterHelpers
   include Liquidable
+  include ScheduledMessageHandler
   NUMBER_OF_PERMITTED_ATTACHMENTS = 15
   INCOMING_ATTACHMENT_FINGERPRINT_KEY = 'incoming_attachment_fingerprint'.freeze
   BOT_SENDER_TYPES = %w[AgentBot Captain::Assistant].freeze
@@ -167,6 +168,9 @@ class Message < ApplicationRecord
   has_many :attachments, dependent: :destroy, autosave: true, before_add: :validate_attachments_limit
   has_one :customer_revocation, class_name: 'MessageRevocation', inverse_of: :message, dependent: :destroy
   has_one :csat_survey_response, dependent: :destroy_async
+  has_one :scheduled_message, dependent: :nullify
+  has_many :held_scheduled_messages, class_name: 'ScheduledMessage', foreign_key: :held_by_message_id,
+                                     inverse_of: :held_by_message, dependent: :nullify
   has_many :notifications, as: :primary_actor, dependent: :destroy_async
 
   after_create_commit :execute_after_create_commit_callbacks

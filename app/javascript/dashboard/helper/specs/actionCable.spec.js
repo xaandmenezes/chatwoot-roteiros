@@ -517,4 +517,44 @@ describe('ActionCableConnector - Copilot Tests', () => {
       expect(mockDispatch).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('scheduled message event handlers', () => {
+    it.each([
+      [
+        'scheduled_message.created',
+        'scheduledMessages/onScheduledMessageCreated',
+      ],
+      [
+        'scheduled_message.updated',
+        'scheduledMessages/onScheduledMessageUpdated',
+      ],
+      [
+        'scheduled_message.deleted',
+        'scheduledMessages/onScheduledMessageDeleted',
+      ],
+      [
+        'recurring_scheduled_message.created',
+        'recurringScheduledMessages/onRecurringScheduledMessageCreated',
+      ],
+      [
+        'recurring_scheduled_message.updated',
+        'recurringScheduledMessages/onRecurringScheduledMessageUpdated',
+      ],
+    ])(
+      'dispatches %s only for the current account',
+      (eventName, storeAction) => {
+        const validData = { id: 10, account_id: 1, conversation_id: 42 };
+        const foreignData = { id: 10, account_id: 99, conversation_id: 42 };
+
+        actionCable.onReceived({ event: eventName, data: foreignData });
+        expect(mockDispatch).not.toHaveBeenCalledWith(
+          storeAction,
+          expect.anything()
+        );
+
+        actionCable.onReceived({ event: eventName, data: validData });
+        expect(mockDispatch).toHaveBeenCalledWith(storeAction, validData);
+      }
+    );
+  });
 });
