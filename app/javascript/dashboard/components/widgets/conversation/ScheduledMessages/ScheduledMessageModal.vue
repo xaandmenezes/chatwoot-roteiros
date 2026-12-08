@@ -31,6 +31,7 @@ import Input from 'dashboard/components-next/input/Input.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import ScheduleDateShortcuts from './ScheduleDateShortcuts.vue';
+import ScheduleDateTimePicker from './ScheduleDateTimePicker.vue';
 import RecurrenceSelector from './RecurrenceSelector.vue';
 
 const props = defineProps({
@@ -415,9 +416,9 @@ const onSelectShortcut = ({ preset, value }) => {
   errorMessage.value = '';
 };
 
-const onDatetimeInput = event => {
+const onDatetimeChange = value => {
   activeShortcut.value = '';
-  scheduledAtInput.value = event.target.value;
+  scheduledAtInput.value = value;
   errorMessage.value = '';
 };
 
@@ -924,7 +925,7 @@ const submitForm = async () => {
           @select="onSelectShortcut"
         />
 
-        <label class="flex flex-col gap-1 text-xs font-medium text-n-slate-11">
+        <div class="flex flex-col gap-1 text-xs font-medium text-n-slate-11">
           <span>
             {{
               t('SCHEDULED_MESSAGES.FORM.SCHEDULE_AT_LABEL', {
@@ -932,14 +933,14 @@ const submitForm = async () => {
               })
             }}
           </span>
-          <input
-            :value="scheduledAtInput"
-            type="datetime-local"
-            data-test="scheduled-at-input"
-            class="h-10 w-full rounded-lg border border-n-weak bg-n-surface-1 px-3 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
-            @input="onDatetimeInput"
+          <ScheduleDateTimePicker
+            :model-value="scheduledAtInput"
+            :timezone="accountTimezone"
+            :disabled="isSubmitting"
+            trigger-test-id="scheduled-at-input"
+            @update:model-value="onDatetimeChange"
           />
-        </label>
+        </div>
 
         <RecurrenceSelector
           v-if="capabilities.recurrence && !isEditingSingle"

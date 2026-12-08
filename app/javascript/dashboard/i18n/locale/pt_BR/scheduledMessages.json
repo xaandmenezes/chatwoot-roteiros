@@ -106,6 +106,16 @@
         "SAVE_FAILED": "Não foi possível salvar a mensagem agendada."
       }
     },
+    "PICKER": {
+      "SELECT_DATETIME": "Selecionar data e hora",
+      "SELECT_DATE": "Selecionar data",
+      "PREVIOUS_MONTH": "Mês anterior",
+      "NEXT_MONTH": "Próximo mês",
+      "TIME_LABEL": "Horário",
+      "TIME_PLACEHOLDER": "HH:MM",
+      "EXACT_HINT": "exato",
+      "APPLY": "Aplicar"
+    },
     "PANEL": {
       "SCHEDULE_BUTTON": "Agendar",
       "LOADING": "Carregando agendamentos...",
