@@ -110,15 +110,20 @@ class ScheduledMessages::DispatchService
   end
 
   def find_qualifying_customer_reply
+    baseline = reply_check_baseline
     candidates = @scheduled_message.conversation.messages
                                    .incoming
                                    .where(private: false)
                                    .without_history_imports
-                                   .where(created_at: @scheduled_message.created_at..)
+                                   .where(created_at: baseline..)
                                    .reorder(created_at: :desc, id: :desc)
     candidates.find do |msg|
       !msg.historical_import? && !reaction_message?(msg) && effective_message_time(msg) < @scheduled_message.scheduled_at
     end
+  end
+
+  def reply_check_baseline
+    @scheduled_message.updated_at || @scheduled_message.created_at
   end
 
   def reaction_message?(message)
