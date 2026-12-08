@@ -379,4 +379,49 @@ describe('ScheduledMessagesPanel', () => {
       statusWrapper.get('[data-test="scheduled-status-23"]').text()
     ).toContain('SCHEDULED_MESSAGES.STATUS.DRAFT');
   });
+
+  it('displays the agent who scheduled each single and recurring message when author is present', async () => {
+    const { wrapper } = mountPanel({
+      recurring: [
+        {
+          id: 50,
+          conversation_id: 42,
+          status: 'active',
+          content: 'Lembrete semanal',
+          recurrence_description: 'Toda segunda às 09:00',
+          occurrences_sent: 1,
+          author: { id: 7, name: 'Vinicius Freire', available_name: 'Vini' },
+        },
+      ],
+      scheduled: [
+        {
+          id: 51,
+          conversation_id: 42,
+          status: 'pending',
+          content: 'Envio agendado',
+          scheduled_at: 1796738040,
+          author: { id: 8, name: 'Ana Paula' },
+        },
+        {
+          id: 52,
+          conversation_id: 42,
+          status: 'sent',
+          content: 'Sem autor',
+          scheduled_at: 1796738040,
+          author: null,
+        },
+      ],
+    });
+    await flushPromises();
+
+    expect(wrapper.get('[data-test="recurring-author-50"]').text()).toContain(
+      'SCHEDULED_MESSAGES.PANEL.SCHEDULED_BY:{"name":"Vini"}'
+    );
+    expect(wrapper.get('[data-test="scheduled-author-51"]').text()).toContain(
+      'SCHEDULED_MESSAGES.PANEL.SCHEDULED_BY:{"name":"Ana Paula"}'
+    );
+    expect(wrapper.find('[data-test="scheduled-author-52"]').exists()).toBe(
+      false
+    );
+  });
 });
