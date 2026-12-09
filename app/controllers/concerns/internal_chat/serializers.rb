@@ -18,6 +18,7 @@ module InternalChat::Serializers
   def channel_json(channel)
     membership = channel.membership_for(Current.user)
     channel.push_event_data.merge(
+      name: channel.display_name_for(Current.user),
       created_by_id: channel.created_by_id,
       messages_count: channel.messages_count,
       unread_count: channel.unread_count_for(Current.user),

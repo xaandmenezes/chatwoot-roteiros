@@ -52,8 +52,15 @@ class InternalChat::Channel < ApplicationRecord
     scope.count
   end
 
+  def display_name_for(user)
+    return name if name.present? || !direct_message?
+
+    names = dm_display_participants(user).filter_map { |participant| participant.available_name.presence || participant.name.presence }
+    names.join(', ').presence || I18n.t('internal_chat.direct_message_label')
+  end
+
   def push_event_data
-    {
+    data = {
       id: id,
       uuid: uuid,
       account_id: account_id,
@@ -66,9 +73,20 @@ class InternalChat::Channel < ApplicationRecord
       last_activity_at: last_activity_at,
       messages_count: messages_count
     }
+    if direct_message?
+      channel_members = members.loaded? ? members : members.includes(:user)
+      data[:members] = channel_members.map { |member| { user_id: member.user_id, user: member.user&.push_event_data } }
+    end
+    data
   end
 
   private
+
+  def dm_display_participants(user)
+    participants = members.loaded? ? members.filter_map(&:user) : users.to_a
+    other_participants = participants.reject { |participant| participant.id == user&.id }
+    other_participants.presence || participants
+  end
 
   def set_last_activity_at
     self.last_activity_at ||= Time.current

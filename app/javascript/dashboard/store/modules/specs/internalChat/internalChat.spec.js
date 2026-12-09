@@ -253,4 +253,40 @@ describe('internalChat Vuex module', () => {
     expect(getters.getSearchResults(state)).toHaveLength(1);
     expect(getters.getSearchResults(state)[0].id).toBe(300);
   });
+
+  it('resolves direct message display name from members on channel_created and preserves it on channel_updated', () => {
+    actions.onChannelCreated(
+      { commit, rootGetters: { getCurrentUserID: 7 } },
+      {
+        id: 42,
+        name: null,
+        channel_type: 'direct_message',
+        members: [
+          { user_id: 7, user: { id: 7, name: 'Current User' } },
+          {
+            user_id: 9,
+            user: {
+              id: 9,
+              name: 'Alexandre Menezes',
+              available_name: 'Alexandre Menezes',
+            },
+          },
+        ],
+      }
+    );
+
+    expect(getters.getChannelById(state)(42).name).toBe('Alexandre Menezes');
+
+    actions.onChannelUpdated(
+      { commit, state, rootGetters: { getCurrentUserID: 7 } },
+      {
+        id: 42,
+        name: null,
+        channel_type: 'direct_message',
+        last_activity_at: '2026-12-09T17:00:00Z',
+      }
+    );
+
+    expect(getters.getChannelById(state)(42).name).toBe('Alexandre Menezes');
+  });
 });
