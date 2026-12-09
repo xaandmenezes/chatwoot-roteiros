@@ -90,18 +90,48 @@ RSpec.describe 'Internal Chat Channels API', type: :request do
   end
 
   describe 'POST /api/v1/accounts/:account_id/internal_chat/channels/dm' do
-    it 'creates and deduplicates a direct message between account members' do
+    it 'creates and deduplicates a direct message between account members with participant names' do
       post "#{base_path}/dm", params: { user_id: agent.id }, headers: admin.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       first_dm_id = response.parsed_body['id']
       expect(response.parsed_body['channel_type']).to eq('direct_message')
+      expect(response.parsed_body['name']).to eq(agent.available_name)
 
       post "#{base_path}/dm", params: { user_id: admin.id }, headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['id']).to eq(first_dm_id)
+      expect(response.parsed_body['name']).to eq(admin.available_name)
 
       get "#{base_path}/#{first_dm_id}", headers: other_agent.create_new_auth_token
       expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'returns the other participant name in the channels index for each DM participant' do
+      dm_channel = InternalChat::DirectMessageService.new(
+        account: account,
+        user: admin,
+        user_ids: [agent.id]
+      ).perform
+
+      get base_path, headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:ok)
+      admin_dm = response.parsed_body['payload'].find { |channel| channel['id'] == dm_channel.id }
+      expect(admin_dm['name']).to eq(agent.available_name)
+
+      get base_path, headers: agent.create_new_auth_token
+      expect(response).to have_http_status(:ok)
+      agent_dm = response.parsed_body['payload'].find { |channel| channel['id'] == dm_channel.id }
+      expect(agent_dm['name']).to eq(admin.available_name)
+    end
+
+    it 'returns all other participant names for a group direct message' do
+      post "#{base_path}/dm",
+           params: { user_ids: [agent.id, other_agent.id] },
+           headers: admin.create_new_auth_token,
+           as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['name'].split(', ')).to contain_exactly(agent.available_name, other_agent.available_name)
     end
 
     it 'rejects starting a DM with a user from another account' do
