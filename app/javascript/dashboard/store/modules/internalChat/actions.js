@@ -15,6 +15,25 @@ const extractRecord = (data, key) => data?.[key] || data?.payload || data;
 const buildEchoId = () =>
   `ic_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
+const resolveDirectMessageName = (channel, currentUserId) => {
+  if (channel.name || channel.channel_type !== 'direct_message') {
+    return channel.name;
+  }
+  const members = Array.isArray(channel.members) ? channel.members : [];
+  const otherMembers = members.filter(
+    member =>
+      Number(member.user_id || member.user?.id || member.id) !==
+      Number(currentUserId)
+  );
+  const displayMembers = otherMembers.length ? otherMembers : members;
+  return displayMembers
+    .map(
+      member => member.user?.available_name || member.user?.name || member.name
+    )
+    .filter(Boolean)
+    .join(', ');
+};
+
 export const actions = {
   async fetchCategories({ commit }) {
     const { data } = await InternalChatAPI.getCategories();
@@ -418,16 +437,27 @@ export const actions = {
     commit('UPDATE_POLL', { channelId, messageId, poll });
   },
 
-  onChannelCreated({ commit }, data) {
+  onChannelCreated({ commit, rootGetters }, data) {
     const channel = data?.channel || data;
     if (!channel?.id) return;
-    commit('UPSERT_CHANNEL', channel);
+    const name = resolveDirectMessageName(
+      channel,
+      rootGetters.getCurrentUserID
+    );
+    commit('UPSERT_CHANNEL', { ...channel, name });
   },
 
-  onChannelUpdated({ commit }, data) {
+  onChannelUpdated({ commit, state, rootGetters }, data) {
     const channel = data?.channel || data;
     if (!channel?.id) return;
-    commit('UPSERT_CHANNEL', channel);
+    const existing = state.channels.find(
+      item => Number(item.id) === Number(channel.id)
+    );
+    const name = resolveDirectMessageName(
+      { ...existing, ...channel, name: channel.name || existing?.name },
+      rootGetters.getCurrentUserID
+    );
+    commit('UPSERT_CHANNEL', { ...channel, name });
   },
 
   onChannelDeleted({ commit }, data) {
