@@ -36,15 +36,14 @@ class Api::V1::Accounts::ViariFollowUpController < Api::V1::Accounts::BaseContro
   end
 
   def filter_params
-    {
-      status: params[:status], inbox_id: params[:inbox_id], team_id: params[:team_id],
-      assignee_id: params[:assignee_id], last_activity_before: params[:last_activity_before],
-      last_activity_after: params[:last_activity_after], created_before: params[:created_before],
-      created_after: params[:created_after], min_hours: params[:min_hours],
-      basis: params[:basis], direction: params[:direction],
+    permitted = params.permit(
+      :status, :inbox_id, :team_id, :assignee_id, :last_activity_before,
+      :last_activity_after, :created_before, :created_after, :min_hours, :basis, :direction
+    ).to_h.symbolize_keys
+    permitted.merge(
       excluded_labels: parse_label_list(params[:excluded_labels]),
       included_labels: parse_label_list(params[:included_labels])
-    }
+    )
   end
 
   def parse_label_list(raw)

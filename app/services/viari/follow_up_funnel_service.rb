@@ -150,14 +150,22 @@ class Viari::FollowUpFunnelService
 
   def account_metadata
     labels = @account.labels.order(:title).pluck(:title, :color).map { |t, c| { 'title' => t, 'color' => c } }
-    default_excluded = labels.filter_map do |l|
-      l['title'] if DEFAULT_EXCLUDED_PATTERNS.any? { |pat| l['title'].downcase.include?(pat) }
-    end
     {
-      'labels' => labels, 'defaultExcludedLabels' => default_excluded,
-      'agents' => @account.users.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } },
-      'inboxes' => @account.inboxes.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } },
-      'teams' => @account.teams.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } }
+      'labels' => labels,
+      'defaultExcludedLabels' => default_excluded_titles(labels),
+      'agents' => id_name_list(@account.users),
+      'inboxes' => id_name_list(@account.inboxes),
+      'teams' => id_name_list(@account.teams)
     }
+  end
+
+  def default_excluded_titles(labels)
+    labels.filter_map do |label|
+      label['title'] if DEFAULT_EXCLUDED_PATTERNS.any? { |pat| label['title'].downcase.include?(pat) }
+    end
+  end
+
+  def id_name_list(relation)
+    relation.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } }
   end
 end
