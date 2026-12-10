@@ -9,6 +9,7 @@ import { routes as internalChatRoutes } from './internalChat/internalChat.routes
 import { frontendURL } from '../../helper/URLHelper';
 import helpcenterRoutes from './helpcenter/helpcenter.routes';
 import campaignsRoutes from './campaigns/campaigns.routes';
+import postSaleRoutes from './postSale/postSale.routes';
 import { routes as captainRoutes } from './captain/captain.routes';
 import AppContainer from './Dashboard.vue';
 import Suspended from './suspended/Index.vue';
@@ -39,6 +40,7 @@ export default {
         ...searchRoutes,
         ...helpcenterRoutes.routes,
         ...campaignsRoutes.routes,
+        ...postSaleRoutes.routes,
       ],
     },
     {
