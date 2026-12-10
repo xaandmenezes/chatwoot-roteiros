@@ -1,10 +1,8 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useMapGetter } from 'dashboard/composables/store';
 import ViariFollowUpAPI from 'dashboard/api/integrations/viariFollowUp';
 
-const router = useRouter();
 const accountId = useMapGetter('getCurrentAccountId');
 
 const CUSTOM_PRESETS_KEY = 'viari_follow_up_custom_presets_v1';
@@ -71,11 +69,13 @@ const TEMPLATES = [
 const loading = ref(false);
 const errorMessage = ref('');
 const cards = ref([]);
+const totalMatching = ref(0);
 const meta = ref({
   labels: [],
   defaultExcludedLabels: [],
   agents: [],
   inboxes: [],
+  teams: [],
 });
 
 const viewMode = ref('kanban');
@@ -83,14 +83,18 @@ const bucketFocus = ref('todos');
 const filtersExpanded = ref(false);
 const searchQuery = ref('');
 
-// Filtros do servidor (visíveis e editáveis)
+// Filtros do servidor (alinhados ao filtro nativo do Chatwoot)
 const statusFilter = ref('open');
-const basisFilter = ref('team_message');
+const basisFilter = ref('last_activity');
 const directionFilter = ref('all');
 const minHoursFilter = ref(24);
 const lastActivityBefore = ref('');
+const lastActivityAfter = ref('');
+const createdBefore = ref('');
+const createdAfter = ref('');
 const assigneeFilter = ref('');
 const inboxFilter = ref('');
+const teamFilter = ref('');
 const excludedLabels = ref([]);
 const includedLabels = ref([]);
 const labelToExclude = ref('');
@@ -102,8 +106,11 @@ const customPresets = ref([]);
 const newPresetName = ref('');
 const showSavePreset = ref(false);
 
-// Modal de envio manual 1 a 1
+// Drawer lateral de pré-visualização + envio manual 1 a 1 (sem sair da tela)
 const activeCard = ref(null);
+const previewMessages = ref([]);
+const previewLoading = ref(false);
+const previewScrollEl = ref(null);
 const selectedTemplateId = ref('followup_orcamento');
 const messageText = ref('');
 const privateNote = ref(false);
@@ -156,14 +163,22 @@ const fetchFunnel = async () => {
       status: statusFilter.value,
       basis: basisFilter.value,
       direction: directionFilter.value,
-      min_hours: minHoursFilter.value || 0,
+      min_hours:
+        minHoursFilter.value !== '' && minHoursFilter.value !== null
+          ? minHoursFilter.value
+          : undefined,
       last_activity_before: lastActivityBefore.value || undefined,
+      last_activity_after: lastActivityAfter.value || undefined,
+      created_before: createdBefore.value || undefined,
+      created_after: createdAfter.value || undefined,
       assignee_id: assigneeFilter.value || undefined,
       inbox_id: inboxFilter.value || undefined,
+      team_id: teamFilter.value || undefined,
       excluded_labels: excludedLabels.value.join(',') || undefined,
       included_labels: includedLabels.value.join(',') || undefined,
     });
     cards.value = res.cards || [];
+    totalMatching.value = res.totalMatching ?? cards.value.length;
     if (res.meta) meta.value = res.meta;
   } catch (err) {
     errorMessage.value =
@@ -172,6 +187,15 @@ const fetchFunnel = async () => {
   } finally {
     loading.value = false;
   }
+};
+
+const onLastActivityBeforeChange = () => {
+  if (lastActivityBefore.value) {
+    minHoursFilter.value = 0;
+    basisFilter.value = 'last_activity';
+  }
+  activePresetId.value = '';
+  fetchFunnel();
 };
 
 const applyBuiltInPreset = async presetId => {
@@ -340,19 +364,28 @@ const cardsByBucket = bucketId =>
 const activeFilterCount = computed(() => {
   let count = excludedLabels.value.length + includedLabels.value.length;
   if (lastActivityBefore.value) count += 1;
+  if (lastActivityAfter.value) count += 1;
+  if (createdBefore.value) count += 1;
+  if (createdAfter.value) count += 1;
   if (assigneeFilter.value) count += 1;
   if (inboxFilter.value) count += 1;
+  if (teamFilter.value) count += 1;
   if (directionFilter.value !== 'all') count += 1;
   return count;
 });
 
-const openConversation = card => {
-  router.push({
-    name: 'inbox_conversation',
-    params: {
-      accountId: accountId.value,
-      conversation_id: card.conversationId,
-    },
+const conversationUrl = conversationId =>
+  `/app/accounts/${accountId.value}/conversations/${conversationId}`;
+
+const formatMsgTime = iso => {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 };
 
@@ -361,7 +394,14 @@ const renderTemplate = (card, tpl) => {
   return tpl.body.replaceAll('{primeiroNome}', firstName);
 };
 
-const openModal = card => {
+const scrollPreviewToBottom = async () => {
+  await nextTick();
+  if (previewScrollEl.value) {
+    previewScrollEl.value.scrollTop = previewScrollEl.value.scrollHeight;
+  }
+};
+
+const openPreviewDrawer = async card => {
   let tpl = TEMPLATES[0];
   if (card.bucket === 'd7_plus') tpl = TEMPLATES[2];
   else if (card.bucket === 'd5_7') tpl = TEMPLATES[1];
@@ -371,6 +411,19 @@ const openModal = card => {
   privateNote.value = false;
   copied.value = false;
   modalFeedback.value = null;
+  previewMessages.value = [];
+  previewLoading.value = true;
+  try {
+    const res = await ViariFollowUpAPI.getConversationPreview(
+      card.conversationId
+    );
+    previewMessages.value = res.messages || [];
+    await scrollPreviewToBottom();
+  } catch {
+    previewMessages.value = [];
+  } finally {
+    previewLoading.value = false;
+  }
 };
 
 const onTemplateChange = () => {
@@ -384,11 +437,16 @@ const sendManualMessage = async () => {
   sending.value = true;
   modalFeedback.value = null;
   try {
-    await ViariFollowUpAPI.sendManualMessage({
+    const res = await ViariFollowUpAPI.sendManualMessage({
       conversationId: activeCard.value.conversationId,
       mensagem: messageText.value,
       notaPrivada: privateNote.value,
     });
+    if (res.message) {
+      previewMessages.value = [...previewMessages.value, res.message];
+      await scrollPreviewToBottom();
+    }
+    messageText.value = '';
     modalFeedback.value = {
       type: 'ok',
       text: privateNote.value
@@ -449,7 +507,10 @@ onMounted(async () => {
           Funil de Follow-Up
         </h1>
         <span class="text-xs text-n-slate-10 whitespace-nowrap">
-          {{ filteredCards.length }} conversa(s)
+          {{ filteredCards.length }} exibida(s)
+          <template v-if="totalMatching > filteredCards.length">
+            · {{ totalMatching }} no filtro
+          </template>
         </span>
       </div>
 
@@ -679,6 +740,8 @@ onMounted(async () => {
           >
             <option value="open">Status: Aberta</option>
             <option value="pending">Status: Pendente</option>
+            <option value="snoozed">Status: Adiada</option>
+            <option value="resolved">Status: Resolvida</option>
             <option value="open_pending">Status: Aberta + Pendente</option>
             <option value="all">Status: Todas</option>
           </select>
@@ -688,8 +751,8 @@ onMounted(async () => {
             class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
             @change="fetchFunnel"
           >
-            <option value="team_message">Base: Sem msg da equipe</option>
             <option value="last_activity">Base: Última atividade</option>
+            <option value="team_message">Base: Sem msg da equipe</option>
           </select>
 
           <select
@@ -711,8 +774,8 @@ onMounted(async () => {
             type="number"
             min="0"
             placeholder="Mín. horas"
-            title="Mínimo de horas sem atividade/mensagem (ex.: 120 = 5 dias)"
-            class="!m-0 !h-8 !py-0 w-28 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+            title="Mínimo de horas sem atividade/mensagem (0 = sem mínimo; 120 = 5 dias)"
+            class="!m-0 !h-8 !py-0 w-24 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
             @change="fetchFunnel"
           />
 
@@ -720,6 +783,16 @@ onMounted(async () => {
             <span class="text-[11px] text-n-slate-10">Ativ. antes de:</span>
             <input
               v-model="lastActivityBefore"
+              type="date"
+              class="!m-0 !h-8 !py-0 px-2 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12 [color-scheme:light] dark:[color-scheme:dark]"
+              @change="onLastActivityBeforeChange"
+            />
+          </div>
+
+          <div class="inline-flex items-center gap-1.5">
+            <span class="text-[11px] text-n-slate-10">Ativ. depois de:</span>
+            <input
+              v-model="lastActivityAfter"
               type="date"
               class="!m-0 !h-8 !py-0 px-2 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12 [color-scheme:light] dark:[color-scheme:dark]"
               @change="fetchFunnel"
@@ -735,6 +808,18 @@ onMounted(async () => {
             <option value="unassigned">Sem atendente</option>
             <option v-for="ag in meta.agents" :key="ag.id" :value="ag.id">
               {{ ag.name }}
+            </option>
+          </select>
+
+          <select
+            v-if="meta.teams && meta.teams.length > 0"
+            v-model="teamFilter"
+            class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+            @change="fetchFunnel"
+          >
+            <option value="">Time: Todos</option>
+            <option v-for="tm in meta.teams" :key="tm.id" :value="tm.id">
+              {{ tm.name }}
             </option>
           </select>
 
@@ -932,17 +1017,19 @@ onMounted(async () => {
               <button
                 type="button"
                 class="flex-1 h-8 px-2.5 rounded-lg bg-n-brand text-white text-xs font-medium hover:opacity-90"
-                @click="openModal(card)"
+                @click="openPreviewDrawer(card)"
               >
-                Follow-up manual
+                Pré-visualizar / Responder
               </button>
-              <button
-                type="button"
-                class="h-8 px-2.5 rounded-lg border border-n-weak text-xs text-n-slate-12 hover:bg-n-alpha-2"
-                @click="openConversation(card)"
+              <a
+                :href="conversationUrl(card.conversationId)"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Abrir conversa em nova aba"
+                class="h-8 px-2.5 inline-flex items-center rounded-lg border border-n-weak text-xs text-n-slate-12 hover:bg-n-alpha-2"
               >
-                Chat
-              </button>
+                ↗
+              </a>
             </div>
           </div>
         </div>
@@ -999,62 +1086,171 @@ onMounted(async () => {
               <button
                 type="button"
                 class="h-8 px-3 rounded-lg bg-n-brand text-white text-xs font-medium mr-1.5"
-                @click="openModal(card)"
+                @click="openPreviewDrawer(card)"
               >
-                Follow-up
+                Pré-visualizar
               </button>
-              <button
-                type="button"
-                class="h-8 px-2.5 rounded-lg border border-n-weak text-xs text-n-slate-12"
-                @click="openConversation(card)"
+              <a
+                :href="conversationUrl(card.conversationId)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="h-8 px-2.5 inline-flex items-center rounded-lg border border-n-weak text-xs text-n-slate-12 hover:bg-n-alpha-2"
               >
-                Chat
-              </button>
+                Nova aba ↗
+              </a>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- Modal de Envio Manual 1 a 1 -->
+    <!-- Drawer lateral de pré-visualização rápida + resposta manual sem sair do funil -->
     <div
       v-if="activeCard"
-      class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      class="fixed inset-0 z-50 bg-black/40 flex justify-end"
       @click="activeCard = null"
     >
       <div
-        class="bg-n-solid-2 border border-n-weak rounded-2xl shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden"
+        class="bg-n-solid-2 border-l border-n-weak shadow-2xl w-full max-w-lg h-full flex flex-col overflow-hidden"
         @click.stop
       >
         <div
-          class="px-5 py-4 border-b border-n-weak flex items-start justify-between gap-4"
+          class="shrink-0 px-4 py-3 border-b border-n-weak flex items-start justify-between gap-3"
         >
-          <div>
-            <h2 class="text-base font-semibold text-n-slate-12">
-              {{ activeCard.contactName }}
-            </h2>
-            <p class="text-xs text-n-slate-11 mt-0.5">
-              Conversa #{{ activeCard.conversationId }} · sem contato há
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-n-slate-12 truncate">
+                {{ activeCard.contactName }}
+              </h2>
+              <span class="text-[11px] font-mono text-n-slate-10">
+                #{{ activeCard.conversationId }}
+              </span>
+            </div>
+            <p class="text-xs text-n-slate-10 mt-0.5 truncate">
+              {{ activeCard.contactPhone || 'Sem telefone' }} · sem contato há
               {{ formatHoursAgo(activeCard.horasReferencia) }}
             </p>
+            <div
+              v-if="activeCard.labels && activeCard.labels.length"
+              class="flex flex-wrap gap-1 mt-1.5"
+            >
+              <span
+                v-for="tag in activeCard.labels"
+                :key="tag"
+                class="text-[10px] px-1.5 py-0.5 rounded bg-n-alpha-2 text-n-slate-11"
+              >
+                {{ tag }}
+              </span>
+            </div>
           </div>
-          <button
-            type="button"
-            class="text-n-slate-10 hover:text-n-slate-12 text-lg leading-none"
-            @click="activeCard = null"
-          >
-            ✕
-          </button>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <a
+              :href="conversationUrl(activeCard.conversationId)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="h-7 px-2.5 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-1 text-[11px] font-medium text-n-slate-12 hover:bg-n-alpha-2"
+            >
+              Abrir em nova aba ↗
+            </a>
+            <button
+              type="button"
+              class="h-7 w-7 inline-flex items-center justify-center rounded-lg text-n-slate-10 hover:text-n-slate-12 hover:bg-n-alpha-2"
+              @click="activeCard = null"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        <div class="p-5 overflow-y-auto space-y-3">
+        <div
+          ref="previewScrollEl"
+          class="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5 bg-n-surface-1"
+        >
+          <div
+            v-if="previewLoading"
+            class="text-center py-10 text-xs text-n-slate-10"
+          >
+            Carregando histórico da conversa…
+          </div>
+          <div
+            v-else-if="previewMessages.length === 0"
+            class="text-center py-10 text-xs text-n-slate-10"
+          >
+            Nenhuma mensagem encontrada.
+          </div>
+          <template v-else>
+            <div
+              v-for="msg in previewMessages"
+              :key="msg.id"
+              class="flex flex-col"
+              :class="
+                msg.messageType === 'activity'
+                  ? 'items-center'
+                  : msg.messageType === 'outgoing'
+                    ? 'items-end'
+                    : 'items-start'
+              "
+            >
+              <div
+                v-if="msg.messageType === 'activity'"
+                class="text-[10px] text-n-slate-10 bg-n-alpha-2 px-2.5 py-0.5 rounded-full"
+              >
+                {{ msg.content }}
+              </div>
+              <div
+                v-else
+                class="max-w-[85%] rounded-xl px-3 py-2 text-xs space-y-1 border"
+                :class="
+                  msg.private
+                    ? 'bg-amber-500/15 border-amber-500/30 text-n-slate-12'
+                    : msg.messageType === 'outgoing'
+                      ? 'bg-n-brand/15 border-n-brand/30 text-n-slate-12'
+                      : 'bg-n-solid-2 border-n-weak text-n-slate-12'
+                "
+              >
+                <div
+                  class="flex items-center justify-between gap-3 text-[10px] text-n-slate-10"
+                >
+                  <span class="font-medium">
+                    {{
+                      msg.private
+                        ? 'Nota privada'
+                        : msg.senderName ||
+                          (msg.messageType === 'outgoing'
+                            ? 'Equipe'
+                            : 'Cliente')
+                    }}
+                  </span>
+                  <span>{{ formatMsgTime(msg.createdAt) }}</span>
+                </div>
+                <p
+                  v-if="msg.content"
+                  class="whitespace-pre-wrap break-words leading-relaxed"
+                >
+                  {{ msg.content }}
+                </p>
+                <p
+                  v-if="msg.attachmentsCount > 0"
+                  class="text-[10px] text-n-slate-10 italic"
+                >
+                  📎 {{ msg.attachmentsCount }} anexo(s)
+                </p>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div
+          class="shrink-0 p-3.5 border-t border-n-weak bg-n-solid-2 space-y-2.5"
+        >
           <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-semibold text-n-slate-12">
-              Mensagem manual de follow-up
+            <label class="text-[11px] font-semibold text-n-slate-12">
+              Responder / Follow-up manual
             </label>
             <select
               v-model="selectedTemplateId"
-              class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+              class="!m-0 !h-7 !py-0 px-2 rounded-lg border border-n-weak bg-n-solid-1 text-[11px] text-n-slate-12"
               @change="onTemplateChange"
             >
               <option v-for="t in TEMPLATES" :key="t.id" :value="t.id">
@@ -1065,20 +1261,14 @@ onMounted(async () => {
 
           <textarea
             v-model="messageText"
-            rows="6"
-            class="!m-0 w-full rounded-xl border border-n-weak bg-n-solid-1 p-3 text-sm text-n-slate-12 focus:outline-none"
+            rows="4"
+            placeholder="Digite seu follow-up manual..."
+            class="!m-0 w-full rounded-lg border border-n-weak bg-n-solid-1 p-2.5 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
           />
-
-          <label
-            class="inline-flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
-          >
-            <input v-model="privateNote" type="checkbox" class="!m-0" />
-            <span>Enviar como nota privada (interna)</span>
-          </label>
 
           <div
             v-if="modalFeedback"
-            class="rounded-lg px-3 py-2 text-xs font-medium"
+            class="rounded-lg px-2.5 py-1.5 text-[11px] font-medium"
             :class="
               modalFeedback.type === 'ok'
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1087,42 +1277,39 @@ onMounted(async () => {
           >
             {{ modalFeedback.text }}
           </div>
-        </div>
 
-        <div
-          class="px-5 py-3.5 border-t border-n-weak flex flex-wrap items-center justify-between gap-2"
-        >
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
-              class="h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-xs font-medium text-n-slate-12"
-              @click="copyText"
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label
+              class="inline-flex items-center gap-1.5 text-[11px] text-n-slate-11 cursor-pointer"
             >
-              {{ copied ? 'Copiado!' : 'Copiar texto' }}
-            </button>
-            <button
-              type="button"
-              class="h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-xs font-medium text-n-slate-12"
-              @click="openConversation(activeCard)"
-            >
-              Abrir conversa
-            </button>
+              <input v-model="privateNote" type="checkbox" class="!m-0" />
+              <span>Nota privada</span>
+            </label>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs font-medium text-n-slate-12"
+                @click="copyText"
+              >
+                {{ copied ? 'Copiado!' : 'Copiar' }}
+              </button>
+              <button
+                type="button"
+                :disabled="sending || !messageText.trim()"
+                class="h-8 px-3.5 rounded-lg bg-n-brand text-white text-xs font-semibold disabled:opacity-50"
+                @click="sendManualMessage"
+              >
+                {{
+                  sending
+                    ? 'Enviando…'
+                    : privateNote
+                      ? 'Salvar nota'
+                      : 'Enviar na conversa'
+                }}
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            :disabled="sending || !messageText.trim()"
-            class="h-9 px-4 rounded-lg bg-n-brand text-white text-xs font-semibold disabled:opacity-50"
-            @click="sendManualMessage"
-          >
-            {{
-              sending
-                ? 'Enviando…'
-                : privateNote
-                  ? 'Salvar nota privada'
-                  : 'Enviar na conversa'
-            }}
-          </button>
         </div>
       </div>
     </div>

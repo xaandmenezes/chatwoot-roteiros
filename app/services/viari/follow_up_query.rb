@@ -1,0 +1,91 @@
+class Viari::FollowUpQuery
+  MAX_CONVERSATIONS = 300
+  LABEL_EXISTS_SQL = <<~SQL.squish
+    EXISTS (
+      SELECT 1 FROM taggings
+      INNER JOIN tags ON tags.id = taggings.tag_id
+      WHERE taggings.taggable_id = conversations.id
+        AND taggings.taggable_type = 'Conversation'
+        AND taggings.context = 'labels'
+        AND LOWER(tags.name) IN (?)
+    )
+  SQL
+
+  def initialize(account:, user:)
+    @account = account
+    @user = user
+  end
+
+  def call(filters)
+    scope = base_scope(filters)
+    scope = apply_owner_filters(scope, filters)
+    scope = apply_date_filters(scope, filters)
+    scope = apply_label_filters(scope, filters)
+    total = scope.count
+    convs = scope.includes(:contact, :assignee, :inbox, :team, :taggings)
+                 .reorder(last_activity_at: :desc)
+                 .limit(MAX_CONVERSATIONS)
+                 .to_a
+    [convs, total]
+  end
+
+  private
+
+  def base_scope(filters)
+    rel = Conversations::PermissionFilterService.new(@account.conversations, @user, @account).perform
+    rel = Ryze::GroupConversations.filter(rel, account: @account, scope: nil)
+    apply_status_filter(rel, filters[:status].presence || 'open')
+  end
+
+  def apply_status_filter(rel, status)
+    return rel if status == 'all'
+    return rel.where(status: [:open, :pending]) if status == 'open_pending'
+
+    rel.where(status: status)
+  end
+
+  def apply_owner_filters(scope, filters)
+    scope = scope.where(inbox_id: filters[:inbox_id]) if filters[:inbox_id].present?
+    scope = scope.where(team_id: filters[:team_id]) if filters[:team_id].present?
+    apply_assignee_filter(scope, filters[:assignee_id])
+  end
+
+  def apply_assignee_filter(scope, assignee_id)
+    return scope if assignee_id.blank?
+    return scope.where(assignee_id: nil) if assignee_id == 'unassigned'
+
+    scope.where(assignee_id: assignee_id)
+  end
+
+  def apply_date_filters(scope, filters)
+    scope = filter_date(scope, 'conversations.last_activity_at', '<', filters[:last_activity_before])
+    scope = filter_date(scope, 'conversations.last_activity_at', '>=', filters[:last_activity_after])
+    scope = filter_date(scope, 'conversations.created_at', '<', filters[:created_before])
+    filter_date(scope, 'conversations.created_at', '>=', filters[:created_after])
+  end
+
+  def filter_date(scope, column, operator, raw_date)
+    ts = parse_day_start(raw_date)
+    ts ? scope.where("#{column} #{operator} ?", ts) : scope
+  end
+
+  def parse_day_start(value)
+    return nil if value.blank?
+
+    Time.zone.parse(value.to_s)&.beginning_of_day
+  rescue ArgumentError
+    nil
+  end
+
+  def apply_label_filters(scope, filters)
+    excluded = normalize_labels(filters[:excluded_labels])
+    included = normalize_labels(filters[:included_labels])
+    scope = scope.where("NOT #{LABEL_EXISTS_SQL}", excluded) if excluded.any?
+    scope = scope.where(LABEL_EXISTS_SQL, included) if included.any?
+    scope
+  end
+
+  def normalize_labels(raw)
+    Array(raw).map { |l| l.to_s.strip.downcase }.compact_blank.uniq
+  end
+end

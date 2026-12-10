@@ -11,6 +11,13 @@ class ViariFollowUpAPI extends ApiClient {
     return data.data;
   }
 
+  async getConversationPreview(conversationId) {
+    const { data } = await axios.get(`${this.url}/conversation_preview`, {
+      params: { conversation_id: conversationId },
+    });
+    return data.data;
+  }
+
   async sendManualMessage(payload) {
     const { data } = await axios.post(`${this.url}/send_message`, payload);
     return data.data;
