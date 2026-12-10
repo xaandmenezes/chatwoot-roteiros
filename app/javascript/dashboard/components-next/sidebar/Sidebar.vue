@@ -793,6 +793,12 @@ const menuItems = computed(() => {
       to: accountScopedRoute('viari_post_sale_index'),
     },
     {
+      name: 'FollowUp',
+      label: t('VIARI.FOLLOW_UP_SIDEBAR'),
+      icon: 'i-lucide-clock',
+      to: accountScopedRoute('viari_follow_up_index'),
+    },
+    {
       name: 'Campaigns',
       label: t('SIDEBAR.CAMPAIGNS'),
       icon: 'i-lucide-megaphone',
