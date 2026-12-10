@@ -776,6 +776,12 @@ const menuItems = computed(() => {
       ],
     },
     {
+      name: 'PostSale',
+      label: t('VIARI.POST_SALE_SIDEBAR'),
+      icon: 'i-lucide-calendar-check',
+      to: accountScopedRoute('viari_post_sale_index'),
+    },
+    {
       name: 'Campaigns',
       label: t('SIDEBAR.CAMPAIGNS'),
       icon: 'i-lucide-megaphone',

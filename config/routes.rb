@@ -489,6 +489,11 @@ Rails.application.routes.draw do
           end
 
           resources :webhooks, only: [:index, :create, :update, :destroy]
+          resource :viari_post_sale, only: [:show], controller: :viari_post_sale do
+            post :sync_labels
+            post :mark
+            post :send_message
+          end
           namespace :integrations do
             resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings do
               post :viari_users
