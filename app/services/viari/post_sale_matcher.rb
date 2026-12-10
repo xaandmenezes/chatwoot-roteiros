@@ -98,7 +98,7 @@ class Viari::PostSaleMatcher
     conversation.messages
                 .where(private: false)
                 .where.not(message_type: :activity)
-                .order(created_at: :desc)
+                .reorder(created_at: :desc)
                 .first
   end
 

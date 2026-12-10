@@ -91,8 +91,8 @@ class Viari::FollowUpFunnelService
 
     rel = @account.messages.where(conversation_id: ids, private: false).where.not(message_type: :activity)
     rel = rel.where(message_type: :outgoing) if outgoing_only
-    rel.select('DISTINCT ON (conversation_id) conversation_id, content, message_type, created_at')
-       .order('conversation_id, created_at DESC')
+    rel.select(Arel.sql('DISTINCT ON (conversation_id) conversation_id, content, message_type, created_at'))
+       .reorder(conversation_id: :asc, created_at: :desc)
        .index_by(&:conversation_id)
   end
 
