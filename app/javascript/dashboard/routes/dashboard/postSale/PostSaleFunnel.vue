@@ -140,6 +140,7 @@ const produtos = ref([]);
 
 const viewMode = ref('kanban');
 const stageFocus = ref('todas');
+const filtersExpanded = ref(false);
 const searchQuery = ref('');
 const selectedProduct = ref('');
 const statusFilter = ref('todos');
@@ -345,6 +346,16 @@ const visibleStages = computed(() =>
     : STAGES.filter(s => s.id === stageFocus.value)
 );
 
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (selectedProduct.value) count += 1;
+  if (statusFilter.value !== 'todos') count += 1;
+  if (pendencyFilter.value !== 'todos') count += 1;
+  if (chatwootFilter.value !== 'todos') count += 1;
+  if (minHoursInput.value) count += 1;
+  return count;
+});
+
 const stageCounts = computed(() => {
   const map = {};
   STAGES.forEach(s => {
@@ -507,53 +518,52 @@ onMounted(() => {
 <template>
   <!-- eslint-disable vue/no-bare-strings-in-template, @intlify/vue-i18n/no-raw-text -->
   <div
-    class="flex flex-col w-full h-full overflow-y-auto bg-n-surface-1 p-6 gap-5"
+    class="flex flex-col w-full h-full overflow-hidden bg-n-surface-1 px-4 pt-3 pb-3 gap-2.5"
   >
-    <!-- Header -->
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="text-xl font-semibold text-n-slate-12">
+    <!-- Header compacto e alinhado -->
+    <div class="shrink-0 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-baseline gap-2.5 min-w-0">
+        <h1 class="text-lg font-semibold text-n-slate-12 truncate">
           Funil de Pós-Venda Viari
         </h1>
-        <p class="text-sm text-n-slate-11 mt-0.5">
-          1 semana antes, 1 dia antes, hoje (vai / foi) e 2 dias depois —
-          atendimento manual 1 a 1 direto nas conversas.
-        </p>
+        <span class="text-xs text-n-slate-10 whitespace-nowrap">
+          {{ filteredCards.length }} de {{ cards.length }}
+        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Seletor de data -->
+        <!-- Seletor de data perfeitamente alinhado com altura h-9 -->
         <div
-          class="inline-flex items-center rounded-lg border border-n-weak bg-n-solid-2 overflow-hidden"
+          class="inline-flex items-center h-9 rounded-lg border border-n-weak bg-n-solid-2 overflow-hidden"
         >
           <button
             type="button"
-            class="px-2.5 py-1.5 text-sm text-n-slate-11 hover:bg-n-alpha-2"
+            class="h-full w-8 inline-flex items-center justify-center text-n-slate-11 hover:bg-n-alpha-2 transition"
             title="Dia anterior"
             @click="loadFunnel(shiftDateIso(dataBase, -1))"
           >
-            ←
+            <span class="i-lucide-chevron-left size-4" />
           </button>
           <input
             v-model="dataBase"
             type="date"
-            class="px-2 py-1 text-sm bg-transparent text-n-slate-12 border-x border-n-weak focus:outline-none"
+            class="h-full px-2.5 text-xs leading-none bg-transparent text-n-slate-12 border-x border-n-weak focus:outline-none [color-scheme:light] dark:[color-scheme:dark]"
             @change="loadFunnel(dataBase)"
           />
           <button
             type="button"
-            class="px-2.5 py-1.5 text-sm text-n-slate-11 hover:bg-n-alpha-2"
+            class="h-full w-8 inline-flex items-center justify-center text-n-slate-11 hover:bg-n-alpha-2 transition"
             title="Próximo dia"
             @click="loadFunnel(shiftDateIso(dataBase, 1))"
           >
-            →
+            <span class="i-lucide-chevron-right size-4" />
           </button>
         </div>
 
         <button
           type="button"
           :disabled="syncingLabels || loading"
-          class="h-9 px-3 rounded-lg border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2 disabled:opacity-50"
+          class="h-9 px-3 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2 disabled:opacity-50"
           @click="handleSyncLabels"
         >
           {{ syncingLabels ? 'Sincronizando…' : 'Sincronizar etiquetas' }}
@@ -562,18 +572,18 @@ onMounted(() => {
         <button
           type="button"
           :disabled="loading"
-          class="h-9 px-3 rounded-lg border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2 disabled:opacity-50"
+          class="h-9 px-3 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2 disabled:opacity-50"
           @click="loadFunnel(dataBase)"
         >
           Atualizar
         </button>
 
         <div
-          class="inline-flex rounded-lg border border-n-weak bg-n-solid-2 p-0.5"
+          class="h-9 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-2 p-0.5"
         >
           <button
             type="button"
-            class="px-3 py-1 rounded-md text-xs font-medium"
+            class="h-full px-3 rounded-md text-xs font-medium"
             :class="
               viewMode === 'kanban'
                 ? 'bg-n-brand text-white'
@@ -585,7 +595,7 @@ onMounted(() => {
           </button>
           <button
             type="button"
-            class="px-3 py-1 rounded-md text-xs font-medium"
+            class="h-full px-3 rounded-md text-xs font-medium"
             :class="
               viewMode === 'lista' ? 'bg-n-brand text-white' : 'text-n-slate-11'
             "
@@ -599,68 +609,96 @@ onMounted(() => {
 
     <div
       v-if="toastMessage"
-      class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+      class="shrink-0 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"
     >
       {{ toastMessage }}
     </div>
 
     <div
       v-if="errorMessage"
-      class="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+      class="shrink-0 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
     >
       {{ errorMessage }}
     </div>
 
-    <!-- Cards de resumo das etapas -->
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-      <button
-        v-for="stage in STAGES"
-        :key="stage.id"
-        type="button"
-        class="text-left rounded-xl border border-n-weak bg-n-solid-2 p-3.5 border-t-4 transition"
-        :class="[
-          stage.accent,
-          stageFocus === stage.id
-            ? 'ring-2 ring-n-brand'
-            : 'hover:border-n-strong',
-        ]"
-        @click="stageFocus = stageFocus === stage.id ? 'todas' : stage.id"
+    <!-- Barra única compacta: etapas + busca + botão recolhível de filtros -->
+    <div class="shrink-0 flex flex-col gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Pills das 5 etapas -->
+        <div class="flex items-center gap-1.5 overflow-x-auto flex-1 min-w-0">
+          <button
+            v-for="stage in STAGES"
+            :key="stage.id"
+            type="button"
+            class="shrink-0 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-n-weak bg-n-solid-2 border-t-2 text-xs transition"
+            :class="[
+              stage.accent,
+              stageFocus === stage.id
+                ? 'ring-1 ring-n-brand border-n-brand'
+                : 'hover:border-n-strong',
+            ]"
+            @click="stageFocus = stageFocus === stage.id ? 'todas' : stage.id"
+          >
+            <span class="font-medium text-n-slate-12">{{ stage.title }}</span>
+            <span
+              class="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-n-alpha-2 text-n-slate-12"
+            >
+              {{ stageCounts[stage.id]?.total || 0 }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Busca + Botão Filtros recolhível -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Buscar cliente, telefone, OS, passeio..."
+            class="w-56 lg:w-64 h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
+          />
+
+          <button
+            type="button"
+            class="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium transition"
+            :class="
+              filtersExpanded || activeFilterCount > 0
+                ? 'border-n-brand bg-n-brand/10 text-n-brand'
+                : 'border-n-weak bg-n-solid-2 text-n-slate-12 hover:bg-n-alpha-2'
+            "
+            @click="filtersExpanded = !filtersExpanded"
+          >
+            <span class="i-lucide-sliders-horizontal size-3.5" />
+            <span>Filtros</span>
+            <span
+              v-if="activeFilterCount > 0"
+              class="px-1.5 rounded-full bg-n-brand text-white text-[10px]"
+            >
+              {{ activeFilterCount }}
+            </span>
+          </button>
+
+          <button
+            v-if="
+              activeFilterCount > 0 || searchQuery || stageFocus !== 'todas'
+            "
+            type="button"
+            class="h-8 px-2 rounded-lg border border-n-weak text-xs text-n-slate-11 hover:bg-n-alpha-2"
+            title="Limpar filtros"
+            @click="clearFilters"
+          >
+            Limpar
+          </button>
+        </div>
+      </div>
+
+      <!-- Painel recolhível de filtros avançados -->
+      <div
+        v-if="filtersExpanded"
+        class="rounded-xl border border-n-weak bg-n-solid-2 p-2.5 flex flex-wrap items-center gap-2"
       >
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-n-slate-12">{{
-            stage.title
-          }}</span>
-          <span class="text-lg font-bold text-n-slate-12">{{
-            stageCounts[stage.id]?.total || 0
-          }}</span>
-        </div>
-        <p class="text-[11px] text-n-slate-10 mt-1 truncate">
-          {{ stage.subtitle }}
-        </p>
-        <div class="mt-2 flex items-center justify-between text-[11px]">
-          <span class="text-n-slate-11">
-            {{ stageCounts[stage.id]?.pendentes || 0 }} pendente(s)
-          </span>
-          <span class="text-n-slate-10">{{
-            formatDateBR(shiftDateIso(dataBase, stage.offset))
-          }}</span>
-        </div>
-      </button>
-    </div>
-
-    <!-- Filtros -->
-    <div class="rounded-xl border border-n-weak bg-n-solid-2 p-4 space-y-3">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Buscar cliente, telefone, OS, passeio, hotel ou última mensagem..."
-          class="md:col-span-4 h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-sm text-n-slate-12"
-        />
-
         <select
           v-model="chatwootFilter"
-          class="md:col-span-3 h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-sm text-n-slate-12"
+          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="todos">Conversa: Todas</option>
           <option value="aguardando_equipe">
@@ -678,12 +716,12 @@ onMounted(() => {
           type="number"
           min="1"
           placeholder="Sem msg há +Xh"
-          class="md:col-span-2 h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-sm text-n-slate-12"
+          class="w-32 h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         />
 
         <select
           v-model="statusFilter"
-          class="md:col-span-3 h-9 px-3 rounded-lg border border-n-weak bg-n-solid-1 text-sm text-n-slate-12"
+          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="todos">Status: Todos</option>
           <option value="pendente">Somente Pendentes</option>
@@ -691,59 +729,45 @@ onMounted(() => {
           <option value="concluido">Concluídos</option>
           <option value="ignorado">Ignorados</option>
         </select>
-      </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <select
-            v-model="selectedProduct"
-            class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
-          >
-            <option value="">Todos os passeios</option>
-            <option v-for="p in produtos" :key="p.id" :value="p.id">
-              {{ p.nome }}
-            </option>
-          </select>
+        <select
+          v-model="selectedProduct"
+          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+        >
+          <option value="">Todos os passeios</option>
+          <option v-for="p in produtos" :key="p.id" :value="p.id">
+            {{ p.nome }}
+          </option>
+        </select>
 
-          <select
-            v-model="pendencyFilter"
-            class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
-          >
-            <option value="todos">Pendências: Todas</option>
-            <option value="saldo_pendente">Com saldo pendente</option>
-            <option value="sem_embarque">Sem local de embarque</option>
-            <option value="sem_avaliacao">Ainda sem avaliação</option>
-          </select>
-
-          <button
-            type="button"
-            class="h-8 px-2.5 rounded-lg border border-n-weak text-xs text-n-slate-11 hover:bg-n-alpha-2"
-            @click="clearFilters"
-          >
-            Limpar filtros
-          </button>
-        </div>
-
-        <span class="text-xs text-n-slate-11">
-          Exibindo <strong>{{ filteredCards.length }}</strong> de
-          {{ cards.length }} atendimento(s)
-        </span>
+        <select
+          v-model="pendencyFilter"
+          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+        >
+          <option value="todos">Pendências: Todas</option>
+          <option value="saldo_pendente">Com saldo pendente</option>
+          <option value="sem_embarque">Sem local de embarque</option>
+          <option value="sem_avaliacao">Ainda sem avaliação</option>
+        </select>
       </div>
     </div>
 
-    <div v-if="loading" class="text-center py-12 text-sm text-n-slate-11">
+    <div
+      v-if="loading"
+      class="flex-1 flex items-center justify-center text-sm text-n-slate-11"
+    >
       Carregando funil de pós-venda do Viari…
     </div>
 
-    <!-- Visão Funil Kanban -->
+    <!-- Visão Funil Kanban ocupando 100% da altura restante -->
     <div
       v-else-if="viewMode === 'kanban'"
-      class="flex gap-4 overflow-x-auto pb-4 items-start"
+      class="flex-1 min-h-0 flex gap-3 overflow-x-auto pb-1 items-stretch"
     >
       <div
         v-for="stage in visibleStages"
         :key="stage.id"
-        class="min-w-[310px] w-[320px] shrink-0 rounded-xl border border-n-weak bg-n-solid-2 border-t-4 flex flex-col max-h-[68vh]"
+        class="h-full min-h-0 min-w-[290px] flex-1 max-w-[360px] rounded-xl border border-n-weak bg-n-solid-2 border-t-4 flex flex-col"
         :class="stage.accent"
       >
         <div
@@ -902,10 +926,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Visão Lista -->
+    <!-- Visão Lista ocupando 100% da altura restante -->
     <div
       v-else
-      class="rounded-xl border border-n-weak bg-n-solid-2 overflow-x-auto"
+      class="flex-1 min-h-0 rounded-xl border border-n-weak bg-n-solid-2 overflow-auto"
     >
       <div
         v-if="filteredCards.length === 0"
