@@ -1,8 +1,8 @@
 <script setup>
-import { useTemplateRef, onBeforeUnmount, computed, ref } from 'vue';
+import { useTemplateRef, onBeforeUnmount, computed, ref, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useTrack } from 'dashboard/composables';
-import { useStore } from 'dashboard/composables/store';
+import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { vOnClickOutside } from '@vueuse/components';
 import { CONVERSATION_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { useConversationFilterContext } from './provider.js';
@@ -41,6 +41,149 @@ const DEFAULT_FILTER = {
 
 const { t } = useI18n();
 const store = useStore();
+const accountId = useMapGetter('getCurrentAccountId');
+const accountLabels = useMapGetter('labels/getLabels');
+
+const quickFiltersStorageKey = computed(
+  () => `cw_conversation_quick_filters_${accountId.value || 'default'}`
+);
+const customQuickFilters = ref([]);
+const showSaveQuickFilter = ref(false);
+const newQuickFilterName = ref('');
+
+const loadCustomQuickFilters = () => {
+  try {
+    const raw = localStorage.getItem(quickFiltersStorageKey.value);
+    customQuickFilters.value = raw ? JSON.parse(raw) : [];
+  } catch {
+    customQuickFilters.value = [];
+  }
+};
+
+const persistCustomQuickFilters = () => {
+  try {
+    localStorage.setItem(
+      quickFiltersStorageKey.value,
+      JSON.stringify(customQuickFilters.value)
+    );
+  } catch {
+    // ignore storage errors
+  }
+};
+
+const matchingLabels = patterns =>
+  (accountLabels.value || [])
+    .map(l => l.title)
+    .filter(title =>
+      patterns.some(pat => title.toLowerCase().includes(pat.toLowerCase()))
+    );
+
+const applyQuickFilterConditions = conditions => {
+  filters.value = conditions.map((c, idx) => ({
+    ...c,
+    id: `qf-${Date.now()}-${idx}`,
+    values: Array.isArray(c.values) ? [...c.values] : c.values,
+  }));
+};
+
+const applyBuiltInQuickFilter = presetKey => {
+  const paidAndBooked = matchingLabels([
+    'pago',
+    'pagamento',
+    'reserva',
+    'viari-os',
+  ]);
+  const paidOnly = matchingLabels(['pago', 'pagamento']);
+  const quotes = matchingLabels(['orcamento', 'orçamento']);
+
+  const rows = [
+    {
+      attributeKey: 'status',
+      filterOperator: 'equal_to',
+      values: ['open'],
+      queryOperator: 'and',
+    },
+  ];
+
+  if (presetKey === 'five_days_no_paid') {
+    rows.push({
+      attributeKey: 'last_activity_at',
+      filterOperator: 'days_before',
+      values: '5',
+      queryOperator: 'and',
+    });
+    if (paidAndBooked.length > 0) {
+      rows.push({
+        attributeKey: 'labels',
+        filterOperator: 'not_equal_to',
+        values: paidAndBooked,
+        queryOperator: 'and',
+      });
+    }
+  } else if (presetKey === 'quote_no_reply') {
+    rows.push({
+      attributeKey: 'last_activity_at',
+      filterOperator: 'days_before',
+      values: '1',
+      queryOperator: 'and',
+    });
+    if (quotes.length > 0) {
+      rows.push({
+        attributeKey: 'labels',
+        filterOperator: 'equal_to',
+        values: quotes,
+        queryOperator: 'and',
+      });
+    }
+    if (paidAndBooked.length > 0) {
+      rows.push({
+        attributeKey: 'labels',
+        filterOperator: 'not_equal_to',
+        values: paidAndBooked,
+        queryOperator: 'and',
+      });
+    }
+  } else if (presetKey === 'three_days_no_paid') {
+    rows.push({
+      attributeKey: 'last_activity_at',
+      filterOperator: 'days_before',
+      values: '3',
+      queryOperator: 'and',
+    });
+    if (paidOnly.length > 0) {
+      rows.push({
+        attributeKey: 'labels',
+        filterOperator: 'not_equal_to',
+        values: paidOnly,
+        queryOperator: 'and',
+      });
+    }
+  }
+
+  applyQuickFilterConditions(rows);
+};
+
+const saveCurrentQuickFilter = () => {
+  const name = newQuickFilterName.value.trim();
+  if (!name || !filters.value.length) return;
+  const serialized = JSON.parse(JSON.stringify(filters.value));
+  customQuickFilters.value = [
+    ...customQuickFilters.value,
+    { id: `custom-${Date.now()}`, name, filters: serialized },
+  ];
+  persistCustomQuickFilters();
+  newQuickFilterName.value = '';
+  showSaveQuickFilter.value = false;
+};
+
+const removeCustomQuickFilter = id => {
+  customQuickFilters.value = customQuickFilters.value.filter(f => f.id !== id);
+  persistCustomQuickFilters();
+};
+
+onMounted(() => {
+  loadCustomQuickFilters();
+});
 
 const resetFilter = () => {
   filters.value = [{ ...DEFAULT_FILTER }];
@@ -103,13 +246,103 @@ const outsideClickHandler = [
 </script>
 
 <template>
+  <!-- eslint-disable vue/no-bare-strings-in-template, @intlify/vue-i18n/no-raw-text -->
   <div
     v-on-click-outside="outsideClickHandler"
-    class="z-40 w-[min(34rem,calc(100vw-2rem))] lg:w-[750px] overflow-visible border border-n-weak bg-n-alpha-3 backdrop-blur-[100px] shadow-lg rounded-xl p-6 grid gap-6"
+    class="z-40 w-[min(34rem,calc(100vw-2rem))] lg:w-[750px] overflow-visible border border-n-weak bg-n-alpha-3 backdrop-blur-[100px] shadow-lg rounded-xl p-6 grid gap-5"
   >
-    <h3 class="text-base font-medium leading-6 text-n-slate-12">
-      {{ filterModalHeaderTitle }}
-    </h3>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-base font-medium leading-6 text-n-slate-12">
+        {{ filterModalHeaderTitle }}
+      </h3>
+
+      <div v-if="!props.isFolderView" class="flex items-center gap-1.5">
+        <template v-if="showSaveQuickFilter">
+          <input
+            v-model="newQuickFilterName"
+            type="text"
+            placeholder="Nome do filtro rápido..."
+            class="!m-0 !h-7 !py-0 w-44 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
+            @keyup.enter="saveCurrentQuickFilter"
+          />
+          <button
+            type="button"
+            class="h-7 px-2.5 rounded-lg bg-n-brand text-white text-xs font-medium"
+            @click="saveCurrentQuickFilter"
+          >
+            Salvar
+          </button>
+          <button
+            type="button"
+            class="h-7 px-2 rounded-lg border border-n-weak text-xs text-n-slate-11"
+            @click="showSaveQuickFilter = false"
+          >
+            Cancelar
+          </button>
+        </template>
+        <button
+          v-else
+          type="button"
+          class="h-7 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2"
+          @click="showSaveQuickFilter = true"
+        >
+          + Salvar filtro rápido
+        </button>
+      </div>
+    </div>
+
+    <!-- Filtros rápidos opcionais (preenchem as condições para editar ou aplicar) -->
+    <div
+      v-if="!props.isFolderView"
+      class="flex flex-wrap items-center gap-1.5 pb-4 border-b border-n-weak"
+    >
+      <span class="text-[11px] font-medium text-n-slate-10 mr-1">
+        Filtros rápidos:
+      </span>
+      <button
+        type="button"
+        class="h-7 px-2.5 rounded-full border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:border-n-brand hover:text-n-brand transition"
+        @click="applyBuiltInQuickFilter('five_days_no_paid')"
+      >
+        5+ dias sem atividade (sem pago/reserva)
+      </button>
+      <button
+        type="button"
+        class="h-7 px-2.5 rounded-full border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:border-n-brand hover:text-n-brand transition"
+        @click="applyBuiltInQuickFilter('quote_no_reply')"
+      >
+        Orçamento sem resposta (+1d)
+      </button>
+      <button
+        type="button"
+        class="h-7 px-2.5 rounded-full border border-n-weak bg-n-solid-2 text-xs font-medium text-n-slate-12 hover:border-n-brand hover:text-n-brand transition"
+        @click="applyBuiltInQuickFilter('three_days_no_paid')"
+      >
+        Abertas +3d (sem pago)
+      </button>
+
+      <span
+        v-for="qf in customQuickFilters"
+        :key="qf.id"
+        class="inline-flex items-center h-7 rounded-full border border-n-brand/40 bg-n-brand/10 text-xs font-medium text-n-brand overflow-hidden"
+      >
+        <button
+          type="button"
+          class="px-2.5 h-full hover:bg-n-brand/15"
+          @click="applyQuickFilterConditions(qf.filters)"
+        >
+          {{ qf.name }}
+        </button>
+        <button
+          type="button"
+          class="px-1.5 h-full hover:bg-n-brand/20"
+          title="Remover filtro rápido"
+          @click="removeCustomQuickFilter(qf.id)"
+        >
+          ×
+        </button>
+      </span>
+    </div>
     <div v-if="props.isFolderView">
       <div class="border-b border-n-weak pb-6">
         <Input
