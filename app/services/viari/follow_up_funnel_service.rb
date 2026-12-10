@@ -79,8 +79,8 @@ class Viari::FollowUpFunnelService
     return true if Ryze::GroupConversations.group?(conv)
 
     labels = conv.cached_label_list_array.map(&:downcase)
-    return true if excluded.any? && (labels & excluded).any?
-    return true if included.any? && (labels & included).empty?
+    return true if excluded.any? && labels.intersect?(excluded)
+    return true if included.any? && !labels.intersect?(included)
 
     false
   end
@@ -106,13 +106,17 @@ class Viari::FollowUpFunnelService
   end
 
   def serialize_card(conv, last_msg, last_team_msg, opts)
-    hours_activity = hours_since(last_msg&.created_at || conv.last_activity_at)
-    hours_team = hours_since(last_team_msg&.created_at || conv.last_activity_at)
-    ref_hours = opts[:basis] == 'last_activity' ? hours_activity : hours_team
+    hours = compute_hours(conv, last_msg, last_team_msg, opts[:basis])
     last_type = last_msg&.message_type&.to_s
-    return nil if ref_hours < opts[:min_hours] || !matches_direction?(opts[:direction], last_type)
+    return nil if hours[:ref] < opts[:min_hours] || !matches_direction?(opts[:direction], last_type)
 
-    card_base(conv).merge(card_metrics(last_msg, hours_activity, hours_team, ref_hours))
+    card_base(conv).merge(card_metrics(last_msg, hours[:activity], hours[:team], hours[:ref]))
+  end
+
+  def compute_hours(conv, last_msg, last_team_msg, basis)
+    activity = hours_since(last_msg&.created_at || conv.last_activity_at)
+    team = hours_since(last_team_msg&.created_at || conv.last_activity_at)
+    { activity: activity, team: team, ref: basis == 'last_activity' ? activity : team }
   end
 
   def matches_direction?(direction, last_type)
@@ -123,13 +127,19 @@ class Viari::FollowUpFunnelService
   end
 
   def card_base(conv)
-    {
+    contact_fields(conv.contact).merge(
       'conversationId' => conv.display_id, 'internalConversationId' => conv.id,
-      'status' => conv.status.to_s, 'contactName' => conv.contact&.name.presence || 'Sem nome',
-      'contactPhone' => conv.contact&.phone_number, 'contactEmail' => conv.contact&.email,
-      'inboxId' => conv.inbox_id, 'inboxName' => conv.inbox&.name,
+      'status' => conv.status.to_s, 'inboxId' => conv.inbox_id, 'inboxName' => conv.inbox&.name,
       'assigneeId' => conv.assignee_id, 'assigneeName' => conv.assignee&.name,
       'labels' => conv.cached_label_list_array, 'lastActivityAt' => conv.last_activity_at&.iso8601
+    )
+  end
+
+  def contact_fields(contact)
+    {
+      'contactName' => contact&.name.presence || 'Sem nome',
+      'contactPhone' => contact&.phone_number,
+      'contactEmail' => contact&.email
     }
   end
 
