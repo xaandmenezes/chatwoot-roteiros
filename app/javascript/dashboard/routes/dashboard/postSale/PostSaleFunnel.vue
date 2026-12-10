@@ -547,7 +547,7 @@ onMounted(() => {
           <input
             v-model="dataBase"
             type="date"
-            class="h-full px-2.5 text-xs leading-none bg-transparent text-n-slate-12 border-x border-n-weak focus:outline-none [color-scheme:light] dark:[color-scheme:dark]"
+            class="!m-0 !h-full !py-0 !px-2.5 !border-0 !border-x !border-n-weak !rounded-none !shadow-none !bg-transparent text-xs leading-none text-n-slate-12 focus:outline-none [color-scheme:light] dark:[color-scheme:dark]"
             @change="loadFunnel(dataBase)"
           />
           <button
@@ -649,12 +649,12 @@ onMounted(() => {
         </div>
 
         <!-- Busca + Botão Filtros recolhível -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <input
             v-model="searchQuery"
             type="text"
             placeholder="Buscar cliente, telefone, OS, passeio..."
-            class="w-56 lg:w-64 h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
+            class="!m-0 !h-8 !py-0 w-72 lg:w-80 px-3 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
           />
 
           <button
@@ -698,7 +698,7 @@ onMounted(() => {
       >
         <select
           v-model="chatwootFilter"
-          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+          class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="todos">Conversa: Todas</option>
           <option value="aguardando_equipe">
@@ -716,12 +716,12 @@ onMounted(() => {
           type="number"
           min="1"
           placeholder="Sem msg há +Xh"
-          class="w-32 h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+          class="!m-0 !h-8 !py-0 w-36 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         />
 
         <select
           v-model="statusFilter"
-          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+          class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="todos">Status: Todos</option>
           <option value="pendente">Somente Pendentes</option>
@@ -732,7 +732,7 @@ onMounted(() => {
 
         <select
           v-model="selectedProduct"
-          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+          class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="">Todos os passeios</option>
           <option v-for="p in produtos" :key="p.id" :value="p.id">
@@ -742,7 +742,7 @@ onMounted(() => {
 
         <select
           v-model="pendencyFilter"
-          class="h-8 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
+          class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
           <option value="todos">Pendências: Todas</option>
           <option value="saldo_pendente">Com saldo pendente</option>
