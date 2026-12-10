@@ -24,7 +24,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['applyFilter', 'updateFolder', 'close']);
-const { attributeFilterTypes } = useConversationFilterContext();
+const { filterTypes, attributeFilterTypes } = useConversationFilterContext();
 
 const filters = defineModel({
   type: Array,
@@ -78,12 +78,54 @@ const matchingLabels = patterns =>
       patterns.some(pat => title.toLowerCase().includes(pat.toLowerCase()))
     );
 
+const toOptionObjects = (attributeKey, rawValues) => {
+  const filterDef = (filterTypes.value || []).find(
+    f => f.attributeKey === attributeKey
+  );
+  if (!filterDef || !Array.isArray(filterDef.options)) return rawValues;
+
+  if (filterDef.inputType === 'multiSelect') {
+    const list = Array.isArray(rawValues) ? rawValues : [rawValues];
+    return list
+      .filter(v => v !== null && v !== undefined && v !== '')
+      .map(v => {
+        const id = typeof v === 'object' ? v.id : v;
+        const found = filterDef.options.find(opt => opt.id === id);
+        return found
+          ? { id: found.id, name: found.name }
+          : { id, name: String(id) };
+      });
+  }
+
+  return rawValues;
+};
+
 const applyQuickFilterConditions = conditions => {
   filters.value = conditions.map((c, idx) => ({
     ...c,
     id: `qf-${Date.now()}-${idx}`,
-    values: Array.isArray(c.values) ? [...c.values] : c.values,
+    values: toOptionObjects(
+      c.attributeKey,
+      Array.isArray(c.values) ? [...c.values] : c.values
+    ),
   }));
+};
+
+const serializeFilterForStorage = f => {
+  let cleanValues = f.values;
+  if (Array.isArray(f.values)) {
+    cleanValues = f.values.map(v =>
+      v && typeof v === 'object' ? { id: v.id, name: v.name } : v
+    );
+  } else if (f.values && typeof f.values === 'object') {
+    cleanValues = { id: f.values.id, name: f.values.name };
+  }
+  return {
+    attributeKey: f.attributeKey,
+    filterOperator: f.filterOperator,
+    values: cleanValues,
+    queryOperator: f.queryOperator || 'and',
+  };
 };
 
 const applyBuiltInQuickFilter = presetKey => {
@@ -92,15 +134,26 @@ const applyBuiltInQuickFilter = presetKey => {
     'pagamento',
     'reserva',
     'viari-os',
-  ]);
-  const paidOnly = matchingLabels(['pago', 'pagamento']);
-  const quotes = matchingLabels(['orcamento', 'orçamento']);
+  ]).map(title => ({ id: title, name: title }));
+  const paidOnly = matchingLabels(['pago', 'pagamento']).map(title => ({
+    id: title,
+    name: title,
+  }));
+  const quotes = matchingLabels(['orcamento', 'orçamento']).map(title => ({
+    id: title,
+    name: title,
+  }));
 
   const rows = [
     {
       attributeKey: 'status',
       filterOperator: 'equal_to',
-      values: ['open'],
+      values: [
+        {
+          id: 'open',
+          name: t('CHAT_LIST.CHAT_STATUS_FILTER_ITEMS.open.TEXT'),
+        },
+      ],
       queryOperator: 'and',
     },
   ];
@@ -166,7 +219,7 @@ const applyBuiltInQuickFilter = presetKey => {
 const saveCurrentQuickFilter = () => {
   const name = newQuickFilterName.value.trim();
   if (!name || !filters.value.length) return;
-  const serialized = JSON.parse(JSON.stringify(filters.value));
+  const serialized = filters.value.map(serializeFilterForStorage);
   customQuickFilters.value = [
     ...customQuickFilters.value,
     { id: `custom-${Date.now()}`, name, filters: serialized },
