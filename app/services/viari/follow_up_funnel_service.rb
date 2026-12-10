@@ -1,19 +1,37 @@
 class Viari::FollowUpFunnelService
   DEFAULT_EXCLUDED_PATTERNS = %w[pago pagamento].freeze
-  MAX_CONVERSATIONS = 250
 
   def initialize(account:, user:)
     @account = account
     @user = user
+    @query = Viari::FollowUpQuery.new(account: account, user: user)
   end
 
   def fetch(filters = {})
-    convs = load_conversations(filters)
+    convs, total_matching = @query.call(filters)
     last_msgs = latest_messages_by_conversation(convs, outgoing_only: false)
     last_team_msgs = latest_messages_by_conversation(convs, outgoing_only: true)
     cards = build_cards(convs, last_msgs, last_team_msgs, filters)
 
-    { 'cards' => cards, 'meta' => account_metadata }
+    { 'cards' => cards, 'totalMatching' => total_matching, 'meta' => account_metadata }
+  end
+
+  def conversation_preview(conversation)
+    messages = conversation.messages
+                           .includes(:sender, :attachments)
+                           .reorder(created_at: :desc)
+                           .limit(35)
+                           .to_a
+                           .reverse
+
+    {
+      'conversationId' => conversation.display_id,
+      'status' => conversation.status.to_s,
+      'contactName' => conversation.contact&.name.presence || 'Sem nome',
+      'contactPhone' => conversation.contact&.phone_number,
+      'labels' => conversation.cached_label_list_array,
+      'messages' => messages.map { |m| serialize_message(m) }
+    }
   end
 
   def send_manual_message(conversation:, content:, private_note: false)
@@ -23,67 +41,10 @@ class Viari::FollowUpFunnelService
       private: ActiveModel::Type::Boolean.new.cast(private_note)
     )
     msg = Messages::MessageBuilder.new(@user, conversation, params).perform
-    { message_id: msg.id, created_at: msg.created_at.iso8601 }
+    { message: serialize_message(msg), message_id: msg.id, created_at: msg.created_at.iso8601 }
   end
 
   private
-
-  def load_conversations(filters)
-    scope = base_conversation_scope(filters)
-    scope = apply_date_and_owner_filters(scope, filters)
-    convs = scope.includes(:contact, :assignee, :inbox, :taggings)
-                 .order(last_activity_at: :asc)
-                 .limit(MAX_CONVERSATIONS)
-                 .to_a
-    filter_by_groups_and_labels(convs, filters)
-  end
-
-  def base_conversation_scope(filters)
-    status = filters[:status].presence || 'open'
-    return @account.conversations if status == 'all'
-    return @account.conversations.where(status: [:open, :pending]) if status == 'open_pending'
-
-    @account.conversations.where(status: status)
-  end
-
-  def apply_date_and_owner_filters(scope, filters)
-    scope = scope.where(inbox_id: filters[:inbox_id]) if filters[:inbox_id].present?
-    scope = apply_assignee_filter(scope, filters[:assignee_id])
-    cutoff = parse_cutoff_date(filters[:last_activity_before])
-    cutoff ? scope.where('conversations.last_activity_at < ?', cutoff) : scope
-  end
-
-  def apply_assignee_filter(scope, assignee_id)
-    return scope if assignee_id.blank?
-    return scope.where(assignee_id: nil) if assignee_id == 'unassigned'
-
-    scope.where(assignee_id: assignee_id)
-  end
-
-  def parse_cutoff_date(value)
-    return nil if value.blank?
-
-    Time.zone.parse(value.to_s)&.beginning_of_day
-  rescue ArgumentError
-    nil
-  end
-
-  def filter_by_groups_and_labels(convs, filters)
-    excluded = Array(filters[:excluded_labels]).map { |l| l.to_s.downcase }.compact_blank
-    included = Array(filters[:included_labels]).map { |l| l.to_s.downcase }.compact_blank
-
-    convs.reject { |c| skip_conversation?(c, excluded, included) }
-  end
-
-  def skip_conversation?(conv, excluded, included)
-    return true if Ryze::GroupConversations.group?(conv)
-
-    labels = conv.cached_label_list_array.map(&:downcase)
-    return true if excluded.any? && labels.intersect?(excluded)
-    return true if included.any? && !labels.intersect?(included)
-
-    false
-  end
 
   def latest_messages_by_conversation(convs, outgoing_only:)
     ids = convs.map(&:id)
@@ -98,11 +59,18 @@ class Viari::FollowUpFunnelService
 
   def build_cards(convs, last_msgs, last_team_msgs, filters)
     opts = {
-      min_hours: (filters[:min_hours].presence || 24).to_f,
-      basis: filters[:basis].presence || 'team_message',
+      min_hours: resolve_min_hours(filters),
+      basis: filters[:basis].presence || 'last_activity',
       direction: filters[:direction].presence || 'all'
     }
     convs.filter_map { |conv| serialize_card(conv, last_msgs[conv.id], last_team_msgs[conv.id], opts) }
+  end
+
+  def resolve_min_hours(filters)
+    return filters[:min_hours].to_f if filters[:min_hours].present?
+    return 0.0 if filters[:last_activity_before].present?
+
+    24.0
   end
 
   def serialize_card(conv, last_msg, last_team_msg, opts)
@@ -110,13 +78,13 @@ class Viari::FollowUpFunnelService
     last_type = last_msg&.message_type&.to_s
     return nil if hours[:ref] < opts[:min_hours] || !matches_direction?(opts[:direction], last_type)
 
-    card_base(conv).merge(card_metrics(last_msg, hours[:activity], hours[:team], hours[:ref]))
+    card_base(conv).merge(card_metrics(last_msg, hours))
   end
 
   def compute_hours(conv, last_msg, last_team_msg, basis)
-    activity = hours_since(last_msg&.created_at || conv.last_activity_at)
+    activity = hours_since(conv.last_activity_at || last_msg&.created_at)
     team = hours_since(last_team_msg&.created_at || conv.last_activity_at)
-    { activity: activity, team: team, ref: basis == 'last_activity' ? activity : team }
+    { activity: activity, team: team, ref: basis == 'team_message' ? team : activity }
   end
 
   def matches_direction?(direction, last_type)
@@ -130,6 +98,7 @@ class Viari::FollowUpFunnelService
     contact_fields(conv.contact).merge(
       'conversationId' => conv.display_id, 'internalConversationId' => conv.id,
       'status' => conv.status.to_s, 'inboxId' => conv.inbox_id, 'inboxName' => conv.inbox&.name,
+      'teamId' => conv.team_id, 'teamName' => conv.team&.name,
       'assigneeId' => conv.assignee_id, 'assigneeName' => conv.assignee&.name,
       'labels' => conv.cached_label_list_array, 'lastActivityAt' => conv.last_activity_at&.iso8601
     )
@@ -143,13 +112,25 @@ class Viari::FollowUpFunnelService
     }
   end
 
-  def card_metrics(last_msg, hours_activity, hours_team, ref_hours)
+  def card_metrics(last_msg, hours)
     last_type = last_msg&.message_type&.to_s
     {
-      'bucket' => bucket_for_hours(ref_hours), 'horasSemAtividade' => hours_activity,
-      'horasSemMsgEquipe' => hours_team, 'horasReferencia' => ref_hours,
+      'bucket' => bucket_for_hours(hours[:ref]), 'horasSemAtividade' => hours[:activity],
+      'horasSemMsgEquipe' => hours[:team], 'horasReferencia' => hours[:ref],
       'ultimaMsgTipo' => last_type, 'ultimaMsgConteudo' => last_msg&.content.to_s.truncate(200).presence,
       'aguardandoEquipe' => last_type == 'incoming'
+    }
+  end
+
+  def serialize_message(msg)
+    {
+      'id' => msg.id,
+      'content' => msg.content.to_s,
+      'messageType' => msg.message_type.to_s,
+      'private' => msg.private?,
+      'senderName' => msg.sender&.name,
+      'attachmentsCount' => msg.attachments.size,
+      'createdAt' => msg.created_at.iso8601
     }
   end
 
@@ -173,10 +154,10 @@ class Viari::FollowUpFunnelService
       l['title'] if DEFAULT_EXCLUDED_PATTERNS.any? { |pat| l['title'].downcase.include?(pat) }
     end
     {
-      'labels' => labels,
-      'defaultExcludedLabels' => default_excluded,
+      'labels' => labels, 'defaultExcludedLabels' => default_excluded,
       'agents' => @account.users.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } },
-      'inboxes' => @account.inboxes.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } }
+      'inboxes' => @account.inboxes.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } },
+      'teams' => @account.teams.order(:name).pluck(:id, :name).map { |id, name| { 'id' => id, 'name' => name } }
     }
   end
 end
