@@ -34,7 +34,7 @@ class Psr::Copilot::ViariContextService
     return if Ryze::GroupConversations.group?(@conversation)
 
     configuration = Viari::Configuration.for(@account)
-    return unless configuration&.actor_for(@user).present?
+    return if configuration&.actor_for(@user).blank?
     return unless Viari::ContactLink.exists?(contact_id: @contact.id)
 
     configuration
@@ -51,7 +51,8 @@ class Psr::Copilot::ViariContextService
   end
 
   def fetch_summary(client, customer_id)
-    _status, response = client.get('resumo_comercial', 'clienteId' => customer_id)
+    query = { 'clienteId' => customer_id }
+    _status, response = client.get('resumo_comercial', query)
     return empty_result unless response.is_a?(Hash) && response['ok'] && response['data'].is_a?(Hash)
 
     summary_text = format_summary(response['data'])
