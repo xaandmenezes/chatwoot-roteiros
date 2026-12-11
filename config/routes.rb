@@ -300,6 +300,11 @@ Rails.application.routes.draw do
                 post :extract
                 post :apply
               end
+              resource :psr_copilot, only: [:show], controller: :psr_copilot do
+                post :messages, action: :create_message
+                delete 'threads/:thread_id', action: :destroy_thread
+                post :private_note, action: :create_private_note
+              end
             end
             member do
               post :mute

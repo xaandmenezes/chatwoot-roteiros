@@ -39,17 +39,23 @@ const { isEnterprise } = useConfig();
 
 const replyMode = useMapGetter('draftMessages/getReplyEditorMode');
 const currentAccountId = useMapGetter('getCurrentAccountId');
+const getAccount = useMapGetter('accounts/getAccount');
 const isFeatureEnabledonAccount = useMapGetter(
   'accounts/isFeatureEnabledonAccount'
 );
 
+const isPsrCopilotEnabled = computed(() =>
+  Boolean(getAccount.value?.(currentAccountId.value)?.psr_ai_copilot_enabled)
+);
+
 const isCopilotAvailable = computed(() =>
   Boolean(
-    isEnterprise &&
-      isFeatureEnabledonAccount.value?.(
-        currentAccountId.value,
-        FEATURE_FLAGS.CAPTAIN
-      )
+    isPsrCopilotEnabled.value ||
+      (isEnterprise &&
+        isFeatureEnabledonAccount.value?.(
+          currentAccountId.value,
+          FEATURE_FLAGS.CAPTAIN
+        ))
   )
 );
 

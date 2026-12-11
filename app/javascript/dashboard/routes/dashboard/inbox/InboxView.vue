@@ -19,6 +19,7 @@ import InboxEmptyState from './InboxEmptyState.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import ConversationSidebar from 'dashboard/components/widgets/conversation/ConversationSidebar.vue';
 import ViariActionSheet from 'dashboard/components/widgets/conversation/viari/ViariActionSheet.vue';
+import PsrCopilotActionSheet from 'dashboard/components/widgets/conversation/psrCopilot/PsrCopilotActionSheet.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -243,6 +244,10 @@ onMounted(async () => {
           :current-chat="currentChat"
         />
         <ViariActionSheet v-if="currentChat.id" :current-chat="currentChat" />
+        <PsrCopilotActionSheet
+          v-if="currentChat.id"
+          :current-chat="currentChat"
+        />
       </div>
     </div>
   </div>
