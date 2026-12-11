@@ -554,6 +554,9 @@ Rails.application.routes.draw do
             resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings do
               post :viari_users
             end
+            resource :psr_ai_settings, only: [:show, :update], controller: :psr_ai_settings do
+              post :test_connection
+            end
             resource :stripe, controller: 'stripe', only: [:show, :destroy] do
               post :auth
               get :customer

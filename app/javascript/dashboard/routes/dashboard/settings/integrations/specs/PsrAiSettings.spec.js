@@ -1,0 +1,242 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { createI18n } from 'vue-i18n';
+import enPsrAi from 'dashboard/i18n/locale/en/psrAi.json';
+import ptBrPsrAi from 'dashboard/i18n/locale/pt_BR/psrAi.json';
+import PsrAiSettings from '../PsrAiSettings.vue';
+
+vi.mock('dashboard/composables/useAccount', () => ({
+  useAccount: () => ({
+    accountId: { value: 7 },
+  }),
+}));
+
+const createI18nPlugin = (locale = 'pt_BR') =>
+  createI18n({
+    legacy: false,
+    locale,
+    fallbackLocale: 'en',
+    messages: {
+      en: {
+        ...enPsrAi,
+        INTEGRATION_SETTINGS: { HEADER: 'Integrations' },
+      },
+      pt_BR: {
+        ...ptBrPsrAi,
+        INTEGRATION_SETTINGS: { HEADER: 'Integrações' },
+      },
+    },
+  });
+
+const mountSettings = (locale = 'pt_BR') =>
+  mount(PsrAiSettings, {
+    global: {
+      plugins: [createI18nPlugin(locale)],
+      stubs: {
+        SettingsLayout: {
+          template: '<div><slot name="header" /><slot name="body" /></div>',
+        },
+        BaseSettingsHeader: {
+          props: ['title', 'description'],
+          template:
+            '<header><h1>{{ title }}</h1><p>{{ description }}</p></header>',
+        },
+      },
+    },
+  });
+
+const BASE_RESPONSE = {
+  providers: [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'OpenAI Principal',
+      provider_type: 'openai',
+      base_url: 'https://api.openai.com/v1',
+      default_model: 'gpt-6-luna',
+      enabled: true,
+      has_api_key: true,
+    },
+  ],
+  routing: {
+    composer: {
+      provider_id: '11111111-1111-4111-8111-111111111111',
+      model: '',
+      fallback_provider_id: '',
+      fallback_model: '',
+    },
+    travel_dates: {
+      provider_id: '',
+      model: '',
+      fallback_provider_id: '',
+      fallback_model: '',
+    },
+    copilot: {
+      provider_id: '',
+      model: '',
+      fallback_provider_id: '',
+      fallback_model: '',
+    },
+  },
+  features: ['composer', 'travel_dates', 'copilot'],
+  provider_types: ['openai_compatible', 'openai', 'gemini', 'anthropic'],
+  default_base_urls: {
+    openai_compatible: '',
+    openai: 'https://api.openai.com/v1',
+    gemini: 'https://generativelanguage.googleapis.com/v1beta',
+    anthropic: 'https://api.anthropic.com',
+  },
+};
+
+describe('PsrAiSettings', () => {
+  const axiosMock = {
+    get: vi.fn(),
+    patch: vi.fn(),
+    post: vi.fn(),
+  };
+
+  beforeEach(() => {
+    axiosMock.get.mockReset();
+    axiosMock.patch.mockReset();
+    axiosMock.post.mockReset();
+    window.axios = axiosMock;
+  });
+
+  afterEach(() => {
+    delete window.axios;
+  });
+
+  it('loads saved providers, adds a second custom provider, configures fallback routing, and saves', async () => {
+    axiosMock.get.mockResolvedValue({ data: BASE_RESPONSE });
+    axiosMock.patch.mockImplementation(async (_url, payload) => ({
+      data: {
+        ...BASE_RESPONSE,
+        providers: payload.providers.map(p => ({
+          ...p,
+          has_api_key: true,
+        })),
+        routing: payload.routing,
+      },
+    }));
+
+    const wrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Provedores de IA (PSR)');
+    expect(wrapper.findAll('[data-testid="provider-card"]')).toHaveLength(1);
+    expect(wrapper.text()).toContain('Chave salva');
+
+    await wrapper.get('[data-testid="add-provider-button"]').trigger('click');
+    const cards = wrapper.findAll('[data-testid="provider-card"]');
+    expect(cards).toHaveLength(2);
+
+    const secondCard = cards[1];
+    await secondCard
+      .get('[data-testid="provider-name-input"]')
+      .setValue('OpenRouter Backup');
+    await secondCard
+      .get('[data-testid="provider-url-input"]')
+      .setValue('https://openrouter.ai/api/v1');
+    await secondCard
+      .get('[data-testid="provider-model-input"]')
+      .setValue('google/gemini-2.5-flash');
+    await secondCard
+      .get('[data-testid="provider-key-input"]')
+      .setValue('sk-or-secret');
+
+    const fallbackSelect = wrapper.get(
+      '[data-testid="routing-composer-fallback"]'
+    );
+    const fallbackOptions = fallbackSelect.findAll('option');
+    const secondProviderId = fallbackOptions[1].element.value;
+    await fallbackSelect.setValue(secondProviderId);
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(axiosMock.patch).toHaveBeenCalledTimes(1);
+    const [, sentPayload] = axiosMock.patch.mock.calls[0];
+    expect(sentPayload.providers).toHaveLength(2);
+    expect(sentPayload.providers[0].api_key).toBe('');
+    expect(sentPayload.providers[1]).toMatchObject({
+      name: 'OpenRouter Backup',
+      provider_type: 'openai_compatible',
+      base_url: 'https://openrouter.ai/api/v1',
+      default_model: 'google/gemini-2.5-flash',
+      api_key: 'sk-or-secret',
+    });
+    expect(sentPayload.routing.composer.fallback_provider_id).toBe(
+      secondProviderId
+    );
+    expect(wrapper.get('[data-testid="psr-ai-status"]').text()).toBe(
+      ptBrPsrAi.PSR_AI.SAVED
+    );
+  });
+
+  it('auto-fills default base URL when changing protocol from empty and tests connection', async () => {
+    axiosMock.get.mockResolvedValue({
+      data: { ...BASE_RESPONSE, providers: [] },
+    });
+    axiosMock.post.mockResolvedValue({
+      data: {
+        ok: true,
+        latency_ms: 315,
+        model: 'gemini-2.5-flash',
+        provider_type: 'gemini',
+      },
+    });
+
+    const wrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    await wrapper.get('[data-testid="add-provider-button"]').trigger('click');
+    const card = wrapper.get('[data-testid="provider-card"]');
+
+    await card.get('[data-testid="provider-type-select"]').setValue('gemini');
+    expect(card.get('[data-testid="provider-url-input"]').element.value).toBe(
+      'https://generativelanguage.googleapis.com/v1beta'
+    );
+
+    await card
+      .get('[data-testid="provider-model-input"]')
+      .setValue('gemini-2.5-flash');
+    await card
+      .get('[data-testid="provider-key-input"]')
+      .setValue('gm-test-key');
+
+    await card.get('[data-testid="test-provider-button"]').trigger('click');
+    await flushPromises();
+
+    expect(axiosMock.post).toHaveBeenCalledWith(
+      expect.stringContaining('integrations/psr_ai_settings/test_connection'),
+      expect.objectContaining({
+        provider_type: 'gemini',
+        base_url: 'https://generativelanguage.googleapis.com/v1beta',
+        default_model: 'gemini-2.5-flash',
+        api_key: 'gm-test-key',
+      })
+    );
+    expect(card.get('[data-testid="provider-test-status"]').text()).toContain(
+      '315 ms'
+    );
+  });
+
+  it('clears routing references when removing a routed provider', async () => {
+    axiosMock.get.mockResolvedValue({ data: BASE_RESPONSE });
+
+    const wrapper = mountSettings('en');
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="routing-composer-primary"]').element.value
+    ).toBe('11111111-1111-4111-8111-111111111111');
+
+    await wrapper
+      .get('[data-testid="remove-provider-button"]')
+      .trigger('click');
+
+    expect(wrapper.findAll('[data-testid="provider-card"]')).toHaveLength(0);
+    expect(
+      wrapper.get('[data-testid="routing-composer-primary"]').element.value
+    ).toBe('');
+  });
+});

@@ -63,6 +63,15 @@ export default {
           },
         },
         {
+          path: 'psr_ai',
+          component: () => import('./PsrAiSettings.vue'),
+          name: 'settings_integrations_psr_ai',
+          meta: {
+            permissions: ['administrator'],
+            featureFlag: FEATURE_FLAGS.INTEGRATIONS,
+          },
+        },
+        {
           path: 'dashboard_apps',
           component: DashboardApps,
           name: 'settings_integrations_dashboard_apps',
