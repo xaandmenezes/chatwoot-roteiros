@@ -1,0 +1,62 @@
+{
+  "PSR_COPILOT": {
+    "TITLE": "PSR Copilot",
+    "SUBTITLE": "Private AI assistant for this conversation",
+    "TAB_TOOLTIP": "PSR Copilot",
+    "EXPAND": "Expand panel",
+    "COLLAPSE": "Collapse panel",
+    "NEW_THREAD": "New chat",
+    "DELETE_THREAD": "Delete chat",
+    "THREAD_SELECTOR_LABEL": "Conversation history",
+    "LOADING": "Loading Copilot...",
+    "THINKING": "Analyzing conversation...",
+    "EMPTY_TITLE": "How can I help with this conversation?",
+    "EMPTY_DESCRIPTION": "Ask a question or pick a quick prompt. Context includes messages, local audio transcripts, contact attributes, and read-only Viari summary when linked.",
+    "INPUT_PLACEHOLDER": "Ask about this conversation, audio messages, or draft a reply...",
+    "SEND": "Send",
+    "QUICK_PROMPTS_LABEL": "Quick prompts",
+    "QUICK_PROMPTS": {
+      "SUMMARIZE_INTERESTS": "Summarize conversation & interests",
+      "SUGGEST_REPLY": "Suggest next reply",
+      "EXTRACT_TRAVEL_DATES": "Extract travel dates",
+      "SHIFT_HANDOFF": "Prepare shift handoff note"
+    },
+    "CONTEXT_BADGES": {
+      "VIARI_LINKED": "Viari linked",
+      "DATES_SAVED": "Travel dates saved",
+      "AUDIO_COUNT": "{count} audio transcript(s) read",
+      "VIARI_USED": "Viari context used"
+    },
+    "ROLES": {
+      "AGENT": "You",
+      "ASSISTANT": "PSR Copilot"
+    },
+    "ACTIONS": {
+      "SUGGESTED_REPLY_TITLE": "Suggested customer reply",
+      "INSERT_IN_COMPOSER": "Insert into composer",
+      "INSERTED_TOAST": "Reply draft inserted into composer. Review before sending.",
+      "PRIVATE_NOTE_TITLE": "Private note draft",
+      "SAVE_PRIVATE_NOTE": "Save as private note",
+      "SAVING_PRIVATE_NOTE": "Saving...",
+      "PRIVATE_NOTE_SAVED": "Private note saved",
+      "PRIVATE_NOTE_SAVED_TOAST": "Private note added to the conversation.",
+      "PRIVATE_NOTE_ERROR": "Could not save the private note.",
+      "TRAVEL_DATES_TITLE": "Suggested travel dates",
+      "TRAVEL_DATES_CONFLICT_TITLE": "Travel dates differ from contact",
+      "ARRIVAL_LABEL": "Arrival Date",
+      "DEPARTURE_LABEL": "End of Trip",
+      "INTERESTS_LABEL": "Identified interests",
+      "APPLY_TRAVEL_DATES": "Apply dates to contact",
+      "APPLYING_TRAVEL_DATES": "Applying...",
+      "TRAVEL_DATES_APPLIED": "Dates applied",
+      "TRAVEL_DATES_APPLIED_TOAST": "Contact travel dates updated.",
+      "TRAVEL_DATES_ERROR": "Could not update travel dates."
+    },
+    "ERRORS": {
+      "NOT_CONFIGURED": "No AI provider is configured for the PSR Copilot. Configure one under Settings > Integrations > AI Providers (PSR).",
+      "LOAD_FAILED": "Could not load PSR Copilot history.",
+      "SEND_FAILED": "Could not generate a response from the AI provider.",
+      "DELETE_FAILED": "Could not delete this Copilot chat."
+    }
+  }
+}

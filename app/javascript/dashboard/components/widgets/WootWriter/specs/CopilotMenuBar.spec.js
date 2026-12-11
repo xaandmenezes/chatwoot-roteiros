@@ -9,6 +9,7 @@ const testState = vi.hoisted(() => ({
   isEnterprise: false,
   replyMode: null,
   currentAccountId: null,
+  getAccount: null,
   isFeatureEnabledonAccount: null,
 }));
 
@@ -25,6 +26,10 @@ vi.mock('dashboard/composables/store', async () => {
   const { ref: createRef } = await import('vue');
   testState.replyMode = createRef('reply');
   testState.currentAccountId = createRef(1);
+  testState.getAccount = createRef(() => ({
+    id: 1,
+    psr_ai_copilot_enabled: false,
+  }));
   testState.isFeatureEnabledonAccount = createRef(() => false);
 
   return {
@@ -33,6 +38,7 @@ vi.mock('dashboard/composables/store', async () => {
         return testState.replyMode;
       }
       if (key === 'getCurrentAccountId') return testState.currentAccountId;
+      if (key === 'accounts/getAccount') return testState.getAccount;
       if (key === 'accounts/isFeatureEnabledonAccount') {
         return testState.isFeatureEnabledonAccount;
       }
@@ -75,6 +81,10 @@ describe('CopilotMenuBar', () => {
     testState.isEnterprise = false;
     testState.replyMode.value = REPLY_EDITOR_MODES.REPLY;
     testState.currentAccountId.value = 1;
+    testState.getAccount.value = () => ({
+      id: 1,
+      psr_ai_copilot_enabled: false,
+    });
     testState.isFeatureEnabledonAccount.value = () => false;
   });
 
@@ -137,6 +147,32 @@ describe('CopilotMenuBar', () => {
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
     );
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+    );
+
+    const askCopilotButton = wrapper
+      .findAll('button')
+      .find(
+        button =>
+          button.text().trim() ===
+          'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+      );
+    await askCopilotButton.trigger('click');
+
+    expect(wrapper.emitted('executeCopilotAction')).toEqual([['ask_copilot']]);
+  });
+
+  it('shows ask_copilot on Community when psr_ai_copilot_enabled is true', async () => {
+    testState.isEnterprise = false;
+    testState.getAccount.value = () => ({
+      id: 1,
+      psr_ai_copilot_enabled: true,
+    });
+
+    const wrapper = mountMenu();
+    const labels = getButtonLabels(wrapper);
+
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
     );

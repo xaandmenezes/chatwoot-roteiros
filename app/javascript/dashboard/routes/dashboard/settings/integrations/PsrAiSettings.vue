@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useStore } from 'vuex';
 import ApiClient from 'dashboard/api/ApiClient';
 import { useAccount } from 'dashboard/composables/useAccount';
 import NextButton from 'dashboard/components-next/button/Button.vue';
@@ -27,6 +28,7 @@ const api = new ApiClient('integrations/psr_ai_settings', {
 });
 const { accountId } = useAccount();
 const { t } = useI18n();
+const store = useStore();
 
 const providers = ref([]);
 const providerTypes = ref([...DEFAULT_PROVIDER_TYPES]);
@@ -303,6 +305,10 @@ const saveSettings = async () => {
     const { data } = await window.axios.patch(api.url, payload);
     if (originalAccount === currentContext.value) {
       applyLoadedSettings(data);
+      store?.dispatch?.('accounts/get', {
+        accountId: accountId.value,
+        silent: true,
+      });
     }
     statusMessage.value = t('PSR_AI.SAVED');
   } catch (error) {
