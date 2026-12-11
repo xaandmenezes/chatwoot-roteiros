@@ -63,9 +63,7 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
       interests: extraction[:interests]
     )
 
-    if %i[updated unchanged].include?(update_result[:status])
-      return applied_payload(extraction, extracted, existing, update_result)
-    end
+    return applied_payload(extraction, extracted, existing, update_result) if %i[updated unchanged].include?(update_result[:status])
 
     suggestion_payload(
       extraction,

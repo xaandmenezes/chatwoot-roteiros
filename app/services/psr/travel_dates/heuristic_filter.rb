@@ -2,7 +2,7 @@ class Psr::TravelDates::HeuristicFilter
   MONTHS_PATTERN = /\b(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/i
 
   PATTERNS = [
-    /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/,
+    %r{\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b},
     /\b20\d{2}-\d{2}-\d{2}\b/,
     MONTHS_PATTERN,
     /\bdias?\s+\d{1,2}\b/i,

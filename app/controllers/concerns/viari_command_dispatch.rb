@@ -22,9 +22,7 @@ module ViariCommandDispatch
 
   def command_payload(action)
     data = params.fetch(:dados, ActionController::Parameters.new).permit(*Viari::CommandContracts::COMMANDS.fetch(action)).to_h
-    if action == 'reserva_editar' && data['cancelamentoParcial'].is_a?(Hash)
-      data['cancelamentoParcial']['chaveOperacao'] = idempotency_key
-    end
+    data['cancelamentoParcial']['chaveOperacao'] = idempotency_key if action == 'reserva_editar' && data['cancelamentoParcial'].is_a?(Hash)
     data
   end
 

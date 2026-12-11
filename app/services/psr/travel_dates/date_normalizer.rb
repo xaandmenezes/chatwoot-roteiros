@@ -37,9 +37,7 @@ class Psr::TravelDates::DateNormalizer
     start_date = parse(data_de_chegada)
     end_date = parse(fim_da_viagem)
 
-    if start_date && end_date && end_date < start_date
-      return { data_de_chegada: nil, fim_da_viagem: nil, coherent: false }
-    end
+    return { data_de_chegada: nil, fim_da_viagem: nil, coherent: false } if start_date && end_date && end_date < start_date
 
     { data_de_chegada: start_date, fim_da_viagem: end_date, coherent: true }
   end

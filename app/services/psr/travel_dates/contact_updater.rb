@@ -57,7 +57,7 @@ class Psr::TravelDates::ContactUpdater
       return build_response(:conflict, conflicts: conflicts, incoming: incoming, existing: state[:existing], custom_attributes: state[:custom])
     end
 
-    changes = incoming.select { |key, value| state[:existing][key] != value }
+    changes = incoming.reject { |key, value| state[:existing][key] == value }
     return build_response(:unchanged, existing: state[:existing], custom_attributes: state[:custom]) if changes.empty?
     unless resulting_coherent?(state[:existing], changes)
       return build_response(:invalid, reason: :incoherent_dates, existing: state[:existing], custom_attributes: state[:custom])
