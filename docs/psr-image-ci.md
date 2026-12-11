@@ -13,5 +13,9 @@ PRs para `develop`, pushes em `develop` e PRs para `prod` seguem **sem build de 
 
 - O [docker-compose.dokploy.yml](../docker-compose.dokploy.yml) usa `ghcr.io/xaandmenezes/chatwoot-roteiros:${CHATWOOT_IMAGE_TAG:-prod}` com `pull_policy: always` e não possui bloco `build`, evitando compilação na VPS ou no Mac.
 - Por padrão, o deploy puxa a tag `:prod`.
+- **Disparo automático após o push da imagem:** mantenha `autoDeploy` desativado no compose `chatwoot` no Dokploy (evita corrida de puxar a imagem antiga antes do build terminar). Ao finalizar o push da tag `:prod`, o próprio [.github/workflows/release_psr_image.yml](../.github/workflows/release_psr_image.yml) dispara `POST /api/compose.redeploy` usando os GitHub Secrets:
+  - `DOKPLOY_URL`
+  - `DOKPLOY_API_KEY`
+  - `DOKPLOY_CHATWOOT_COMPOSE_ID`
 - Para fixar uma versão ou fazer rollback, defina `CHATWOOT_IMAGE_TAG=<SHA completo anterior>` nas variáveis de ambiente do Dokploy e reimplante.
-- Após o deploy, confira a versão ativa, `/health` do Rails e o processamento do Sidekiq.
+- Após o deploy, confira a versão ativa (`org.opencontainers.image.revision`), `/health` do Rails e o processamento do Sidekiq.

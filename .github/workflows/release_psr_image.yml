@@ -72,3 +72,35 @@ jobs:
             printf "Tags: \`%s\`\n\n" "${{ steps.meta.outputs.tags }}"
             printf "Digest: \`%s\`\n" "${{ steps.build.outputs.digest }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Trigger Dokploy redeploy
+        if: github.ref == 'refs/heads/prod'
+        shell: bash
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_CHATWOOT_COMPOSE_ID: ${{ secrets.DOKPLOY_CHATWOOT_COMPOSE_ID }}
+        run: |
+          set -euo pipefail
+
+          missing=()
+          [ -n "${DOKPLOY_URL}" ] || missing+=("DOKPLOY_URL")
+          [ -n "${DOKPLOY_API_KEY}" ] || missing+=("DOKPLOY_API_KEY")
+          [ -n "${DOKPLOY_CHATWOOT_COMPOSE_ID}" ] || missing+=("DOKPLOY_CHATWOOT_COMPOSE_ID")
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Secrets for Dokploy redeploy: ${missing[*]}"
+            exit 1
+          fi
+
+          base_url="${DOKPLOY_URL%/}"
+          payload=$(jq -nc --arg id "${DOKPLOY_CHATWOOT_COMPOSE_ID}" '{composeId: $id}')
+
+          response=$(curl --fail-with-body -sS --max-time 30 -X POST \
+            -H "x-api-key: ${DOKPLOY_API_KEY}" \
+            -H "content-type: application/json" \
+            -d "${payload}" \
+            "${base_url}/api/compose.redeploy")
+
+          echo "Dokploy redeploy triggered: ${response}"
+          printf "\nDokploy redeploy: queued for compose \`%s\`.\n" "${DOKPLOY_CHATWOOT_COMPOSE_ID}" >> "$GITHUB_STEP_SUMMARY"
