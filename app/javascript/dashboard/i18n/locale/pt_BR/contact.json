@@ -61,6 +61,15 @@
       "CONTACT_LABELS": "Etiquetas de contato",
       "PREVIOUS_CONVERSATIONS": "Conversas anteriores",
       "NO_RECORDS_FOUND": "Nenhum atributo encontrado"
+    },
+    "TRAVEL_DATES": {
+      "ARRIVAL_LABEL": "Data de Chegada",
+      "DEPARTURE_LABEL": "Fim da Viagem",
+      "RANGE": "Viagem: {start} – {end}",
+      "ARRIVAL_ONLY": "Chegada: {date}",
+      "DEPARTURE_ONLY": "Saída: {date}",
+      "HEADER_ARRIVAL_ONLY": "Cheg. {date}",
+      "HEADER_DEPARTURE_ONLY": "Saída {date}"
     }
   },
   "EDIT_CONTACT": {
