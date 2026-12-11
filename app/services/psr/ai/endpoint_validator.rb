@@ -11,16 +11,20 @@ class Psr::Ai::EndpointValidator
   end
 
   def self.same_origin?(url_a, url_b)
-    return false if url_a.blank? || url_b.blank?
-
-    uri_a = URI.parse(url_a.to_s.strip)
-    uri_b = URI.parse(url_b.to_s.strip)
-    uri_a.scheme&.downcase == uri_b.scheme&.downcase &&
-      uri_a.host&.downcase == uri_b.host&.downcase &&
-      uri_a.port == uri_b.port
-  rescue URI::InvalidURIError
-    false
+    origin_a = origin_tuple(url_a)
+    origin_b = origin_tuple(url_b)
+    origin_a.present? && origin_a == origin_b
   end
+
+  def self.origin_tuple(raw_url)
+    return if raw_url.blank?
+
+    uri = URI.parse(raw_url.to_s.strip)
+    [uri.scheme.to_s.downcase, uri.host.to_s.downcase, uri.port]
+  rescue URI::InvalidURIError
+    nil
+  end
+  private_class_method :origin_tuple
 
   def initialize(raw_url, resolve_dns: true)
     @raw_url = raw_url.to_s.strip

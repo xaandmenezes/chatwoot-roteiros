@@ -94,11 +94,11 @@ class Psr::Ai::SettingsPayloadNormalizer
   end
 
   def normalize_routing(raw, persisted_providers)
-    valid_ids = persisted_providers.each_with_object({}) { |item, acc| acc[item['id']] = true }
+    valid_ids = persisted_providers.index_by { |item| item['id'] }
     routing_hash = raw.is_a?(Hash) ? raw : {}
 
-    @features.each_with_object({}) do |feature, acc|
-      acc[feature] = normalize_feature_route(routing_hash[feature], valid_ids)
+    @features.index_with do |feature|
+      normalize_feature_route(routing_hash[feature], valid_ids)
     end
   end
 

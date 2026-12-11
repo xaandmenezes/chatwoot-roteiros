@@ -111,13 +111,17 @@ RSpec.describe Psr::Ai::Client do
       allow(mock_chat).to receive(:ask).and_raise(StandardError, 'Unauthorized token sk-secret-primary-token')
 
       client = described_class.new(account: account, feature: 'composer', providers: [primary_provider])
+      raised_error = nil
 
-      expect do
+      begin
         client.chat(messages: [{ role: 'user', content: 'Oi' }])
-      end.to raise_error(described_class::RequestError) do |error|
-        expect(error.message).to include('[REDACTED]')
-        expect(error.message).not_to include('sk-secret-primary-token')
+      rescue described_class::RequestError => e
+        raised_error = e
       end
+
+      expect(raised_error).to be_a(described_class::RequestError)
+      expect(raised_error.message).to include('[REDACTED]')
+      expect(raised_error.message).not_to include('sk-secret-primary-token')
     end
   end
 end
