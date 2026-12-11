@@ -18,6 +18,9 @@ import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 const store = useStore();
 const getters = useStoreGetters();
 const { replaceInstallationName } = useBranding();
+const { t } = useI18n();
+const router = useRouter();
+const { accountId } = useAccount();
 
 const searchQuery = ref('');
 const uiFlags = getters['integrations/getUIFlags'];
@@ -25,6 +28,35 @@ const uiFlags = getters['integrations/getUIFlags'];
 const integrationList = computed(
   () => getters['integrations/getAppIntegrations'].value
 );
+
+const PSR_AI_SEARCH_TERMS = [
+  'ia',
+  'ai',
+  'llm',
+  'psr',
+  'openai',
+  'gemini',
+  'anthropic',
+  'openrouter',
+  'provedor',
+  'provider',
+];
+
+const showViariCard = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  return !query || 'viari'.includes(query);
+});
+
+const showPsrAiCard = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+  if (!query) return true;
+  return (
+    t('PSR_AI.TITLE').toLowerCase().includes(query) ||
+    PSR_AI_SEARCH_TERMS.some(
+      term => term.includes(query) || query.includes(term)
+    )
+  );
+});
 
 const filteredIntegrationList = computed(() => {
   const query = searchQuery.value.trim();
@@ -35,10 +67,6 @@ const filteredIntegrationList = computed(() => {
 onMounted(() => {
   store.dispatch('integrations/get');
 });
-
-const { t } = useI18n();
-const router = useRouter();
-const { accountId } = useAccount();
 
 usePageCommands(() =>
   recordCommands({
@@ -80,7 +108,8 @@ usePageCommands(() =>
           v-if="
             !filteredIntegrationList.length &&
             searchQuery &&
-            !'viari'.includes(searchQuery.toLowerCase())
+            !showViariCard &&
+            !showPsrAiCard
           "
           class="flex-1 flex items-center justify-center py-20 text-center text-body-main !text-base text-n-slate-11"
         >
@@ -91,11 +120,39 @@ usePageCommands(() =>
           class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           <router-link
-            v-if="!searchQuery || 'viari'.includes(searchQuery.toLowerCase())"
+            v-if="showViariCard"
             :to="{ name: 'settings_integrations_viari', params: { accountId } }"
             class="rounded-lg border border-n-weak p-4"
           >
             {{ t('VIARI.TITLE') }}
+          </router-link>
+          <router-link
+            v-if="showPsrAiCard"
+            :to="{
+              name: 'settings_integrations_psr_ai',
+              params: { accountId },
+            }"
+            data-testid="psr-ai-integration-card"
+            class="flex flex-col flex-1 gap-2 p-4 m-px outline outline-n-container outline-1 bg-n-card rounded-xl hover:outline-n-brand transition-colors"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span
+                  class="flex size-10 items-center justify-center rounded-md border border-n-weak bg-n-violet-3 text-n-violet-11"
+                >
+                  <span class="i-lucide-sparkles size-5" aria-hidden="true" />
+                </span>
+                <span class="text-heading-3 text-n-slate-12">
+                  {{ t('PSR_AI.TITLE') }}
+                </span>
+              </div>
+              <span class="text-xs font-medium text-n-brand">
+                {{ t('PSR_AI.CONFIGURE') }}
+              </span>
+            </div>
+            <p class="m-0 text-n-slate-11 text-body-main">
+              {{ t('PSR_AI.CARD_DESCRIPTION') }}
+            </p>
           </router-link>
           <IntegrationItem
             v-for="item in filteredIntegrationList"
