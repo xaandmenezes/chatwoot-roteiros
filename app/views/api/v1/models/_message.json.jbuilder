@@ -8,7 +8,8 @@ json.merge! message.historical_event_data if message.historical_import?
 json.content_type message.content_type
 json.status message.status
 json.content_attributes message.content_attributes
-json.additional_attributes message.additional_attributes.slice('ryze_edited_at') if message.additional_attributes&.key?('ryze_edited_at')
+public_metadata = message.additional_attributes&.slice('ryze_edited_at', 'scheduled_message_id')
+json.additional_attributes public_metadata if public_metadata.present?
 json.created_at message.created_at.to_i
 json.private message.private
 json.source_id message.source_id

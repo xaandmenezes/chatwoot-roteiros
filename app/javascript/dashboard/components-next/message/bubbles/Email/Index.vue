@@ -13,7 +13,7 @@ import EmailMeta from './EmailMeta.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 
 import { useMessageContext } from '../../provider.js';
-import { MESSAGE_TYPES } from 'next/message/constants.js';
+import { MESSAGE_STATUS, MESSAGE_TYPES } from 'next/message/constants.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
 
 const {
@@ -24,6 +24,8 @@ const {
   contactSide,
   showingOriginal,
   isCaptainMessage,
+  isScheduled,
+  status,
 } = useMessageContext();
 
 const isExpandable = ref(false);
@@ -37,6 +39,12 @@ onMounted(() => {
 
 const isOutgoing = computed(() => messageType.value === MESSAGE_TYPES.OUTGOING);
 const isIncoming = computed(() => !isOutgoing.value);
+const isScheduledOutgoing = computed(
+  () =>
+    isOutgoing.value &&
+    Boolean(isScheduled?.value) &&
+    status?.value !== MESSAGE_STATUS.FAILED
+);
 
 const { hasTranslations, translationContent } = useTranslations(
   contentAttributes,
@@ -109,7 +117,8 @@ const handleSeeOriginal = () => {
     class="w-full"
     :class="{
       'bg-n-slate-4': isIncoming,
-      'bg-n-solid-blue': isOutgoing,
+      'bg-n-teal-4 border border-n-teal-6': isScheduledOutgoing,
+      'bg-n-solid-blue': isOutgoing && !isScheduledOutgoing,
     }"
     data-bubble-name="email"
   >
@@ -133,8 +142,10 @@ const handleSeeOriginal = () => {
           :class="{
             'bg-gradient-to-t from-n-slate-4 via-n-slate-4 via-20% to-transparent':
               isIncoming,
+            'bg-gradient-to-t from-n-teal-4 via-n-teal-4 via-20% to-transparent':
+              isScheduledOutgoing,
             'bg-gradient-to-t from-n-solid-blue via-n-solid-blue via-20% to-transparent':
-              isOutgoing,
+              isOutgoing && !isScheduledOutgoing,
           }"
         >
           <button

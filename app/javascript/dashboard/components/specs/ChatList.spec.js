@@ -165,4 +165,26 @@ describe('ChatList WhatsApp groups', () => {
       })
     );
   });
+
+  it('passes showAssignee as true on me and all tabs, and false on unassigned tab', async () => {
+    mounted = await mountList('/1/conversations');
+    const { wrapper } = mounted;
+
+    expect(wrapper.getComponent(ChatTypeTabs).props('activeTab')).toBe('me');
+    expect(wrapper.getComponent(ConversationList).props('showAssignee')).toBe(
+      true
+    );
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'unassigned');
+    await flushPromises();
+    expect(wrapper.getComponent(ConversationList).props('showAssignee')).toBe(
+      false
+    );
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'all');
+    await flushPromises();
+    expect(wrapper.getComponent(ConversationList).props('showAssignee')).toBe(
+      true
+    );
+  });
 });

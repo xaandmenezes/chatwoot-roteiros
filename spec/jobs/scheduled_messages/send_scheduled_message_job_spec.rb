@@ -57,6 +57,86 @@ RSpec.describe ScheduledMessages::SendScheduledMessageJob do
       end
     end
 
+    it 'confirms Ryze direct scheduled text when Ryze responds with direction sent without failure activity' do
+      channel_api = create(:channel_api, account: account)
+      bridge = create(:user, account: account)
+      chat_jid = '5511999999999@s.whatsapp.net'
+      conversation = create(:conversation, account: account, inbox: channel_api.inbox, additional_attributes: { 'whatsapp_jid' => chat_jid })
+      sm = create(:scheduled_message, conversation: conversation, author: user, content: 'teste da mensagem de teste',
+                                      scheduled_at: 1.minute.from_now)
+
+      with_modified_env(
+        RYZE_INSTANCE_NAME: 'test-instance', RYZE_WEBHOOK_SECRET: 'test-secret',
+        RYZE_EDIT_API_TOKEN: 'test-token', RYZE_INBOX_ID: channel_api.inbox.id.to_s,
+        RYZE_PILOT_CHAT_JID: chat_jid, RYZE_NATIVE_BRIDGE_USER_ID: bridge.id.to_s,
+        RYZE_EDIT_CONVERSATION_ID: conversation.reload.display_id.to_s
+      ) do
+        travel_to(5.minutes.from_now) do
+          perform_enqueued_jobs(only: EventDispatcherJob) do
+            described_class.perform_now(sm.id)
+          end
+        end
+
+        message = sm.reload.message
+        tracking_source = Ryze::OutboundMessageCorrelation.new(message).tracking_source
+        client = instance_double(Ryze::Client)
+        allow(Ryze::Client).to receive(:new).and_return(client)
+        ok_body = {
+          success: true,
+          status: 'sent',
+          data: {
+            messageId: '3EB0SCHED123', direction: 'sent', messageType: 'text',
+            source: tracking_source, content: 'teste da mensagem de teste', chat: { jid: chat_jid }
+          }
+        }.to_json
+        allow(client).to receive(:post).and_return(instance_double(Net::HTTPResponse, code: '200', body: ok_body))
+
+        Ryze::DeliverOutboundMessageJob.perform_now(message.id, 1)
+
+        expect(sm.reload).to have_attributes(status: 'sent', failure_reason: nil)
+        expect(message.reload).to have_attributes(status: 'sent', source_id: '3EB0SCHED123', external_error: nil)
+        expect(message.additional_attributes['scheduled_message_id']).to eq(sm.id)
+        expect(Ryze::OutboundDelivery.confirmed?(message)).to be(true)
+        expect(conversation.messages.activity.count).to eq(0)
+      end
+    end
+
+    it 'recovers scheduled message to sent when Ryze webhook confirms after a transient timeout' do
+      channel_api = create(:channel_api, account: account)
+      bridge = create(:user, account: account)
+      chat_jid = '5511999999999@s.whatsapp.net'
+      conversation = create(:conversation, account: account, inbox: channel_api.inbox, additional_attributes: { 'whatsapp_jid' => chat_jid })
+      sm = create(:scheduled_message, conversation: conversation, author: user, content: 'Timeout recovery', scheduled_at: 1.minute.from_now)
+
+      with_modified_env(
+        RYZE_INSTANCE_NAME: 'test-instance', RYZE_WEBHOOK_SECRET: 'test-secret',
+        RYZE_EDIT_API_TOKEN: 'test-token', RYZE_INBOX_ID: channel_api.inbox.id.to_s,
+        RYZE_PILOT_CHAT_JID: chat_jid, RYZE_NATIVE_BRIDGE_USER_ID: bridge.id.to_s,
+        RYZE_EDIT_CONVERSATION_ID: conversation.reload.display_id.to_s
+      ) do
+        travel_to(5.minutes.from_now) { described_class.perform_now(sm.id) }
+
+        message = sm.reload.message
+        client = instance_double(Ryze::Client)
+        allow(Ryze::Client).to receive(:new).and_return(client)
+        allow(client).to receive(:post).and_raise(Ryze::Client::ConnectionError)
+
+        Ryze::DeliverOutboundMessageJob.perform_now(message.id, 1)
+        expect(sm.reload).to have_attributes(status: 'failed', failure_reason: 'ryze_delivery_unknown')
+
+        tracking_source = Ryze::OutboundMessageCorrelation.new(message).tracking_source
+        webhook_event = instance_double(
+          Ryze::WebhookEvent,
+          source_id: '3EB0RECOVER1', tracking_source: tracking_source, content: 'Timeout recovery',
+          chat_ids: [chat_jid], message_type: 'text'
+        )
+        expect(Ryze::OutboundDelivery.confirm_event!(inbox: channel_api.inbox, event: webhook_event, pilot_chat_id: chat_jid)).to eq(:confirmed)
+
+        expect(message.reload).to have_attributes(status: 'sent', source_id: '3EB0RECOVER1', external_error: nil)
+        expect(sm.reload).to have_attributes(status: 'sent', failure_reason: nil, failed_at: nil)
+      end
+    end
+
     it 'delivers approved WhatsApp template scheduled messages via SendReplyJob' do
       channel_whatsapp = create(:channel_whatsapp, account: account, sync_templates: false, validate_provider_config: false)
       conversation = create(:conversation, account: account, inbox: channel_whatsapp.inbox)

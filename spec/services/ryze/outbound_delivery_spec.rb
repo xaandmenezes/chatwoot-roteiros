@@ -41,9 +41,9 @@ RSpec.describe Ryze::OutboundDelivery do
     Ryze::DeliverOutboundMessageJob.perform_now(message.id, 1)
   end
 
-  def successful_response
+  def successful_response(direction: 'outgoing')
     data = {
-      messageId: provider_id, direction: 'outgoing', messageType: 'text', source: tracking_source,
+      messageId: provider_id, direction: direction, messageType: 'text', source: tracking_source,
       content: content, chat: { jid: chat_id }
     }
     instance_double(Net::HTTPResponse, code: '200', body: { success: true, status: 'sent', data: data }.to_json)
@@ -61,6 +61,16 @@ RSpec.describe Ryze::OutboundDelivery do
     expect(message.sender).to eq(author)
     expect(message.status).to eq('sent')
     expect(JSON.generate(message.additional_attributes)).not_to include(tracking_source)
+  end
+
+  it 'confirms direct text delivery when Ryze responds with direction sent' do
+    expect(client).to receive(:post).once.and_return(successful_response(direction: 'sent'))
+
+    send_message
+
+    expect(message.reload).to have_attributes(source_id: provider_id, status: 'sent', external_error: nil)
+    expect(described_class.confirmed?(message)).to be(true)
+    expect(message.additional_attributes).to include(described_class::VERIFIED_ID_KEY => provider_id)
   end
 
   it 'uses the same record when the native mirror arrives after acknowledgment' do

@@ -19,7 +19,7 @@ json.payload do
       json.ryze_delivery_pending true if Ryze::OutboundDelivery.pending?(message)
       json.merge! message.ryze_reaction_data(conversation: @conversation, unique_source_ids: @unique_reaction_source_ids)
       edit_metadata = message.additional_attributes&.slice(
-        'ryze_edited_at', Ryze::OutboundDelivery::VERIFIED_ID_KEY, Ryze::OutboundDelivery::REPLACED_ID_KEY
+        'ryze_edited_at', 'scheduled_message_id', Ryze::OutboundDelivery::VERIFIED_ID_KEY, Ryze::OutboundDelivery::REPLACED_ID_KEY
       )
       json.additional_attributes edit_metadata if edit_metadata.present?
     end
