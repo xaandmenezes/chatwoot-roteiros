@@ -2,6 +2,7 @@ class Captain::BaseTaskService
   include Integrations::LlmInstrumentation
   include Captain::ToolInstrumentation
   include Llm::ExceptionTrackable
+  include Captain::PsrComposerSupport
 
   # Sized for a 128,000-token context window
   # 1 token is approx 4 characters
@@ -48,7 +49,7 @@ class Captain::BaseTaskService
     instrumentation_method = tools.any? ? :instrument_tool_session : :instrument_llm_call
 
     response = send(instrumentation_method, instrumentation_params) do
-      execute_ruby_llm_request(model: model, messages: messages, schema: schema, tools: tools, feature: feature)
+      execute_llm_request(model: model, messages: messages, schema: schema, tools: tools, feature: feature)
     end
 
     return response unless build_follow_up_context? && response[:message].present?
@@ -143,11 +144,8 @@ class Captain::BaseTaskService
     messages = []
     character_count = start_from
 
-    conversation.messages
-                .where(message_type: [:incoming, :outgoing])
-                .where(private: false)
-                .reorder('id desc')
-                .each do |message|
+    scope = conversation.messages.where(message_type: [:incoming, :outgoing], private: false).reorder('id desc')
+    Psr::Ai::MessageContent.preload_for(scope).each do |message|
       content = message.content_for_llm
       next if content.blank?
       break if character_count + content.length > TOKEN_LIMIT
@@ -169,11 +167,11 @@ class Captain::BaseTaskService
   # exhausted captain_responses quota nor decrements it on success — the call
   # participates in the quota system in neither direction.
   def counts_toward_usage?
-    llm_credential&.dig(:source) != :hook
+    !psr_composer_provider_configured? && llm_credential&.dig(:source) != :hook
   end
 
   def api_key_configured?
-    llm_credential.present?
+    psr_composer_provider_configured? || llm_credential.present?
   end
 
   def api_key

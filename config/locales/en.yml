@@ -680,7 +680,7 @@ en:
     copilot_workflows_disabled: 'Copilot workflows are turned off for this account.'
     upgrade: 'Upgrade your plan to enable Captain AI'
     disabled: 'Captain AI is disabled for this account.'
-    api_key_missing: 'Captain AI API key is not configured.'
+    api_key_missing: 'AI provider is not configured. Configure an AI provider in Settings or Captain AI.'
     copilot:
       using_tool: 'Using tool %{function_name}'
       approval_superseded: 'The agent sent a new message instead of approving this change.'
