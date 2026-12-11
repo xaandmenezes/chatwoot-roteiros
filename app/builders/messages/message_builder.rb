@@ -28,6 +28,7 @@ class Messages::MessageBuilder
   def perform(replay_incoming_attachments: false)
     deliver_message(replay_incoming_attachments)
     enqueue_psr_attribution
+    enqueue_psr_travel_dates
     @message
   end
 
@@ -84,6 +85,12 @@ class Messages::MessageBuilder
 
   def eligible_for_psr_attribution?
     ENV['PSR_ATTRIBUTION_ENABLED'] == 'true' && !@private && @message&.incoming? && @message.persisted? && !@message.historical_import?
+  end
+
+  def enqueue_psr_travel_dates
+    Psr::TravelDates::AutoTriggerService.enqueue_for_message(@message)
+  rescue StandardError => e
+    Rails.logger.warn("[PSR::TravelDates] Auto trigger failed for message #{@message&.id}: #{e.class} - #{e.message}")
   end
 
   def native_mirror?

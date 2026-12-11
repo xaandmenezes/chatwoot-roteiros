@@ -296,6 +296,10 @@ Rails.application.routes.draw do
                 get :labels
                 get :priority
               end
+              resource :travel_dates, only: [] do
+                post :extract
+                post :apply
+              end
             end
             member do
               post :mute
