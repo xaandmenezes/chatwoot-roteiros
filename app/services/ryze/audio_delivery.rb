@@ -17,6 +17,10 @@ class Ryze::AudioDelivery
     attachments.one? && MEDIA_FILE_TYPES.include?(attachments.first.file_type)
   end
 
+  def self.confirmed?(message)
+    %w[sent delivered read].include?(message.additional_attributes&.fetch(STATUS_KEY, nil))
+  end
+
   def self.uncertain_transport?(error)
     if error.is_a?(SafeFetch::HttpError)
       code = error.message.to_s[/\A(5\d{2})\b/, 1]

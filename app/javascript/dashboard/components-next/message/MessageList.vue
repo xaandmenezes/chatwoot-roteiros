@@ -151,6 +151,11 @@ const fetchReplyMessage = async (messageId, conversationId) => {
   }
 };
 
+const isScheduledMessage = message =>
+  Boolean(message.additionalAttributes?.scheduledMessageId) &&
+  !message.private &&
+  !message.contentAttributes?.deleted;
+
 /**
  * Determines if a message should be grouped with the next message
  * @param {Object} current - Current message
@@ -174,6 +179,8 @@ const shouldGroupWithNext = (current, next) => {
   if (!hasSameSender || areBothTemplates) return false;
 
   if (currentMessageType !== nextMessageType) return false;
+
+  if (isScheduledMessage(current) !== isScheduledMessage(next)) return false;
 
   // Check if messages are in the same minute by rounding down to nearest minute
   return Math.floor(next.createdAt / 60) === Math.floor(current.createdAt / 60);

@@ -33,11 +33,8 @@ class Ryze::OutboundStickerDelivery
   def self.valid_response_data?(data, sticker:)
     return false unless data.is_a?(Hash) && data['chat'].is_a?(Hash)
 
-    if sticker
-      %w[outgoing sent].include?(data['direction']) && data['messageType'] == 'sticker'
-    else
-      data['direction'] == 'outgoing' && data['messageType'] == 'text'
-    end
+    expected_type = sticker ? 'sticker' : 'text'
+    %w[outgoing sent].include?(data['direction']) && data['messageType'] == expected_type
   end
 
   def self.mapped_error_code(body)

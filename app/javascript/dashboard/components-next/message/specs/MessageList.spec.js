@@ -924,4 +924,84 @@ describe('conversation messages', () => {
       wrapper.unmount();
     }
   );
+
+  it('renders scheduled messages with teal bubble differentiation and Agendada badge', () => {
+    const scheduledMessage = {
+      id: 501,
+      status: 'delivered',
+      message_type: 1,
+      content: 'teste da mensagem de teste',
+      content_attributes: {},
+      additional_attributes: { scheduled_message_id: 42 },
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      sender_id: 1,
+      sender: { id: 1, type: 'user', name: 'Agente' },
+      attachments: [],
+    };
+    const regularMessage = {
+      id: 502,
+      status: 'delivered',
+      message_type: 1,
+      content: 'mensagem normal',
+      content_attributes: {},
+      additional_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      sender_id: 1,
+      sender: { id: 1, type: 'user', name: 'Agente' },
+      attachments: [],
+    };
+
+    const wrapper = mountConversation(
+      scheduledMessage,
+      { TextBubble: false },
+      { messages: [scheduledMessage, regularMessage] }
+    );
+
+    const bubbles = wrapper.findAll('[data-bubble-name="text"]');
+    expect(bubbles).toHaveLength(2);
+
+    expect(bubbles[0].classes()).toContain('bg-n-teal-4');
+    expect(bubbles[0].classes()).toContain('border-n-teal-6');
+    expect(bubbles[0].classes()).not.toContain('bg-n-solid-blue');
+    const indicator = bubbles[0].find(
+      '[data-test="scheduled-message-indicator"]'
+    );
+    expect(indicator.exists()).toBe(true);
+    expect(indicator.text()).toContain('Agendada');
+
+    expect(bubbles[1].classes()).toContain('bg-n-solid-blue');
+    expect(bubbles[1].classes()).not.toContain('bg-n-teal-4');
+    expect(
+      bubbles[1].find('[data-test="scheduled-message-indicator"]').exists()
+    ).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('keeps error styling on failed scheduled messages while displaying the scheduled badge', () => {
+    const failedScheduled = {
+      id: 503,
+      status: 'failed',
+      message_type: 1,
+      content: 'mensagem agendada com erro',
+      content_attributes: { external_error: 'ryze_delivery_failed' },
+      additional_attributes: { scheduled_message_id: 43 },
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      sender_id: 1,
+      sender: { id: 1, type: 'user', name: 'Agente' },
+      attachments: [],
+    };
+
+    const wrapper = mountConversation(failedScheduled, { TextBubble: false });
+    const bubble = wrapper.get('[data-bubble-name="text"]');
+
+    expect(bubble.classes()).toContain('bg-n-ruby-4');
+    expect(bubble.classes()).not.toContain('bg-n-teal-4');
+    const indicator = bubble.find('[data-test="scheduled-message-indicator"]');
+    expect(indicator.exists()).toBe(true);
+    expect(indicator.classes()).toContain('bg-n-ruby-5');
+    wrapper.unmount();
+  });
 });

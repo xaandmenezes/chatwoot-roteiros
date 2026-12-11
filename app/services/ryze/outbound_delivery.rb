@@ -48,6 +48,10 @@ class Ryze::OutboundDelivery
       message.additional_attributes&.dig(DELIVERY_KEY, 'state').in?(%w[queued sending])
     end
 
+    def confirmed?(message)
+      message.additional_attributes&.dig(DELIVERY_KEY, 'state') == 'confirmed'
+    end
+
     def native_mirror?(message)
       message.additional_attributes&.fetch(MIRROR_KEY, false) == true
     end
