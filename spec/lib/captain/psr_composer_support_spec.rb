@@ -48,7 +48,7 @@ RSpec.describe Captain::PsrComposerSupport do
     message
   end
 
-  def capture_table_queries(table_pattern)
+  def capture_table_queries(table_pattern, &block)
     queries = []
     subscriber = lambda do |_name, _started, _finished, _unique_id, payload|
       next if payload[:cached] || payload[:name] == 'SCHEMA'
@@ -56,7 +56,7 @@ RSpec.describe Captain::PsrComposerSupport do
       queries << payload[:sql] if payload[:sql].match?(table_pattern)
     end
 
-    ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { yield }
+    ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &block)
     queries
   end
 
