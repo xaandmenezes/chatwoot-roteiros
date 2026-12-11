@@ -53,13 +53,13 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
   end
 
   it 'syncs travel dates from cliente_detalhe into contact custom_attributes' do
-    allow(client).to receive(:get).with('cliente_detalhe', 'clienteId' => customer).and_return(
+    allow(client).to receive(:get).with('cliente_detalhe', eq('clienteId' => customer)).and_return(
       [200, { 'ok' => true, 'data' => { 'cliente' => { 'id' => customer, 'dataChegada' => '2027-01-10', 'dataPartida' => '2027-01-18' } } }]
     )
 
     get path, params: { acao: 'cliente_detalhe' }, headers: headers
 
-    expect(response).to have_http_status(:ok), response.body
+    expect(response).to have_http_status(:ok)
     expect(conversation.contact.reload.custom_attributes).to include(
       'data_de_chegada' => '2027-01-10T12:00:00.000Z',
       'fim_da_viagem' => '2027-01-18T12:00:00.000Z'
@@ -76,7 +76,7 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
          headers: headers,
          as: :json
 
-    expect(response).to have_http_status(:ok), response.body
+    expect(response).to have_http_status(:ok)
     expect(conversation.contact.reload.custom_attributes).to include(
       'data_de_chegada' => '2027-02-01T12:00:00.000Z',
       'fim_da_viagem' => '2027-02-07T12:00:00.000Z'
@@ -85,13 +85,13 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
 
   it 'rescues sync failures silently without impacting Viari responses' do
     allow(Psr::TravelDates::ViariSync).to receive(:sync_from_payload).and_raise(StandardError, 'Sync boom')
-    allow(client).to receive(:get).with('cliente_detalhe', 'clienteId' => customer).and_return(
+    allow(client).to receive(:get).with('cliente_detalhe', eq('clienteId' => customer)).and_return(
       [200, { 'ok' => true, 'data' => { 'cliente' => { 'id' => customer, 'dataChegada' => '2027-01-10' } } }]
     )
 
     get path, params: { acao: 'cliente_detalhe' }, headers: headers
 
-    expect(response).to have_http_status(:ok), response.body
+    expect(response).to have_http_status(:ok)
     expect(response.parsed_body.dig('data', 'cliente', 'id')).to eq(customer)
   end
 end
