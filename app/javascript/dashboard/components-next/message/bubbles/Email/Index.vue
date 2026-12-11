@@ -13,7 +13,7 @@ import EmailMeta from './EmailMeta.vue';
 import TranslationToggle from 'dashboard/components-next/message/TranslationToggle.vue';
 
 import { useMessageContext } from '../../provider.js';
-import { MESSAGE_TYPES } from 'next/message/constants.js';
+import { MESSAGE_STATUS, MESSAGE_TYPES } from 'next/message/constants.js';
 import { useTranslations } from 'dashboard/composables/useTranslations';
 
 const {
@@ -25,6 +25,7 @@ const {
   showingOriginal,
   isCaptainMessage,
   isScheduled,
+  status,
 } = useMessageContext();
 
 const isExpandable = ref(false);
@@ -39,7 +40,10 @@ onMounted(() => {
 const isOutgoing = computed(() => messageType.value === MESSAGE_TYPES.OUTGOING);
 const isIncoming = computed(() => !isOutgoing.value);
 const isScheduledOutgoing = computed(
-  () => isOutgoing.value && Boolean(isScheduled?.value)
+  () =>
+    isOutgoing.value &&
+    Boolean(isScheduled?.value) &&
+    status?.value !== MESSAGE_STATUS.FAILED
 );
 
 const { hasTranslations, translationContent } = useTranslations(

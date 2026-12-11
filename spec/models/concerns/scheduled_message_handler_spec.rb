@@ -77,6 +77,61 @@ RSpec.describe ScheduledMessageHandler do
 
       expect(sm.reload.status).to eq('failed')
     end
+
+    it 'recovers scheduled_message when Ryze confirms a retried message whose status remained sent' do
+      message = create(
+        :message,
+        message_type: :outgoing,
+        status: :failed,
+        conversation: conversation,
+        account: account,
+        inbox: conversation.inbox,
+        sender: user,
+        content_attributes: { external_error: 'ryze_delivery_failed' },
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'rejected', 'attempt' => 1 } }
+      )
+      sm = create(:scheduled_message, :failed, conversation: conversation, author: user, message: message, failure_reason: 'ryze_delivery_failed')
+
+      message.update!(
+        status: :sent,
+        external_error: nil,
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'queued', 'attempt' => 2 } }
+      )
+      expect(sm.reload.status).to eq('failed')
+
+      message.update!(
+        status: :sent,
+        source_id: 'wamid-retry-2',
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'confirmed', 'attempt' => 2 } }
+      )
+
+      expect(sm.reload).to have_attributes(status: 'sent', failure_reason: nil, failed_at: nil)
+    end
+
+    it 'recovers scheduled_message when Ryze audio bridge confirms a retried message whose status remained sent' do
+      message = create(
+        :message,
+        message_type: :outgoing,
+        status: :failed,
+        conversation: conversation,
+        account: account,
+        inbox: conversation.inbox,
+        sender: user,
+        content_attributes: { external_error: 'ryze_delivery_failed' },
+        additional_attributes: { Ryze::AudioDelivery::STATUS_KEY => 'failed' }
+      )
+      sm = create(:scheduled_message, :failed, conversation: conversation, author: user, message: message, failure_reason: 'ryze_delivery_failed')
+
+      message.update!(status: :sent, external_error: nil, additional_attributes: {})
+      expect(sm.reload.status).to eq('failed')
+
+      message.update!(
+        status: :sent,
+        additional_attributes: { Ryze::AudioDelivery::STATUS_KEY => 'sent' }
+      )
+
+      expect(sm.reload).to have_attributes(status: 'sent', failure_reason: nil, failed_at: nil)
+    end
   end
 
   describe 'customer reply suspension and recurrence cancellation' do

@@ -187,7 +187,9 @@ const statusToShow = computed(() => {
         v-else-if="isEdited"
         class="ms-1"
         :class="
-          isScheduled ? 'text-n-teal-12' : 'text-n-blue-12 dark:text-n-blue-11'
+          isScheduled && status !== MESSAGE_STATUS.FAILED
+            ? 'text-n-teal-12'
+            : 'text-n-blue-12 dark:text-n-blue-11'
         "
       >
         {{ t('CONVERSATION.EDITED') }}

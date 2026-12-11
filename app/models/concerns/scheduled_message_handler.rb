@@ -9,7 +9,18 @@ module ScheduledMessageHandler
   private
 
   def should_sync_scheduled_message_status?
-    saved_change_to_status? && !activity?
+    return false if activity?
+
+    saved_change_to_status? || saved_ryze_delivery_confirmation?
+  end
+
+  def saved_ryze_delivery_confirmation?
+    return false unless saved_change_to_additional_attributes? && confirmed_ryze_delivery?
+
+    before_attrs = saved_change_to_additional_attributes.first
+    was_outbound_confirmed = before_attrs&.dig(Ryze::OutboundDelivery::DELIVERY_KEY, 'state') == 'confirmed'
+    was_audio_confirmed = %w[sent delivered read].include?(before_attrs&.fetch(Ryze::AudioDelivery::STATUS_KEY, nil))
+    !was_outbound_confirmed && !was_audio_confirmed
   end
 
   def should_suspend_scheduled_messages_on_reply?
