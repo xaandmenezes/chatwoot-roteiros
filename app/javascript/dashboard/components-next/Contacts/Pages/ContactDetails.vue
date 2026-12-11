@@ -11,7 +11,9 @@ import Button from 'dashboard/components-next/button/Button.vue';
 import ContactLabels from 'dashboard/components-next/Contacts/ContactLabels/ContactLabels.vue';
 import ContactsForm from 'dashboard/components-next/Contacts/ContactsForm/ContactsForm.vue';
 import ConfirmContactDeleteDialog from 'dashboard/components-next/Contacts/ContactsForm/ConfirmContactDeleteDialog.vue';
+import ContactTravelDates from 'dashboard/components-next/Contacts/ContactTravelDates.vue';
 import Policy from 'dashboard/components/policy.vue';
+import { hasTravelDates } from 'dashboard/helper/travelDates';
 
 const props = defineProps({
   selectedContact: {
@@ -65,6 +67,10 @@ const lastActivityAt = computed(() => {
 const avatarSrc = computed(() => {
   return avatarUrl.value ? avatarUrl.value : contactData.value?.thumbnail;
 });
+
+const showTravelDates = computed(() =>
+  hasTravelDates(props.selectedContact?.customAttributes)
+);
 
 const handleFormUpdate = updatedData => {
   Object.assign(contactData.value, updatedData);
@@ -145,6 +151,11 @@ const handleAvatarDelete = async () => {
         <h3 class="text-base font-medium text-n-slate-12">
           {{ selectedContact?.name }}
         </h3>
+        <ContactTravelDates
+          v-if="showTravelDates"
+          :custom-attributes="selectedContact?.customAttributes"
+          variant="panel"
+        />
         <div class="flex flex-col gap-1.5">
           <span
             v-if="selectedContact?.identifier"

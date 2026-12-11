@@ -20,6 +20,8 @@ import NextButton from 'dashboard/components-next/button/Button.vue';
 import VoiceCallButton from 'dashboard/components-next/Contacts/VoiceCallButton.vue';
 import InlineInput from 'dashboard/components-next/inline-input/InlineInput.vue';
 import Flag from 'dashboard/components-next/flag/Flag.vue';
+import ContactTravelDates from 'dashboard/components-next/Contacts/ContactTravelDates.vue';
+import { hasTravelDates } from 'dashboard/helper/travelDates';
 
 export default {
   components: {
@@ -35,6 +37,7 @@ export default {
     VoiceCallButton,
     InlineInput,
     Flag,
+    ContactTravelDates,
   },
   props: {
     contact: {
@@ -125,6 +128,12 @@ export default {
     },
     formattedWhatsappUsername() {
       return this.whatsappUsername ? `@${this.whatsappUsername}` : '';
+    },
+    contactCustomAttributes() {
+      return this.contact.custom_attributes || {};
+    },
+    showTravelDates() {
+      return hasTravelDates(this.contactCustomAttributes);
     },
   },
   watch: {
@@ -265,6 +274,12 @@ export default {
             </a>
           </div>
         </div>
+
+        <ContactTravelDates
+          v-if="showTravelDates"
+          :custom-attributes="contactCustomAttributes"
+          variant="panel"
+        />
 
         <p v-if="additionalAttributes.description" class="break-words mb-0.5">
           {{ additionalAttributes.description }}

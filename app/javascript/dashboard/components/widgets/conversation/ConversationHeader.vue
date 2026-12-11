@@ -10,9 +10,11 @@ import Avatar from 'next/avatar/Avatar.vue';
 import SLACardLabel from './components/SLACardLabel.vue';
 import ConversationCallButton from './ConversationCallButton.vue';
 import ConversationLabels from 'dashboard/components-next/Conversation/ConversationLabels.vue';
+import ContactTravelDates from 'dashboard/components-next/Contacts/ContactTravelDates.vue';
 import wootConstants from 'dashboard/constants/globals';
 import { conversationListPageURL } from 'dashboard/helper/URLHelper';
 import { snoozedReopenTime } from 'dashboard/helper/snoozeHelpers';
+import { hasTravelDates } from 'dashboard/helper/travelDates';
 import { useInbox } from 'dashboard/composables/useInbox';
 import { useAlert } from 'dashboard/composables';
 import { useI18n } from 'vue-i18n';
@@ -90,6 +92,17 @@ const mailSubject = computed(() => {
 
 const currentContact = computed(() =>
   store.getters['contacts/getContact'](props.chat.meta.sender.id)
+);
+
+const contactCustomAttributes = computed(
+  () =>
+    currentContact.value?.custom_attributes ||
+    props.chat.meta?.sender?.custom_attributes ||
+    {}
+);
+
+const showTravelDates = computed(() =>
+  hasTravelDates(contactCustomAttributes.value)
 );
 
 const isSnoozed = computed(
@@ -182,6 +195,12 @@ const copyConversationId = async () => {
           >
             {{ `#${chat.id}` }}
           </button>
+          <span v-if="showTravelDates" class="shrink-0">•</span>
+          <ContactTravelDates
+            v-if="showTravelDates"
+            :custom-attributes="contactCustomAttributes"
+            variant="header"
+          />
           <span v-if="hasMultipleInboxes">•</span>
           <InboxName v-if="hasMultipleInboxes" :inbox="inbox" class="!mx-0" />
           <span v-if="mailSubject">•</span>
