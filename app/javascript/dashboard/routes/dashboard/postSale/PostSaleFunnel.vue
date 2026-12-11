@@ -126,7 +126,7 @@ const STATUS_TEXT = {
   pendente: 'Pendente',
   contatado: 'Contatado',
   concluido: 'Concluído',
-  ignorado: 'Ignorado',
+  ignorado: 'Não necessita',
 };
 
 const loading = ref(false);
@@ -143,7 +143,7 @@ const stageFocus = ref('todas');
 const filtersExpanded = ref(false);
 const searchQuery = ref('');
 const selectedProduct = ref('');
-const statusFilter = ref('todos');
+const statusFilter = ref('ativos');
 const pendencyFilter = ref('todos');
 const chatwootFilter = ref('todos');
 const minHoursInput = ref('');
@@ -265,7 +265,13 @@ const filteredCards = computed(() => {
     if (selectedProduct.value && card.produtoId !== selectedProduct.value)
       return false;
     if (
+      statusFilter.value === 'ativos' &&
+      card.atendimentoStatus === 'ignorado'
+    )
+      return false;
+    if (
       statusFilter.value !== 'todos' &&
+      statusFilter.value !== 'ativos' &&
       card.atendimentoStatus !== statusFilter.value
     )
       return false;
@@ -349,7 +355,7 @@ const visibleStages = computed(() =>
 const activeFilterCount = computed(() => {
   let count = 0;
   if (selectedProduct.value) count += 1;
-  if (statusFilter.value !== 'todos') count += 1;
+  if (statusFilter.value !== 'ativos') count += 1;
   if (pendencyFilter.value !== 'todos') count += 1;
   if (chatwootFilter.value !== 'todos') count += 1;
   if (minHoursInput.value) count += 1;
@@ -504,7 +510,7 @@ const clearFilters = () => {
   stageFocus.value = 'todas';
   searchQuery.value = '';
   selectedProduct.value = '';
-  statusFilter.value = 'todos';
+  statusFilter.value = 'ativos';
   pendencyFilter.value = 'todos';
   chatwootFilter.value = 'todos';
   minHoursInput.value = '';
@@ -723,11 +729,12 @@ onMounted(() => {
           v-model="statusFilter"
           class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-1 text-xs text-n-slate-12"
         >
-          <option value="todos">Status: Todos</option>
+          <option value="ativos">Status: Ativos (sem dispensados)</option>
           <option value="pendente">Somente Pendentes</option>
           <option value="contatado">Contatados</option>
           <option value="concluido">Concluídos</option>
-          <option value="ignorado">Ignorados</option>
+          <option value="ignorado">Não necessita (Dispensados)</option>
+          <option value="todos">Todos (incluindo dispensados)</option>
         </select>
 
         <select
@@ -919,6 +926,29 @@ onMounted(() => {
                 @click="markCardStatus(card, 'concluido')"
               >
                 ✓
+              </button>
+              <button
+                type="button"
+                class="h-8 px-2 rounded-lg border border-n-weak text-[11px] text-n-slate-11 hover:bg-n-alpha-2"
+                :title="
+                  card.atendimentoStatus === 'ignorado'
+                    ? 'Restaurar para o funil'
+                    : 'Cliente não necessita de pós-venda'
+                "
+                @click="
+                  markCardStatus(
+                    card,
+                    card.atendimentoStatus === 'ignorado'
+                      ? 'pendente'
+                      : 'ignorado'
+                  )
+                "
+              >
+                {{
+                  card.atendimentoStatus === 'ignorado'
+                    ? 'Restaurar'
+                    : 'Não necessita'
+                }}
               </button>
             </div>
           </div>

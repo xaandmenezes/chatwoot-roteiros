@@ -29,6 +29,14 @@ class Api::V1::Accounts::ViariFollowUpController < Api::V1::Accounts::BaseContro
     render json: { ok: true, data: result }, status: :ok
   end
 
+  def dismiss
+    conversation = Current.account.conversations.find_by!(display_id: params.require(:conversationId))
+    dismissed = params.key?(:dismissed) ? ActiveModel::Type::Boolean.new.cast(params[:dismissed]) : true
+    service = Viari::FollowUpFunnelService.new(account: Current.account, user: Current.user)
+    result = service.set_dismissed(conversation: conversation, dismissed: dismissed, reason: params[:reason])
+    render json: { ok: true, data: result }, status: :ok
+  end
+
   private
 
   def ensure_dashboard_user
@@ -37,7 +45,7 @@ class Api::V1::Accounts::ViariFollowUpController < Api::V1::Accounts::BaseContro
 
   def filter_params
     permitted = params.permit(
-      :status, :inbox_id, :team_id, :assignee_id, :last_activity_before,
+      :status, :inbox_id, :team_id, :assignee_id, :last_activity_before, :include_dismissed,
       :last_activity_after, :created_before, :created_after, :min_hours, :basis, :direction
     ).to_h.symbolize_keys
     permitted.merge(

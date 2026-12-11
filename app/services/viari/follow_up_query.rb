@@ -18,6 +18,7 @@ class Viari::FollowUpQuery
 
   def call(filters)
     scope = base_scope(filters)
+    scope = apply_dismissed_filter(scope, filters)
     scope = apply_owner_filters(scope, filters)
     scope = apply_date_filters(scope, filters)
     scope = apply_label_filters(scope, filters)
@@ -29,7 +30,27 @@ class Viari::FollowUpQuery
     [convs, total]
   end
 
+  def set_dismissed(conversation:, dismissed:, reason: nil)
+    attrs = (conversation.custom_attributes || {}).deep_dup
+    keys = %w[viari_follow_up_dismissed viari_follow_up_dismissed_at viari_follow_up_dismissed_by viari_follow_up_dismissed_reason]
+    attrs.except!(*keys)
+    if dismissed
+      attrs.merge!(
+        'viari_follow_up_dismissed' => true, 'viari_follow_up_dismissed_at' => Time.current.iso8601,
+        'viari_follow_up_dismissed_by' => @user.name, 'viari_follow_up_dismissed_reason' => reason.to_s.strip.presence
+      )
+    end
+    conversation.update!(custom_attributes: attrs.compact)
+    { conversationId: conversation.display_id, dismissed: dismissed }
+  end
+
   private
+
+  def apply_dismissed_filter(scope, filters)
+    return scope if ActiveModel::Type::Boolean.new.cast(filters[:include_dismissed])
+
+    scope.where("COALESCE(conversations.custom_attributes->>'viari_follow_up_dismissed', 'false') != 'true'")
+  end
 
   def base_scope(filters)
     rel = Conversations::PermissionFilterService.new(@account.conversations, @user, @account).perform
