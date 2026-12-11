@@ -548,6 +548,7 @@ Rails.application.routes.draw do
           resource :viari_follow_up, only: [:show], controller: :viari_follow_up do
             get :conversation_preview
             post :send_message
+            post :dismiss
           end
           namespace :integrations do
             resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings do
