@@ -19,6 +19,17 @@ const props = defineProps({
   transparent: { type: Boolean, default: false },
 });
 
+const NON_SCHEDULED_BUBBLE_VARIANTS = [
+  MESSAGE_VARIANTS.PRIVATE,
+  MESSAGE_VARIANTS.ERROR,
+  MESSAGE_VARIANTS.ACTIVITY,
+  MESSAGE_VARIANTS.EMAIL,
+  MESSAGE_VARIANTS.UNSUPPORTED,
+];
+
+const SCHEDULED_BUBBLE_CLASSES =
+  'bg-n-teal-4 border border-n-teal-6 text-n-slate-12';
+
 const {
   variant,
   orientation,
@@ -27,15 +38,39 @@ const {
   id,
   isCaptainMessage,
   isDeletedByCustomer,
+  isPrivate,
+  isScheduled,
+  additionalAttributes,
+  contentAttributes,
   showingOriginal,
 } = useMessageContext();
 const { t } = useI18n();
 
-const metaColorClass = computed(() =>
-  variant.value === MESSAGE_VARIANTS.PRIVATE
-    ? 'text-n-amber-12/50'
-    : 'text-n-slate-11'
+const isScheduledMessage = computed(() => {
+  if (isScheduled) return Boolean(isScheduled.value);
+
+  return (
+    Boolean(additionalAttributes?.value?.scheduledMessageId) &&
+    !isPrivate?.value &&
+    !contentAttributes?.value?.deleted
+  );
+});
+
+const isScheduledBubble = computed(
+  () =>
+    isScheduledMessage.value &&
+    !NON_SCHEDULED_BUBBLE_VARIANTS.includes(variant.value)
 );
+
+const metaColorClass = computed(() => {
+  if (variant.value === MESSAGE_VARIANTS.PRIVATE) {
+    return 'text-n-amber-12/50';
+  }
+  if (isScheduledBubble.value) {
+    return 'text-n-teal-12/75';
+  }
+  return 'text-n-slate-11';
+});
 
 const emailMetaClass = computed(() =>
   variant.value === MESSAGE_VARIANTS.EMAIL ? 'px-3 pb-3' : ''
@@ -77,6 +112,7 @@ const messageClass = computed(() => {
   const baseClass = (() => {
     if (props.transparent) return 'bg-transparent text-n-slate-12';
     if (isDeletedByCustomer.value) return 'bg-n-slate-3 text-n-slate-12';
+    if (isScheduledBubble.value) return SCHEDULED_BUBBLE_CLASSES;
     return varaintBaseMap[variant.value];
   })();
   const classToApply = [baseClass];

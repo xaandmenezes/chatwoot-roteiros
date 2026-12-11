@@ -31,6 +31,52 @@ RSpec.describe ScheduledMessageHandler do
       expect(sm.failure_reason).to be_nil
       expect(sm.sent_at).to be_present
     end
+
+    it 'recovers scheduled_message back to sent when Ryze confirms an unknown delivery as sent' do
+      message = create(
+        :message,
+        message_type: :outgoing,
+        status: :failed,
+        conversation: conversation,
+        account: account,
+        inbox: conversation.inbox,
+        sender: user,
+        content_attributes: { external_error: 'ryze_delivery_unknown' },
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'unknown', 'attempt' => 1 } }
+      )
+      sm = create(:scheduled_message, :failed, conversation: conversation, author: user, message: message, failure_reason: 'ryze_delivery_unknown')
+
+      message.update!(
+        status: :sent,
+        external_error: nil,
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'confirmed', 'attempt' => 1 } }
+      )
+
+      expect(sm.reload).to have_attributes(status: 'sent', failure_reason: nil, failed_at: nil)
+    end
+
+    it 'keeps scheduled_message failed when a retry re-queues Ryze delivery without confirmation yet' do
+      message = create(
+        :message,
+        message_type: :outgoing,
+        status: :failed,
+        conversation: conversation,
+        account: account,
+        inbox: conversation.inbox,
+        sender: user,
+        content_attributes: { external_error: 'ryze_delivery_failed' },
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'rejected', 'attempt' => 1 } }
+      )
+      sm = create(:scheduled_message, :failed, conversation: conversation, author: user, message: message, failure_reason: 'ryze_delivery_failed')
+
+      message.update!(
+        status: :sent,
+        external_error: nil,
+        additional_attributes: { Ryze::OutboundDelivery::DELIVERY_KEY => { 'state' => 'queued', 'attempt' => 2 } }
+      )
+
+      expect(sm.reload.status).to eq('failed')
+    end
   end
 
   describe 'customer reply suspension and recurrence cancellation' do

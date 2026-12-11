@@ -32,9 +32,13 @@ module ScheduledMessageHandler
   def sync_locked_scheduled_message(scheduled_message, events)
     if failed?
       sync_failed_scheduled_message!(scheduled_message, events)
-    elsif delivered? || read?
+    elsif delivered? || read? || confirmed_ryze_delivery?
       sync_delivered_scheduled_message!(scheduled_message, events)
     end
+  end
+
+  def confirmed_ryze_delivery?
+    sent? && (Ryze::OutboundDelivery.confirmed?(self) || Ryze::AudioDelivery.confirmed?(self))
   end
 
   def sync_failed_scheduled_message!(scheduled_message, events)

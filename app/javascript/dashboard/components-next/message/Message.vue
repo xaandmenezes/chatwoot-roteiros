@@ -329,6 +329,13 @@ const isDeletedByCustomer = computed(
     props.contentAttributes?.deletedByCustomer === true
 );
 
+const isScheduled = computed(
+  () =>
+    Boolean(props.additionalAttributes?.scheduledMessageId) &&
+    !props.private &&
+    !props.contentAttributes?.deleted
+);
+
 const shouldGroupWithNext = computed(() => {
   if (props.status === MESSAGE_STATUS.FAILED || isDeletedByCustomer.value)
     return false;
@@ -674,6 +681,7 @@ provideMessageContext({
   contactSide,
   isCaptainMessage,
   isDeletedByCustomer,
+  isScheduled,
   isPrivate: computed(() => props.private),
   variant,
   orientation,

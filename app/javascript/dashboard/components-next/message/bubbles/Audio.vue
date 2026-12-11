@@ -4,7 +4,7 @@ import BaseBubble from './Base.vue';
 import AudioChip from 'next/message/chips/Audio.vue';
 import { useMessageContext } from '../provider.js';
 
-const { attachments } = useMessageContext();
+const { attachments, isScheduled } = useMessageContext();
 
 const attachment = computed(() => {
   return attachments.value[0];
@@ -12,7 +12,10 @@ const attachment = computed(() => {
 </script>
 
 <template>
-  <BaseBubble class="bg-transparent" data-bubble-name="audio">
+  <BaseBubble
+    :class="isScheduled ? 'p-2' : 'bg-transparent'"
+    data-bubble-name="audio"
+  >
     <AudioChip
       :attachment="attachment"
       class="p-2 text-n-slate-12 skip-context-menu"

@@ -46,7 +46,14 @@ const isEdited = computed(
 const isScheduled = computed(
   () =>
     Boolean(additionalAttributes?.value?.scheduledMessageId) &&
+    !isPrivate?.value &&
     !contentAttributes.value?.deleted
+);
+
+const scheduledBadgeClass = computed(() =>
+  status.value === MESSAGE_STATUS.FAILED
+    ? 'bg-n-ruby-5 text-n-ruby-12'
+    : 'bg-n-teal-5 text-n-teal-12'
 );
 
 const readableTime = computed(() => inlineTimestamp(createdAt.value));
@@ -156,15 +163,12 @@ const statusToShow = computed(() => {
         content: t('CONVERSATION.SCHEDULED_TOOLTIP'),
         delay: { show: 300, hide: 0 },
       }"
-      class="inline-flex items-center gap-1"
+      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full font-medium leading-none"
+      :class="scheduledBadgeClass"
       data-test="scheduled-message-indicator"
     >
       <Icon icon="i-lucide-clock" class="size-3 shrink-0" />
       <span>{{ t('CONVERSATION.SCHEDULED') }}</span>
-      <span
-        class="size-0.5 rounded-full bg-current opacity-70"
-        aria-hidden="true"
-      />
     </span>
     <div class="inline">
       <time
@@ -181,7 +185,10 @@ const statusToShow = computed(() => {
       </span>
       <span
         v-else-if="isEdited"
-        class="ms-1 text-n-blue-12 dark:text-n-blue-11"
+        class="ms-1"
+        :class="
+          isScheduled ? 'text-n-teal-12' : 'text-n-blue-12 dark:text-n-blue-11'
+        "
       >
         {{ t('CONVERSATION.EDITED') }}
       </span>
