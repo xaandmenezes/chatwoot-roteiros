@@ -296,6 +296,15 @@ Rails.application.routes.draw do
                 get :labels
                 get :priority
               end
+              resource :travel_dates, only: [] do
+                post :extract
+                post :apply
+              end
+              resource :psr_copilot, only: [:show], controller: :psr_copilot do
+                post :messages, action: :create_message
+                delete 'threads/:thread_id', action: :destroy_thread
+                post :private_note, action: :create_private_note
+              end
             end
             member do
               post :mute
@@ -553,6 +562,9 @@ Rails.application.routes.draw do
           namespace :integrations do
             resource :viari_settings, only: [:show, :update, :destroy], controller: :viari_settings do
               post :viari_users
+            end
+            resource :psr_ai_settings, only: [:show, :update], controller: :psr_ai_settings do
+              post :test_connection
             end
             resource :stripe, controller: 'stripe', only: [:show, :destroy] do
               post :auth

@@ -14,7 +14,7 @@ class Captain::ReplySuggestionService < Captain::BaseTaskService
   private
 
   def system_prompt
-    template = prompt_from_file('reply')
+    template = psr_composer_provider_configured? ? psr_prompt_from_file('reply') : prompt_from_file('reply')
     render_liquid_template(template, prompt_variables)
   end
 

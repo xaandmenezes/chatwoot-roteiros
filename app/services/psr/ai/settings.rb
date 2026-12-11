@@ -1,0 +1,109 @@
+class Psr::Ai::Settings
+  class ValidationError < StandardError; end
+
+  KEY = 'psr_ai_settings'.freeze
+  FEATURES = %w[composer travel_dates copilot].freeze
+  MAX_PROVIDERS = Psr::Ai::SettingsPayloadNormalizer::MAX_PROVIDERS
+
+  def initialize(account)
+    @account = account
+    @encryptor = Psr::Ai::CredentialEncryptor.new(account)
+  end
+
+  def public_settings
+    {
+      'providers' => providers.map(&:public_attributes),
+      'routing' => public_routing,
+      'features' => FEATURES,
+      'provider_types' => Psr::Ai::ProviderConfig::PROVIDER_TYPES,
+      'default_base_urls' => Psr::Ai::ProviderConfig::DEFAULT_BASE_URLS
+    }
+  end
+
+  def providers
+    raw_providers.filter_map { |entry| build_provider_config(entry) }
+  end
+
+  def find_provider(provider_id)
+    providers.find { |provider| provider.id == provider_id.to_s }
+  end
+
+  def resolve_for(feature)
+    feature_key = feature.to_s
+    raise ArgumentError, "Unknown PSR AI feature: #{feature_key}" unless FEATURES.include?(feature_key)
+
+    route = raw_routing[feature_key]
+    return [] unless route.is_a?(Hash)
+
+    candidates = [
+      resolve_candidate(route['provider_id'], route['model']),
+      resolve_candidate(route['fallback_provider_id'], route['fallback_model'])
+    ].compact
+
+    candidates.uniq(&:id)
+  end
+
+  def configured_for?(feature)
+    resolve_for(feature).any?
+  end
+
+  def save(input)
+    normalized = Psr::Ai::SettingsPayloadNormalizer.new(
+      encryptor: @encryptor,
+      existing_providers: providers,
+      features: FEATURES
+    ).normalize(input)
+
+    @account.with_lock do
+      @account.update!(internal_attributes: @account.internal_attributes.merge(KEY => normalized))
+    end
+    public_settings
+  end
+
+  private
+
+  def stored_data
+    raw = @account.internal_attributes[KEY]
+    raw.is_a?(Hash) ? raw : {}
+  end
+
+  def raw_providers
+    Array(stored_data['providers']).select { |entry| entry.is_a?(Hash) }
+  end
+
+  def raw_routing
+    routing = stored_data['routing']
+    routing.is_a?(Hash) ? routing : {}
+  end
+
+  def public_routing
+    FEATURES.each_with_object({}) do |feature, acc|
+      route = raw_routing[feature].is_a?(Hash) ? raw_routing[feature] : {}
+      acc[feature] = {
+        'provider_id' => route['provider_id'].to_s,
+        'model' => route['model'].to_s,
+        'fallback_provider_id' => route['fallback_provider_id'].to_s,
+        'fallback_model' => route['fallback_model'].to_s
+      }
+    end
+  end
+
+  def build_provider_config(entry)
+    provider_id = entry['id'].to_s
+    api_key = @encryptor.decrypt(entry['encrypted_api_key'], provider_id)
+    Psr::Ai::ProviderConfig.new(entry.merge('id' => provider_id, 'api_key' => api_key))
+  rescue ActiveSupport::MessageEncryptor::InvalidMessage, KeyError
+    Rails.logger.warn("[PSR::AI] Skipping unreadable provider #{provider_id} for account #{@account.id}")
+    nil
+  end
+
+  def resolve_candidate(provider_id, model_override)
+    return if provider_id.blank?
+
+    provider = find_provider(provider_id)
+    return unless provider&.ready?
+
+    candidate = provider.with_model(model_override)
+    candidate if candidate.ready?
+  end
+end

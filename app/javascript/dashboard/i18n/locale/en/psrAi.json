@@ -1,0 +1,65 @@
+{
+  "PSR_AI": {
+    "TITLE": "AI Providers (PSR)",
+    "CARD_DESCRIPTION": "Register one or more AI providers with custom base URL, API key, and model, and route each Chatwoot AI capability with optional fallback.",
+    "CONFIGURE": "Configure",
+    "SETTINGS_DESCRIPTION": "Register one or more AI providers (OpenAI-compatible, OpenAI, Gemini, or Anthropic) with encrypted keys and choose which provider serves each AI capability.",
+    "PROVIDERS_TITLE": "Registered AI providers",
+    "PROVIDERS_SUBTITLE": "Add as many providers as needed with a custom name, endpoint URL, default model, and API key.",
+    "ADD_PROVIDER": "Add provider",
+    "EMPTY_PROVIDERS": "No AI providers registered yet. Click \"Add provider\" to configure your first endpoint.",
+    "NEW_PROVIDER_LABEL": "New provider",
+    "NAME": "Provider name",
+    "NAME_PLACEHOLDER": "e.g. OpenAI Production, OpenRouter, Gemini Flash",
+    "PROVIDER_TYPE": "Protocol / Type",
+    "BASE_URL": "Base URL",
+    "BASE_URL_PLACEHOLDER": "https://api.example.com/v1",
+    "DEFAULT_MODEL": "Default model",
+    "DEFAULT_MODEL_PLACEHOLDER": "e.g. gpt-6-luna, gemini-2.5-flash, claude-sonnet-4-6",
+    "API_KEY": "API key",
+    "API_KEY_SAVED": "Key saved",
+    "API_KEY_HINT": "Leave blank to keep the saved key. Changing the base URL host requires entering the key again.",
+    "ENABLED": "Active",
+    "DISABLED_BADGE": "Inactive",
+    "TEST_CONNECTION": "Test connection",
+    "TESTING": "Testing…",
+    "TEST_SUCCESS": "Connection verified ({latency} ms · {model}).",
+    "TEST_ERROR": "Connection test failed: {error}",
+    "TEST_GENERIC_ERROR": "Unable to verify connection. Check the URL, model, and API key.",
+    "REMOVE_PROVIDER": "Remove provider",
+    "ROUTING_TITLE": "Routing by feature",
+    "ROUTING_SUBTITLE": "Assign a primary provider and an optional fallback for each AI capability in Chatwoot.",
+    "PRIMARY_PROVIDER": "Primary provider",
+    "MODEL_OVERRIDE": "Model override (optional)",
+    "MODEL_OVERRIDE_PLACEHOLDER": "Use provider default model",
+    "FALLBACK_PROVIDER": "Fallback provider (optional)",
+    "FALLBACK_MODEL_OVERRIDE": "Fallback model (optional)",
+    "NONE_OPTION": "Disabled (none)",
+    "NO_FALLBACK_OPTION": "No fallback",
+    "INACTIVE_PROVIDER_WARNING": "Selected provider is currently inactive.",
+    "SAVE": "Save settings",
+    "SAVED": "AI provider settings saved.",
+    "LOAD_ERROR": "Unable to load AI provider settings.",
+    "SAVE_ERROR": "Unable to save settings. Check required fields, URLs, and API keys.",
+    "PROVIDER_TYPES": {
+      "openai_compatible": "OpenAI-compatible (any URL)",
+      "openai": "OpenAI",
+      "gemini": "Google Gemini",
+      "anthropic": "Anthropic Claude"
+    },
+    "FEATURES": {
+      "composer": {
+        "TITLE": "Composer AI",
+        "DESCRIPTION": "Reply suggestions, conversation summaries, rewrites, and follow-up refinements."
+      },
+      "travel_dates": {
+        "TITLE": "Travel dates & interests",
+        "DESCRIPTION": "On-demand extraction of arrival/departure dates and travel interests."
+      },
+      "copilot": {
+        "TITLE": "PSR Copilot panel",
+        "DESCRIPTION": "Side-panel assistant with conversation, Whisper audio, and Viari context."
+      }
+    }
+  }
+}

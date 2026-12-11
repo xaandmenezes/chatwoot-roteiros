@@ -3,6 +3,8 @@ import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useElementSize, useWindowSize } from '@vueuse/core';
 import { useMapGetter } from 'dashboard/composables/store';
+import { useConfig } from 'dashboard/composables/useConfig';
+import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import Button from 'dashboard/components-next/button/Button.vue';
 import DropdownBody from 'next/dropdown-menu/base/DropdownBody.vue';
@@ -33,8 +35,29 @@ const props = defineProps({
 const emit = defineEmits(['executeCopilotAction']);
 
 const { t } = useI18n();
+const { isEnterprise } = useConfig();
 
 const replyMode = useMapGetter('draftMessages/getReplyEditorMode');
+const currentAccountId = useMapGetter('getCurrentAccountId');
+const getAccount = useMapGetter('accounts/getAccount');
+const isFeatureEnabledonAccount = useMapGetter(
+  'accounts/isFeatureEnabledonAccount'
+);
+
+const isPsrCopilotEnabled = computed(() =>
+  Boolean(getAccount.value?.(currentAccountId.value)?.psr_ai_copilot_enabled)
+);
+
+const isCopilotAvailable = computed(() =>
+  Boolean(
+    isPsrCopilotEnabled.value ||
+      (isEnterprise &&
+        isFeatureEnabledonAccount.value?.(
+          currentAccountId.value,
+          FEATURE_FLAGS.CAPTAIN
+        ))
+  )
+);
 
 // Selection-based menu items (when text is selected)
 const menuItems = computed(() => {
@@ -136,11 +159,13 @@ const generalMenuItems = computed(() => {
     });
   }
 
-  items.push({
-    label: t('INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'),
-    key: 'ask_copilot',
-    icon: 'i-fluent-circle-sparkle-24-regular',
-  });
+  if (isCopilotAvailable.value) {
+    items.push({
+      label: t('INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'),
+      key: 'ask_copilot',
+      icon: 'i-fluent-circle-sparkle-24-regular',
+    });
+  }
 
   return items;
 });
@@ -240,12 +265,18 @@ const handleSubMenuItemClick = (parentItem, subItem) => {
       </div>
     </div>
 
-    <div v-if="menuItems.length > 0" class="h-px w-full bg-n-strong" />
+    <div
+      v-if="menuItems.length > 0 && generalMenuItems.length > 0"
+      class="h-px w-full bg-n-strong"
+    />
 
-    <div class="flex flex-col items-start gap-3">
+    <div
+      v-if="generalMenuItems.length > 0"
+      class="flex flex-col items-start gap-3"
+    >
       <Button
-        v-for="(item, index) in generalMenuItems"
-        :key="index"
+        v-for="item in generalMenuItems"
+        :key="item.key"
         :label="item.label"
         :icon="item.icon"
         slate

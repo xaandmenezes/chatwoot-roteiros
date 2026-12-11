@@ -1,0 +1,30 @@
+{
+  "PSR_TRAVEL_DATES": {
+    "EXTRACT_BUTTON": "Extract dates with AI",
+    "EXTRACTING": "Extracting…",
+    "APPLIED_TOAST": "Travel dates updated on the contact.",
+    "APPLIED_NOTICE": "Travel dates saved on the contact.",
+    "APPLIED_UNCHANGED": "Contact travel dates are already up to date.",
+    "NOT_FOUND": "No exact travel dates found in this conversation.",
+    "NOT_CONFIGURED": "AI provider is not configured for travel dates in Settings → Integrations → AI Providers (PSR).",
+    "ERROR": "Could not extract travel dates right now. Try again.",
+    "APPLY_ERROR": "Could not save travel dates right now. Try again.",
+    "SUGGESTION_TITLE": "Suggested travel dates",
+    "CONFLICT_TITLE": "Dates differ from saved contact",
+    "CONFLICT_HINT": "Review before replacing the saved dates.",
+    "ARRIVAL_LABEL": "Arrival",
+    "DEPARTURE_LABEL": "Departure",
+    "CURRENT_LABEL": "Current",
+    "SUGGESTED_LABEL": "Suggested",
+    "APPLY_BUTTON": "Apply",
+    "APPLYING": "Applying…",
+    "DISMISS_BUTTON": "Ignore",
+    "CLOSE_NOTICE": "Dismiss",
+    "INTERESTS_LABEL": "Detected interests",
+    "CONFIDENCE": {
+      "high": "High confidence",
+      "medium": "Medium confidence",
+      "low": "Low confidence"
+    }
+  }
+}

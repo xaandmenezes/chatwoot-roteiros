@@ -1,0 +1,62 @@
+{
+  "PSR_COPILOT": {
+    "TITLE": "Copilot PSR",
+    "SUBTITLE": "Assistente privado de IA para esta conversa",
+    "TAB_TOOLTIP": "Copilot PSR",
+    "EXPAND": "Expandir painel",
+    "COLLAPSE": "Recolher painel",
+    "NEW_THREAD": "Nova conversa",
+    "DELETE_THREAD": "Excluir conversa",
+    "THREAD_SELECTOR_LABEL": "Histórico do Copilot",
+    "LOADING": "Carregando Copilot...",
+    "THINKING": "Analisando a conversa...",
+    "EMPTY_TITLE": "Como posso ajudar neste atendimento?",
+    "EMPTY_DESCRIPTION": "Faça uma pergunta ou escolha um atalho abaixo. O contexto inclui mensagens, áudios transcritos, atributos do contato e resumo somente leitura do Viari quando vinculado.",
+    "INPUT_PLACEHOLDER": "Pergunte sobre a conversa, áudios ou peça um rascunho de resposta...",
+    "SEND": "Enviar",
+    "QUICK_PROMPTS_LABEL": "Prompts rápidos",
+    "QUICK_PROMPTS": {
+      "SUMMARIZE_INTERESTS": "Resumir conversa e interesses",
+      "SUGGEST_REPLY": "Sugerir próxima resposta",
+      "EXTRACT_TRAVEL_DATES": "Extrair datas da viagem",
+      "SHIFT_HANDOFF": "Preparar nota de passagem de turno"
+    },
+    "CONTEXT_BADGES": {
+      "VIARI_LINKED": "Viari vinculado",
+      "DATES_SAVED": "Datas salvas",
+      "AUDIO_COUNT": "{count} áudio(s) transcrito(s) lido(s)",
+      "VIARI_USED": "Contexto Viari usado"
+    },
+    "ROLES": {
+      "AGENT": "Você",
+      "ASSISTANT": "Copilot PSR"
+    },
+    "ACTIONS": {
+      "SUGGESTED_REPLY_TITLE": "Sugestão de resposta ao cliente",
+      "INSERT_IN_COMPOSER": "Inserir no compositor",
+      "INSERTED_TOAST": "Rascunho inserido no compositor. Revise antes de enviar.",
+      "PRIVATE_NOTE_TITLE": "Rascunho de nota privada",
+      "SAVE_PRIVATE_NOTE": "Salvar como nota privada",
+      "SAVING_PRIVATE_NOTE": "Salvando...",
+      "PRIVATE_NOTE_SAVED": "Nota privada salva",
+      "PRIVATE_NOTE_SAVED_TOAST": "Nota privada adicionada à conversa.",
+      "PRIVATE_NOTE_ERROR": "Não foi possível salvar a nota privada.",
+      "TRAVEL_DATES_TITLE": "Datas de viagem sugeridas",
+      "TRAVEL_DATES_CONFLICT_TITLE": "Datas diferentes do cadastro do contato",
+      "ARRIVAL_LABEL": "Data de Chegada",
+      "DEPARTURE_LABEL": "Fim da Viagem",
+      "INTERESTS_LABEL": "Interesses identificados",
+      "APPLY_TRAVEL_DATES": "Aplicar datas ao contato",
+      "APPLYING_TRAVEL_DATES": "Aplicando...",
+      "TRAVEL_DATES_APPLIED": "Datas aplicadas",
+      "TRAVEL_DATES_APPLIED_TOAST": "Datas de viagem do contato atualizadas.",
+      "TRAVEL_DATES_ERROR": "Não foi possível atualizar as datas de viagem."
+    },
+    "ERRORS": {
+      "NOT_CONFIGURED": "Nenhum provedor de IA configurado para o Copilot PSR. Configure em Configurações > Integrações > Provedores de IA (PSR).",
+      "LOAD_FAILED": "Não foi possível carregar o histórico do Copilot PSR.",
+      "SEND_FAILED": "Não foi possível gerar uma resposta do provedor de IA.",
+      "DELETE_FAILED": "Não foi possível excluir esta conversa do Copilot."
+    }
+  }
+}

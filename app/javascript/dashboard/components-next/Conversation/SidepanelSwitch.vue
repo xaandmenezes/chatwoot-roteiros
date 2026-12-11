@@ -30,6 +30,9 @@ const showViariTab = computed(
     Boolean(currentAccount.value?.viari_enabled) &&
     !String(currentChat.value?.meta?.sender?.identifier || '').endsWith('@g.us')
 );
+const showPsrCopilotTab = computed(() =>
+  Boolean(currentAccount.value?.psr_ai_copilot_enabled)
+);
 
 const { uiSettings } = useUISettings();
 const { showDot, trackDotShown, openCopilot } = useCopilotDot();
@@ -42,12 +45,16 @@ const isCopilotPanelOpen = computed(
 const isViariSidebarOpen = computed(
   () => uiSettings.value.is_viari_sidebar_open
 );
+const isPsrCopilotSidebarOpen = computed(
+  () => uiSettings.value.is_psr_copilot_sidebar_open
+);
 
 const handleConversationSidebarToggle = () => {
   updateUISettings({
     is_contact_sidebar_open: !isContactSidebarOpen.value,
     is_copilot_panel_open: false,
     is_viari_sidebar_open: false,
+    is_psr_copilot_sidebar_open: false,
   });
 };
 
@@ -56,12 +63,25 @@ const handleViariSidebarToggle = () => {
     is_viari_sidebar_open: !isViariSidebarOpen.value,
     is_contact_sidebar_open: false,
     is_copilot_panel_open: false,
+    is_psr_copilot_sidebar_open: false,
+  });
+};
+
+const handlePsrCopilotSidebarToggle = () => {
+  updateUISettings({
+    is_psr_copilot_sidebar_open: !isPsrCopilotSidebarOpen.value,
+    is_contact_sidebar_open: false,
+    is_viari_sidebar_open: false,
+    is_copilot_panel_open: false,
   });
 };
 
 const handleCopilotSidebarToggle = () => {
   if (!isCopilotPanelOpen.value) {
-    updateUISettings({ is_viari_sidebar_open: false });
+    updateUISettings({
+      is_viari_sidebar_open: false,
+      is_psr_copilot_sidebar_open: false,
+    });
     openCopilot(COPILOT_OPEN_SOURCES.SIDEBAR_TAB);
     return;
   }
@@ -70,6 +90,7 @@ const handleCopilotSidebarToggle = () => {
     is_contact_sidebar_open: false,
     is_copilot_panel_open: false,
     is_viari_sidebar_open: false,
+    is_psr_copilot_sidebar_open: false,
   });
 };
 
@@ -120,6 +141,20 @@ useKeyboardEvents(keyboardEvents);
       }"
       icon="i-lucide-briefcase"
       @click="handleViariSidebarToggle"
+    />
+    <Button
+      v-if="showPsrCopilotTab"
+      v-tooltip.left="$t('PSR_COPILOT.TAB_TOOLTIP')"
+      ghost
+      slate
+      sm
+      data-testid="psr-copilot-sidebar-tab"
+      class="!rounded-full transition-all duration-[250ms] ease-out active:!scale-95 active:!brightness-105 active:duration-75"
+      :class="{
+        'bg-n-alpha-2 !text-n-iris-9 active:shadow-sm': isPsrCopilotSidebarOpen,
+      }"
+      icon="i-lucide-sparkles"
+      @click="handlePsrCopilotSidebarToggle"
     />
     <CopilotNudge v-if="showCopilotTab" :show="showCopilotDot">
       <Button

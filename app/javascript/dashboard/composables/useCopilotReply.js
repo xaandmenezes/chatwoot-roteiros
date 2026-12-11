@@ -1,5 +1,7 @@
 import { ref, computed } from 'vue';
 import { useCaptain } from 'dashboard/composables/useCaptain';
+import { useMapGetter } from 'dashboard/composables/store';
+import { useUISettings } from 'dashboard/composables/useUISettings';
 import {
   useCopilotDot,
   COPILOT_OPEN_SOURCES,
@@ -82,6 +84,9 @@ function trackGenerationFailure({
 export function useCopilotReply() {
   const { processEvent, followUp, currentChat } = useCaptain();
   const { openCopilot } = useCopilotDot();
+  const { updateUISettings } = useUISettings();
+  const currentAccountId = useMapGetter('getCurrentAccountId');
+  const getAccount = useMapGetter('accounts/getAccount');
 
   const showEditor = ref(false);
   const isGenerating = ref(false);
@@ -158,6 +163,17 @@ export function useCopilotReply() {
    */
   async function execute(action, data) {
     if (action === 'ask_copilot') {
+      const account = getAccount.value?.(currentAccountId.value);
+      if (account?.psr_ai_copilot_enabled) {
+        updateUISettings({
+          is_contact_sidebar_open: false,
+          is_viari_sidebar_open: false,
+          is_copilot_panel_open: false,
+          is_psr_copilot_sidebar_open: true,
+        });
+        return;
+      }
+
       openCopilot(COPILOT_OPEN_SOURCES.REPLY_EDITOR);
       return;
     }
