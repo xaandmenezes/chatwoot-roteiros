@@ -21,6 +21,7 @@ import VoiceCallButton from 'dashboard/components-next/Contacts/VoiceCallButton.
 import InlineInput from 'dashboard/components-next/inline-input/InlineInput.vue';
 import Flag from 'dashboard/components-next/flag/Flag.vue';
 import ContactTravelDates from 'dashboard/components-next/Contacts/ContactTravelDates.vue';
+import ExtractTravelDatesAction from 'dashboard/components-next/Contacts/ExtractTravelDatesAction.vue';
 import { hasTravelDates } from 'dashboard/helper/travelDates';
 
 export default {
@@ -38,11 +39,16 @@ export default {
     InlineInput,
     Flag,
     ContactTravelDates,
+    ExtractTravelDatesAction,
   },
   props: {
     contact: {
       type: Object,
       default: () => ({}),
+    },
+    conversationId: {
+      type: [Number, String],
+      default: null,
     },
     showAvatar: {
       type: Boolean,
@@ -134,6 +140,9 @@ export default {
     },
     showTravelDates() {
       return hasTravelDates(this.contactCustomAttributes);
+    },
+    resolvedConversationId() {
+      return this.conversationId || this.currentChat?.id || null;
     },
   },
   watch: {
@@ -275,11 +284,21 @@ export default {
           </div>
         </div>
 
-        <ContactTravelDates
-          v-if="showTravelDates"
-          :custom-attributes="contactCustomAttributes"
-          variant="panel"
-        />
+        <div
+          v-if="showTravelDates || resolvedConversationId"
+          class="flex flex-wrap items-center gap-1.5 w-full"
+        >
+          <ContactTravelDates
+            v-if="showTravelDates"
+            :custom-attributes="contactCustomAttributes"
+            variant="panel"
+          />
+          <ExtractTravelDatesAction
+            v-if="resolvedConversationId"
+            :conversation-id="resolvedConversationId"
+            :contact="contact"
+          />
+        </div>
 
         <p v-if="additionalAttributes.description" class="break-words mb-0.5">
           {{ additionalAttributes.description }}

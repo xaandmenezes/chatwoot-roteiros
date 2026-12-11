@@ -1,0 +1,30 @@
+{
+  "PSR_TRAVEL_DATES": {
+    "EXTRACT_BUTTON": "Extrair datas com IA",
+    "EXTRACTING": "Extraindo…",
+    "APPLIED_TOAST": "Datas de viagem atualizadas no contato.",
+    "APPLIED_NOTICE": "Datas de viagem salvas no contato.",
+    "APPLIED_UNCHANGED": "As datas de viagem do contato já estão atualizadas.",
+    "NOT_FOUND": "Nenhuma data exata de viagem foi encontrada nesta conversa.",
+    "NOT_CONFIGURED": "Provedor de IA não configurado para datas de viagem em Configurações → Integrações → Provedores de IA (PSR).",
+    "ERROR": "Não foi possível extrair as datas de viagem agora. Tente novamente.",
+    "APPLY_ERROR": "Não foi possível salvar as datas de viagem agora. Tente novamente.",
+    "SUGGESTION_TITLE": "Sugestão de datas de viagem",
+    "CONFLICT_TITLE": "Datas diferentes do contato salvo",
+    "CONFLICT_HINT": "Revise antes de substituir as datas salvas.",
+    "ARRIVAL_LABEL": "Chegada",
+    "DEPARTURE_LABEL": "Saída",
+    "CURRENT_LABEL": "Atual",
+    "SUGGESTED_LABEL": "Sugerida",
+    "APPLY_BUTTON": "Aplicar",
+    "APPLYING": "Aplicando…",
+    "DISMISS_BUTTON": "Ignorar",
+    "CLOSE_NOTICE": "Fechar",
+    "INTERESTS_LABEL": "Interesses identificados",
+    "CONFIDENCE": {
+      "high": "Alta confiança",
+      "medium": "Confiança média",
+      "low": "Baixa confiança"
+    }
+  }
+}

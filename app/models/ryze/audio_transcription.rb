@@ -104,12 +104,15 @@ class Ryze::AudioTranscription < ApplicationRecord
   end
 
   def finish!(attempt, result, text: nil)
+    completed = false
     with_lock do
       next unless pending? && attempts == attempt
 
       next_status = result == :pending && attempt >= MAX_ATTEMPTS ? :failed : result
       update!(status: next_status, text: text, next_attempt_at: next_status == :pending ? RETRY_DELAY.from_now : nil)
+      completed = next_status == :completed
     end
+    enqueue_travel_dates_extraction if completed
   end
 
   private
@@ -118,5 +121,11 @@ class Ryze::AudioTranscription < ApplicationRecord
     Ryze::AudioTranscriptionJob.perform_later(id)
   rescue Redis::BaseError, RedisClient::Error, ConnectionPool::TimeoutError, ActiveJob::EnqueueError
     Rails.logger.warn("Ryze audio transcription #{id} could not be queued")
+  end
+
+  def enqueue_travel_dates_extraction
+    Psr::TravelDates::AutoTriggerService.enqueue_for_transcription(self)
+  rescue StandardError => e
+    Rails.logger.warn("[PSR::TravelDates] Transcription trigger failed for #{id}: #{e.class} - #{e.message}")
   end
 end
