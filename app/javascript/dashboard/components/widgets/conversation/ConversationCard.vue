@@ -135,7 +135,7 @@ watch(
         :src="currentContact.thumbnail"
         :size="32"
         :status="currentContact.availability_status"
-        :class="!showInboxName ? 'mt-4' : 'mt-8'"
+        :class="showMetaSection ? 'mt-8' : 'mt-4'"
         hide-offline-status
       >
         <template #overlay="{ size }">
@@ -161,18 +161,32 @@ watch(
       >
         <InboxName v-if="showInboxName" :inbox="inbox" class="flex-1 min-w-0" />
         <div
-          class="flex items-baseline gap-2 flex-shrink-0"
+          class="flex items-center gap-2 min-w-0"
           :class="{
             'flex-1 justify-between': !showInboxName,
+            'max-w-[50%]': showInboxName,
           }"
         >
           <span
             v-if="showAssignee && assignee.name"
-            class="text-n-slate-11 text-xs font-medium leading-3 py-0.5 px-0 inline-flex items-center gap-px truncate"
+            v-tooltip.top="{
+              content: assignee.name,
+              delay: { show: 500, hide: 0 },
+            }"
+            class="text-n-slate-11 text-xs font-medium leading-3 py-0.5 px-0 inline-flex items-center gap-1 min-w-0 truncate"
           >
             <Icon
-              :icon="isAIAssignee ? 'i-lucide-bot' : 'i-lucide-user-round'"
+              v-if="isAIAssignee"
+              icon="i-lucide-bot"
               class="size-3 text-n-slate-11 flex-shrink-0"
+            />
+            <Avatar
+              v-else
+              :name="assignee.name"
+              :src="assignee.thumbnail || assignee.avatar_url"
+              :size="16"
+              rounded-full
+              class="flex-shrink-0"
             />
             <span class="truncate">{{ assignee.name }}</span>
           </span>

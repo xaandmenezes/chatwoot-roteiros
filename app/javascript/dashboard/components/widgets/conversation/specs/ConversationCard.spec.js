@@ -75,5 +75,41 @@ describe('ConversationCard', () => {
     expect(wrapper.findComponent({ name: 'Icon' }).props('icon')).toBe(
       'i-lucide-bot'
     );
+    expect(wrapper.findAllComponents({ name: 'Avatar' })).toHaveLength(1);
+  });
+
+  it('renders the assignee avatar for a human agent', () => {
+    const wrapper = mountComponent(
+      { meta: { assignee_type: 'User' } },
+      {},
+      {
+        showAssignee: true,
+        assignee: {
+          name: 'Maria Silva',
+          thumbnail: 'https://example.com/maria.png',
+        },
+      }
+    );
+
+    const avatars = wrapper.findAllComponents({ name: 'Avatar' });
+    expect(avatars).toHaveLength(2);
+    expect(avatars[0].classes()).toContain('mt-8');
+    expect(avatars[1].props('name')).toBe('Maria Silva');
+    expect(avatars[1].props('src')).toBe('https://example.com/maria.png');
+    expect(avatars[1].props('size')).toBe(16);
+    expect(avatars[1].props('roundedFull')).toBe(true);
+    expect(wrapper.findComponent({ name: 'Icon' }).exists()).toBe(false);
+  });
+
+  it('does not render an assignee avatar when unassigned', () => {
+    const wrapper = mountComponent(
+      {},
+      {},
+      { showAssignee: true, assignee: {} }
+    );
+
+    const avatars = wrapper.findAllComponents({ name: 'Avatar' });
+    expect(avatars).toHaveLength(1);
+    expect(avatars[0].classes()).toContain('mt-4');
   });
 });
