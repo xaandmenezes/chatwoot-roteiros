@@ -59,7 +59,7 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
 
     get path, params: { acao: 'cliente_detalhe' }, headers: headers
 
-    expect(response).to have_http_status(:ok)
+    expect(response).to have_http_status(:ok), response.body
     expect(conversation.contact.reload.custom_attributes).to include(
       'data_de_chegada' => '2027-01-10T12:00:00.000Z',
       'fim_da_viagem' => '2027-01-18T12:00:00.000Z'
@@ -76,7 +76,7 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
          headers: headers,
          as: :json
 
-    expect(response).to have_http_status(:ok)
+    expect(response).to have_http_status(:ok), response.body
     expect(conversation.contact.reload.custom_attributes).to include(
       'data_de_chegada' => '2027-02-01T12:00:00.000Z',
       'fim_da_viagem' => '2027-02-07T12:00:00.000Z'
@@ -91,7 +91,7 @@ RSpec.describe 'Conversation Viari travel dates sync', type: :request do
 
     get path, params: { acao: 'cliente_detalhe' }, headers: headers
 
-    expect(response).to have_http_status(:ok)
+    expect(response).to have_http_status(:ok), response.body
     expect(response.parsed_body.dig('data', 'cliente', 'id')).to eq(customer)
   end
 end

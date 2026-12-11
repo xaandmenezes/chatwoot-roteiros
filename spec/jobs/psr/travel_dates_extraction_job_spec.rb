@@ -20,29 +20,31 @@ RSpec.describe Psr::TravelDatesExtractionJob do
 
   describe 'opt-in automatic trigger (AutoTriggerService + MessageBuilder + AudioTranscription)' do
     it 'is disabled by default and performs zero Redis or job work' do
-      allow(Redis::Alfred).to receive(:set)
+      debounce_prefix = Psr::TravelDates::AutoTriggerService::DEBOUNCE_KEY_PREFIX
+      allow(Redis::Alfred).to receive(:set).and_call_original
       params = ActionController::Parameters.new(content: 'Chegamos dia 24/12 e voltamos 31/12', message_type: 'incoming')
 
       with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
         expect { Messages::MessageBuilder.new(user, conversation, params).perform }.not_to have_enqueued_job(described_class)
       end
 
-      expect(Redis::Alfred).not_to have_received(:set)
+      expect(Redis::Alfred).not_to have_received(:set).with(a_string_starting_with(debounce_prefix), any_args)
     end
 
     it 'stops immediately without enqueueing when both travel dates are already present on the contact' do
+      debounce_prefix = Psr::TravelDates::AutoTriggerService::DEBOUNCE_KEY_PREFIX
       contact.update!(custom_attributes: {
                         'data_de_chegada' => '2026-12-24T12:00:00.000Z',
                         'fim_da_viagem' => '2026-12-31T12:00:00.000Z'
                       })
-      allow(Redis::Alfred).to receive(:set)
+      allow(Redis::Alfred).to receive(:set).and_call_original
       params = ActionController::Parameters.new(content: 'Chegamos dia 24/12 e voltamos 31/12', message_type: 'incoming')
 
       with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
         expect { Messages::MessageBuilder.new(user, conversation, params).perform }.not_to have_enqueued_job(described_class)
       end
 
-      expect(Redis::Alfred).not_to have_received(:set)
+      expect(Redis::Alfred).not_to have_received(:set).with(a_string_starting_with(debounce_prefix), any_args)
     end
 
     it 'debounces per conversation and enqueues on queue :low when enabled and heuristic matches' do

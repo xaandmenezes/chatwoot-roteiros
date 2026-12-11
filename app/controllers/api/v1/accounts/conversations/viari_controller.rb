@@ -76,7 +76,9 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
   end
 
   def read_params(action)
-    params.permit(*READS.fetch(action)).to_h.merge('clienteId' => @binding.customer_id)
+    allowed = READS.fetch(action)
+    permitted = allowed.empty? ? {} : params.permit(*allowed).to_h
+    permitted.merge('clienteId' => @binding.customer_id)
   end
 
   def command_allowed?(action)
