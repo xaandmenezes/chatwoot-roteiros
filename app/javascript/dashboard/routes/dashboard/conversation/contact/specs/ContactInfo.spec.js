@@ -1,0 +1,81 @@
+import { mount } from '@vue/test-utils';
+import { withFullI18n } from 'test-i18n';
+import ContactInfo from '../ContactInfo.vue';
+
+withFullI18n('pt_BR');
+
+vi.mock('dashboard/composables', () => ({
+  useAlert: vi.fn(),
+}));
+
+vi.mock('dashboard/composables/useAdmin', () => ({
+  useAdmin: () => ({ isAdmin: false }),
+}));
+
+vi.mock('shared/composables/useExactTimestamp', () => ({
+  useExactTimestamp: () => () => '10/12/2026',
+}));
+
+const mountContactInfo = contact =>
+  mount(ContactInfo, {
+    props: {
+      contact: {
+        id: 7,
+        name: 'Maria Silva',
+        additional_attributes: {},
+        custom_attributes: {},
+        ...contact,
+      },
+    },
+    global: {
+      mocks: {
+        $route: { params: { accountId: '1' } },
+        $store: {
+          getters: {
+            'contacts/getUIFlags': {},
+            getSelectedChat: { id: 42 },
+            'accounts/isFeatureEnabledonAccount': () => false,
+          },
+          dispatch: vi.fn(),
+        },
+      },
+      stubs: {
+        ContactInfoRow: true,
+        ViewAllConversations: true,
+        EditContact: true,
+        Avatar: true,
+        ComposeConversation: true,
+        SocialProfileLinks: true,
+        ContactMergeModal: true,
+        ContactDeleteModal: true,
+        VoiceCallButton: true,
+        InlineInput: true,
+        Flag: true,
+      },
+    },
+  });
+
+describe('ContactInfo travel dates', () => {
+  it('renders travel dates at the top of contact profile when filled', () => {
+    const wrapper = mountContactInfo({
+      custom_attributes: {
+        data_de_chegada: '2026-12-24T03:00:00.000Z',
+        fim_da_viagem: '2026-12-31T03:00:00.000Z',
+      },
+    });
+
+    const badge = wrapper.find('[data-testid="contact-travel-dates"]');
+    expect(badge.exists()).toBe(true);
+    expect(badge.text()).toBe('Viagem: 24/12/2026 – 31/12/2026');
+  });
+
+  it('hides travel dates completely when empty', () => {
+    const wrapper = mountContactInfo({
+      custom_attributes: {},
+    });
+
+    expect(wrapper.find('[data-testid="contact-travel-dates"]').exists()).toBe(
+      false
+    );
+  });
+});
