@@ -14,11 +14,17 @@ class Captain::SummaryService < Captain::BaseTaskService
   private
 
   def system_prompt
+    return psr_system_prompt if psr_composer_provider_configured?
+
     <<~PROMPT
       #{prompt_from_file('summary')}
 
       Reply in #{account.locale_english_name}.
     PROMPT
+  end
+
+  def psr_system_prompt
+    Liquid::Template.parse(psr_prompt_from_file('summary')).render('language' => account.locale_english_name)
   end
 
   def event_name

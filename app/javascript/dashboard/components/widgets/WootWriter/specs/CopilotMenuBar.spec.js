@@ -1,0 +1,166 @@
+import { mount } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+import CopilotMenuBar from '../CopilotMenuBar.vue';
+import { REPLY_EDITOR_MODES } from '../constants';
+import { FEATURE_FLAGS } from 'dashboard/featureFlags';
+
+const testState = vi.hoisted(() => ({
+  isEnterprise: false,
+  replyMode: null,
+  currentAccountId: null,
+  isFeatureEnabledonAccount: null,
+}));
+
+vi.mock('dashboard/composables/useConfig', () => ({
+  useConfig: () => ({ isEnterprise: testState.isEnterprise }),
+}));
+
+vi.mock('@vueuse/core', () => ({
+  useElementSize: () => ({ height: ref(100) }),
+  useWindowSize: () => ({ width: ref(1280) }),
+}));
+
+vi.mock('dashboard/composables/store', async () => {
+  const { ref: createRef } = await import('vue');
+  testState.replyMode = createRef('reply');
+  testState.currentAccountId = createRef(1);
+  testState.isFeatureEnabledonAccount = createRef(() => false);
+
+  return {
+    useMapGetter: key => {
+      if (key === 'draftMessages/getReplyEditorMode') {
+        return testState.replyMode;
+      }
+      if (key === 'getCurrentAccountId') return testState.currentAccountId;
+      if (key === 'accounts/isFeatureEnabledonAccount') {
+        return testState.isFeatureEnabledonAccount;
+      }
+      return createRef(null);
+    },
+  };
+});
+
+const mountMenu = (props = {}) =>
+  mount(CopilotMenuBar, {
+    props: {
+      conversationId: 42,
+      hasContent: false,
+      ...props,
+    },
+    global: {
+      stubs: {
+        DropdownBody: {
+          template: '<div class="dropdown-body"><slot /></div>',
+        },
+        Button: {
+          name: 'MenuButton',
+          props: ['label', 'icon'],
+          emits: ['click'],
+          template:
+            '<button type="button" @click="$emit(\'click\')">{{ label }}<slot /></button>',
+        },
+        Icon: {
+          template: '<span />',
+        },
+      },
+    },
+  });
+
+const getButtonLabels = wrapper =>
+  wrapper.findAll('button').map(button => button.text().trim());
+
+describe('CopilotMenuBar', () => {
+  beforeEach(() => {
+    testState.isEnterprise = false;
+    testState.replyMode.value = REPLY_EDITOR_MODES.REPLY;
+    testState.currentAccountId.value = 1;
+    testState.isFeatureEnabledonAccount.value = () => false;
+  });
+
+  it('hides ask_copilot on Community while keeping reply_suggestion and summarize visible', async () => {
+    testState.isEnterprise = false;
+    testState.isFeatureEnabledonAccount.value = () => true;
+
+    const wrapper = mountMenu();
+    const labels = getButtonLabels(wrapper);
+
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
+    );
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
+    );
+    expect(labels).not.toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+    );
+
+    const buttons = wrapper.findAll('button');
+    await buttons[0].trigger('click');
+    await buttons[1].trigger('click');
+
+    expect(wrapper.emitted('executeCopilotAction')).toEqual([
+      ['reply_suggestion'],
+      ['summarize'],
+    ]);
+  });
+
+  it('hides ask_copilot on Enterprise when captain_integration feature is disabled', () => {
+    testState.isEnterprise = true;
+    testState.isFeatureEnabledonAccount.value = () => false;
+
+    const wrapper = mountMenu();
+    const labels = getButtonLabels(wrapper);
+
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
+    );
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
+    );
+    expect(labels).not.toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+    );
+  });
+
+  it('shows ask_copilot when Enterprise and captain_integration are both enabled', async () => {
+    testState.isEnterprise = true;
+    testState.isFeatureEnabledonAccount.value = (accountId, flag) =>
+      accountId === 1 && flag === FEATURE_FLAGS.CAPTAIN;
+
+    const wrapper = mountMenu();
+    const labels = getButtonLabels(wrapper);
+
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
+    );
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
+    );
+    expect(labels).toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+    );
+
+    const askCopilotButton = wrapper
+      .findAll('button')
+      .find(
+        button =>
+          button.text().trim() ===
+          'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
+      );
+    await askCopilotButton.trigger('click');
+
+    expect(wrapper.emitted('executeCopilotAction')).toEqual([['ask_copilot']]);
+  });
+
+  it('keeps summarize visible in private note mode without reply_suggestion or ask_copilot', () => {
+    testState.replyMode.value = REPLY_EDITOR_MODES.NOTE;
+
+    const wrapper = mountMenu();
+    const labels = getButtonLabels(wrapper);
+
+    expect(labels).toEqual([
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE',
+    ]);
+  });
+});
