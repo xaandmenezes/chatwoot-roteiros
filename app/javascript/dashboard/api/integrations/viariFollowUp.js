@@ -22,6 +22,11 @@ class ViariFollowUpAPI extends ApiClient {
     const { data } = await axios.post(`${this.url}/send_message`, payload);
     return data.data;
   }
+
+  async dismissConversation(payload) {
+    const { data } = await axios.post(`${this.url}/dismiss`, payload);
+    return data.data;
+  }
 }
 
 export default new ViariFollowUpAPI();

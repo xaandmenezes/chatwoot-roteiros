@@ -44,6 +44,10 @@ class Viari::FollowUpFunnelService
     { message: serialize_message(msg), message_id: msg.id, created_at: msg.created_at.iso8601 }
   end
 
+  def set_dismissed(conversation:, dismissed:, reason: nil)
+    @query.set_dismissed(conversation: conversation, dismissed: dismissed, reason: reason)
+  end
+
   private
 
   def latest_messages_by_conversation(convs, outgoing_only:)
@@ -100,7 +104,8 @@ class Viari::FollowUpFunnelService
       'status' => conv.status.to_s, 'inboxId' => conv.inbox_id, 'inboxName' => conv.inbox&.name,
       'teamId' => conv.team_id, 'teamName' => conv.team&.name,
       'assigneeId' => conv.assignee_id, 'assigneeName' => conv.assignee&.name,
-      'labels' => conv.cached_label_list_array, 'lastActivityAt' => conv.last_activity_at&.iso8601
+      'labels' => conv.cached_label_list_array, 'lastActivityAt' => conv.last_activity_at&.iso8601,
+      'dismissed' => ActiveModel::Type::Boolean.new.cast(conv.custom_attributes&.dig('viari_follow_up_dismissed'))
     )
   end
 

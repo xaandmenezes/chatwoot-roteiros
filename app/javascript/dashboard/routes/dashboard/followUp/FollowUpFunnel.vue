@@ -95,6 +95,7 @@ const createdAfter = ref('');
 const assigneeFilter = ref('');
 const inboxFilter = ref('');
 const teamFilter = ref('');
+const includeDismissed = ref(false);
 const excludedLabels = ref([]);
 const includedLabels = ref([]);
 const labelToExclude = ref('');
@@ -174,6 +175,7 @@ const fetchFunnel = async () => {
       assignee_id: assigneeFilter.value || undefined,
       inbox_id: inboxFilter.value || undefined,
       team_id: teamFilter.value || undefined,
+      include_dismissed: includeDismissed.value ? 'true' : undefined,
       excluded_labels: excludedLabels.value.join(',') || undefined,
       included_labels: includedLabels.value.join(',') || undefined,
     });
@@ -479,6 +481,35 @@ const copyText = async () => {
     }, 2000);
   } catch {
     // ignore
+  }
+};
+
+const toggleDismissCard = async (card, dismissed = true) => {
+  try {
+    await ViariFollowUpAPI.dismissConversation({
+      conversationId: card.conversationId,
+      dismissed,
+    });
+    if (dismissed && !includeDismissed.value) {
+      cards.value = cards.value.filter(
+        c => c.conversationId !== card.conversationId
+      );
+      totalMatching.value = Math.max(0, totalMatching.value - 1);
+      if (activeCard.value?.conversationId === card.conversationId) {
+        activeCard.value = null;
+      }
+    } else {
+      cards.value = cards.value.map(c =>
+        c.conversationId === card.conversationId ? { ...c, dismissed } : c
+      );
+      if (activeCard.value?.conversationId === card.conversationId) {
+        activeCard.value = { ...activeCard.value, dismissed };
+      }
+    }
+  } catch (err) {
+    errorMessage.value =
+      err?.response?.data?.error?.mensagem ||
+      'Não foi possível atualizar o status da conversa.';
   }
 };
 
@@ -833,6 +864,18 @@ onMounted(async () => {
               {{ ib.name }}
             </option>
           </select>
+
+          <label
+            class="inline-flex items-center gap-1.5 text-xs text-n-slate-11 cursor-pointer ml-1"
+          >
+            <input
+              v-model="includeDismissed"
+              type="checkbox"
+              class="!m-0"
+              @change="fetchFunnel"
+            />
+            <span>Mostrar dispensados</span>
+          </label>
         </div>
 
         <!-- Seletor explícito de incluir/excluir qualquer etiqueta + salvar preset -->
@@ -1019,14 +1062,26 @@ onMounted(async () => {
                 class="flex-1 h-8 px-2.5 rounded-lg bg-n-brand text-white text-xs font-medium hover:opacity-90"
                 @click="openPreviewDrawer(card)"
               >
-                Pré-visualizar / Responder
+                Pré-visualizar
+              </button>
+              <button
+                type="button"
+                class="h-8 px-2 rounded-lg border border-n-weak text-[11px] text-n-slate-11 hover:bg-n-alpha-2"
+                :title="
+                  card.dismissed
+                    ? 'Restaurar para o funil'
+                    : 'Cliente não necessita de follow-up'
+                "
+                @click="toggleDismissCard(card, !card.dismissed)"
+              >
+                {{ card.dismissed ? 'Restaurar' : 'Não necessita' }}
               </button>
               <a
                 :href="conversationUrl(card.conversationId)"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Abrir conversa em nova aba"
-                class="h-8 px-2.5 inline-flex items-center rounded-lg border border-n-weak text-xs text-n-slate-12 hover:bg-n-alpha-2"
+                class="h-8 px-2 inline-flex items-center rounded-lg border border-n-weak text-xs text-n-slate-12 hover:bg-n-alpha-2"
               >
                 ↗
               </a>
@@ -1090,6 +1145,13 @@ onMounted(async () => {
               >
                 Pré-visualizar
               </button>
+              <button
+                type="button"
+                class="h-8 px-2.5 rounded-lg border border-n-weak text-xs text-n-slate-11 hover:bg-n-alpha-2 mr-1.5"
+                @click="toggleDismissCard(card, !card.dismissed)"
+              >
+                {{ card.dismissed ? 'Restaurar' : 'Não necessita' }}
+              </button>
               <a
                 :href="conversationUrl(card.conversationId)"
                 target="_blank"
@@ -1145,13 +1207,20 @@ onMounted(async () => {
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              class="h-7 px-2.5 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-1 text-[11px] font-medium text-n-slate-11 hover:bg-n-alpha-2"
+              @click="toggleDismissCard(activeCard, !activeCard.dismissed)"
+            >
+              {{ activeCard.dismissed ? 'Restaurar' : 'Não necessita' }}
+            </button>
             <a
               :href="conversationUrl(activeCard.conversationId)"
               target="_blank"
               rel="noopener noreferrer"
               class="h-7 px-2.5 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-1 text-[11px] font-medium text-n-slate-12 hover:bg-n-alpha-2"
             >
-              Abrir em nova aba ↗
+              Nova aba ↗
             </a>
             <button
               type="button"
