@@ -29,6 +29,7 @@
 
 class Notification < ApplicationRecord
   include MessageFormatHelper
+  include Psr::NotificationExtensions
   belongs_to :account
   belongs_to :user
 
@@ -71,36 +72,6 @@ class Notification < ApplicationRecord
   after_update_commit :dispatch_update_event
 
   PRIMARY_ACTORS = ['Conversation', 'InternalChat::Channel', 'Psr::SalesTask'].freeze
-
-  def self.visible_to(user, account)
-    records = where(user_id: user.id, account_id: account.id)
-    visible_task_ids = Psr::SalesTask.visible_to(user, account).select(:id)
-
-    if Conversations::AssignmentAccess.inbox_id
-      visible = Conversations::AssignmentAccess.scope(account.conversations, user, account)
-      records.where.not(primary_actor_type: ['Conversation', 'Psr::SalesTask'])
-             .or(records.where(primary_actor_type: 'Conversation', primary_actor_id: visible.select(:id)))
-             .or(records.where(primary_actor_type: 'Psr::SalesTask', primary_actor_id: visible_task_ids))
-    else
-      records.where.not(primary_actor_type: 'Psr::SalesTask')
-             .or(records.where(primary_actor_type: 'Psr::SalesTask', primary_actor_id: visible_task_ids))
-    end
-  end
-
-  def deliverable?
-    if sales_task_notification?
-      return primary_actor.present? && (
-        primary_actor.conversation.blank? ||
-        !Conversations::AssignmentAccess.enabled?(primary_actor.conversation.inbox) ||
-        Conversations::AssignmentAccess.allowed?(primary_actor.conversation, user)
-      )
-    end
-
-    return true unless Conversations::AssignmentAccess.inbox_id && primary_actor_type == 'Conversation'
-
-    conversation.present? && (!Conversations::AssignmentAccess.enabled?(conversation.inbox) ||
-      Conversations::AssignmentAccess.allowed?(conversation, user))
-  end
 
   def push_event_data
     # Secondary actor could be nil for cases like system assigning conversation
@@ -169,10 +140,6 @@ class Notification < ApplicationRecord
 
   def internal_chat_notification?
     INTERNAL_CHAT_NOTIFICATION_TYPES.include?(notification_type)
-  end
-
-  def sales_task_notification?
-    SALES_TASK_NOTIFICATION_TYPES.include?(notification_type)
   end
 
   private
@@ -256,20 +223,6 @@ class Notification < ApplicationRecord
     i18n_key = "notifications.notification_title.#{notification_type}"
     channel_name = primary_actor.try(:name).presence || I18n.t('internal_chat.direct_message_label')
     I18n.t(i18n_key, channel_name: channel_name, sender_name: sender_name(secondary_actor))
-  end
-
-  def sales_task_push_message_title
-    I18n.t(
-      'notifications.notification_title.sales_task_due',
-      task_title: primary_actor&.title.to_s,
-      contact_name: primary_actor&.contact&.name.presence || ''
-    )
-  end
-
-  def sales_task_push_message_body
-    contact_name = primary_actor&.contact&.name.presence
-    task_title = primary_actor&.title.to_s
-    contact_name.present? ? "#{contact_name}: #{task_title}" : task_title
   end
 
   def conversation_push_message_title

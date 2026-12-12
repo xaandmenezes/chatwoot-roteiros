@@ -39,13 +39,9 @@ class Api::V1::Accounts::Conversations::SalesTasksController < Api::V1::Accounts
   def update
     attrs = update_task_params
     updates = attrs.slice(:title, :description, :due_at, :status).to_h
-    if updates.key?('status') && !Psr::SalesTask.statuses.key?(updates['status'].to_s)
-      return render_could_not_create_error('Invalid status')
-    end
-    if Current.account_user.administrator? && attrs[:user_id].present?
-      updates[:user_id] = Current.account.users.find(attrs[:user_id]).id
-    end
+    return render_could_not_create_error('Invalid status') if invalid_status?(updates)
 
+    assign_admin_user_update(updates, attrs)
     @sales_task.update!(updates)
     render json: { payload: serialize_task(@sales_task) }
   end
@@ -109,23 +105,29 @@ class Api::V1::Accounts::Conversations::SalesTasksController < Api::V1::Accounts
     counts
   end
 
+  def invalid_status?(updates)
+    updates.key?('status') && !Psr::SalesTask.statuses.key?(updates['status'].to_s)
+  end
+
+  def assign_admin_user_update(updates, attrs)
+    return unless Current.account_user.administrator? && attrs[:user_id].present?
+
+    updates[:user_id] = Current.account.users.find(attrs[:user_id]).id
+  end
+
   def serialize_task(task, now: Time.current)
     {
-      id: task.id,
-      account_id: task.account_id,
-      user_id: task.user_id,
-      created_by_id: task.created_by_id,
-      conversation_id: task.conversation_id,
-      conversation_display_id: task.conversation&.display_id,
-      contact_id: task.contact_id,
-      contact: serialize_contact(task.contact),
-      assignee: serialize_assignee(task.user),
-      title: task.title,
-      description: task.description,
+      id: task.id, account_id: task.account_id, user_id: task.user_id, created_by_id: task.created_by_id,
+      conversation_id: task.conversation_id, conversation_display_id: task.conversation&.display_id,
+      contact_id: task.contact_id, contact: serialize_contact(task.contact),
+      assignee: serialize_assignee(task.user), title: task.title, description: task.description,
+      status: task.status, bucket: task.bucket(now: now), is_overdue: task.overdue?(now)
+    }.merge(serialize_task_timestamps(task))
+  end
+
+  def serialize_task_timestamps(task)
+    {
       due_at: task.due_at&.iso8601,
-      status: task.status,
-      bucket: task.bucket(now: now),
-      is_overdue: task.overdue?(now),
       completed_at: task.completed_at&.iso8601,
       notified_at: task.notified_at&.iso8601,
       created_at: task.created_at&.iso8601,

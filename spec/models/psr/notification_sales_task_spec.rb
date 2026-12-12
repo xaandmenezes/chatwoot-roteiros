@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
+RSpec.describe Notification do
   include ActiveJob::TestHelper
 
   let(:account) { create(:account) }
@@ -45,7 +45,9 @@ RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
       conv_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: conv_task)
       reassigned_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: reassigned_task)
       contact_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: contact_only_task)
-      other_user_notif = create(:notification, account: account, user: other_agent, notification_type: 'sales_task_due', primary_actor: other_user_task)
+      other_user_notif = create(
+        :notification, account: account, user: other_agent, notification_type: 'sales_task_due', primary_actor: other_user_task
+      )
 
       # Without restricted inbox: all of agent's sales task notifications are visible, never other users'
       with_modified_env(PSR_RESTRICTED_INBOX_ID: nil) do
@@ -70,14 +72,18 @@ RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
   describe 'Notification#deliverable?' do
     it 'handles contact-only tasks, unrestricted inboxes, and restricted inboxes accurately' do
       contact_task = Psr::SalesTask.create!(account: account, user: agent, contact: contact, title: 'Só contato', due_at: 5.minutes.ago)
-      open_conv_task = Psr::SalesTask.create!(account: account, user: agent, conversation: open_conversation, title: 'Inbox aberta', due_at: 5.minutes.ago)
+      open_conv_task = Psr::SalesTask.create!(
+        account: account, user: agent, conversation: open_conversation, title: 'Inbox aberta', due_at: 5.minutes.ago
+      )
       restricted_blocked_task = Psr::SalesTask.create!(
         account: account, user: agent, conversation: other_conversation, title: 'Inbox restrita', due_at: 5.minutes.ago
       )
 
       contact_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: contact_task)
       open_conv_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: open_conv_task)
-      restricted_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: restricted_blocked_task)
+      restricted_notif = create(
+        :notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: restricted_blocked_task
+      )
 
       with_modified_env(PSR_RESTRICTED_INBOX_ID: restricted_inbox.id.to_s) do
         expect(contact_notif.deliverable?).to be(true)
@@ -103,24 +109,18 @@ RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
       expect do
         create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: task)
       end.to have_enqueued_job(Notification::PushNotificationJob).exactly(1).times
-        .and have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times
-        .and have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times
+                                                                 .and(have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times)
+                                                                 .and(have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times)
     end
   end
 
   describe 'Notification payload formatting and PushNotificationService#push_url' do
-    it 'formats push_message_title, push_message_body, fcm_push_data, and push_url for conversation-linked and contact-only tasks' do
+    it 'formats push payload and push_url for conversation-linked tasks' do
       conv_task = Psr::SalesTask.create!(
         account: account, user: agent, conversation: conversation,
         title: 'Enviar contrato', due_at: 2.minutes.ago
       )
-      contact_only_task = Psr::SalesTask.create!(
-        account: account, user: agent, contact: blank_name_contact,
-        title: 'Ligar sem nome', due_at: 2.minutes.ago
-      )
-
       conv_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: conv_task)
-      contact_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: contact_only_task)
 
       expect(conv_notif.push_message_title).to eq('Task reminder: Enviar contrato')
       expect(conv_notif.push_message_body).to eq('Ana Viajante: Enviar contrato')
@@ -130,6 +130,16 @@ RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
         'conversation_id' => conversation.display_id,
         'contact_id' => contact.id
       )
+      conv_push_service = Notification::PushNotificationService.new(notification: conv_notif)
+      expect(conv_push_service.send(:push_url)).to include("/app/accounts/#{account.id}/conversations/#{conversation.display_id}")
+    end
+
+    it 'formats push payload and push_url for contact-only tasks' do
+      contact_only_task = Psr::SalesTask.create!(
+        account: account, user: agent, contact: blank_name_contact,
+        title: 'Ligar sem nome', due_at: 2.minutes.ago
+      )
+      contact_notif = create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: contact_only_task)
 
       expect(contact_notif.push_message_title).to eq('Task reminder: Ligar sem nome')
       expect(contact_notif.push_message_body).to eq('Ligar sem nome')
@@ -139,11 +149,7 @@ RSpec.describe 'Notification and PushNotificationService for Psr::SalesTask' do
         'conversation_id' => nil,
         'contact_id' => blank_name_contact.id
       )
-
-      conv_push_service = Notification::PushNotificationService.new(notification: conv_notif)
       contact_push_service = Notification::PushNotificationService.new(notification: contact_notif)
-
-      expect(conv_push_service.send(:push_url)).to include("/app/accounts/#{account.id}/conversations/#{conversation.display_id}")
       expect(contact_push_service.send(:push_url)).to end_with("/app/accounts/#{account.id}/tasks")
     end
   end

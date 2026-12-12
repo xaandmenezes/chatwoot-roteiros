@@ -37,29 +37,36 @@ class Psr::SalesTaskNotificationDispatcher
 
       task.with_lock do
         now = Time.current
-        next unless task.pending? && task.notified_at.nil? && task.due_at <= now
-        next unless user_can_access_task_conversation?(task)
+        next unless due_and_unnotified?(task, now) && user_can_access_task_conversation?(task)
 
-        notification = NotificationBuilder.new(
-          notification_type: :sales_task_due,
-          user: task.user,
-          account: task.account,
-          primary_actor: task,
-          secondary_actor: task.created_by || task.user,
-          meta: build_notification_meta(task)
-        ).perform
-
-        if notification.present?
-          # rubocop:disable Rails/SkipsModelValidations
-          task.update_columns(notified_at: now)
-          # rubocop:enable Rails/SkipsModelValidations
-        end
-
+        notification = create_due_notification(task)
+        mark_task_notified!(task, now) if notification.present?
         notification
       end
     end
 
     private
+
+    def due_and_unnotified?(task, now)
+      task.pending? && task.notified_at.nil? && task.due_at <= now
+    end
+
+    def create_due_notification(task)
+      NotificationBuilder.new(
+        notification_type: :sales_task_due,
+        user: task.user,
+        account: task.account,
+        primary_actor: task,
+        secondary_actor: task.created_by || task.user,
+        meta: build_notification_meta(task)
+      ).perform
+    end
+
+    def mark_task_notified!(task, now)
+      # rubocop:disable Rails/SkipsModelValidations
+      task.update_columns(notified_at: now)
+      # rubocop:enable Rails/SkipsModelValidations
+    end
 
     def user_can_access_task_conversation?(task)
       account_user = AccountUser.find_by(account_id: task.account_id, user_id: task.user_id)

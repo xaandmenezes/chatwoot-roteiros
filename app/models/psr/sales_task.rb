@@ -44,14 +44,10 @@ class Psr::SalesTask < ApplicationRecord
   end
 
   def bucket(now: Time.current, time_zone: nil)
-    return 'completed' if completed?
-    return 'cancelled' if cancelled?
+    return status unless pending?
     return 'overdue' if due_at < now
 
-    tz_name = time_zone.presence || account&.reporting_timezone.presence || DEFAULT_TIME_ZONE
-    tz = ActiveSupport::TimeZone[tz_name] || ActiveSupport::TimeZone['UTC']
-    end_of_today = now.in_time_zone(tz).end_of_day
-
+    end_of_today = now.in_time_zone(resolve_time_zone(time_zone)).end_of_day
     due_at <= end_of_today ? 'today' : 'upcoming'
   end
 
@@ -72,11 +68,20 @@ class Psr::SalesTask < ApplicationRecord
 
   private
 
+  def resolve_time_zone(time_zone)
+    tz_name = time_zone.presence || account&.reporting_timezone.presence || DEFAULT_TIME_ZONE
+    ActiveSupport::TimeZone[tz_name] || ActiveSupport::TimeZone['UTC']
+  end
+
   def sync_contact_from_conversation
     self.title = title.to_s.strip.presence
     self.contact_id ||= conversation&.contact_id
-    self.account_id ||= conversation&.account_id || contact&.account_id
+    self.account_id ||= resolved_account_id
     self.metadata = {} unless metadata.is_a?(Hash)
+  end
+
+  def resolved_account_id
+    conversation&.account_id || contact&.account_id
   end
 
   def reset_notified_at_if_rescheduled

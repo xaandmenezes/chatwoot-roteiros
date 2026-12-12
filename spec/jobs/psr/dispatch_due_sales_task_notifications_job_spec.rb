@@ -10,7 +10,7 @@ RSpec.describe Psr::DispatchDueSalesTaskNotificationsJob do
     inbox.inbox_members.create!(user: agent)
     team = create(:team, account: account, name: 'atendimento/vendas')
     conversation = create(:conversation, account: account, inbox: inbox, assignee: agent, team: team, status: :open)
-    conversation.update_columns(last_activity_at: 10.days.ago)
+    conversation.update!(last_activity_at: 10.days.ago)
 
     task = Psr::SalesTask.create!(
       account: account,

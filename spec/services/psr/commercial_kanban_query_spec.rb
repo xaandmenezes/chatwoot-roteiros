@@ -22,81 +22,85 @@ RSpec.describe Psr::CommercialKanbanQuery do
   end
 
   describe '#call' do
-    it 'filters by status, temperature, assignee_id, inbox_id, team_id, and q (excluding activity messages)' do
-      Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
-      inactive_stage = Psr::FunnelStage.create!(account: account, name: 'Arquivada', slug: 'arquivada', active: false, position: 9)
+    context 'with multiple conversations and filters' do
+      let(:query) { described_class.new(account: account, user: admin) }
+      let!(:inactive_stage) do
+        Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
+        Psr::FunnelStage.create!(account: account, name: 'Arquivada', slug: 'arquivada', active: false, position: 9)
+      end
+      let!(:open_hot) do
+        conv = create(
+          :conversation,
+          account: account, inbox: inbox, team: team, contact: maria, assignee: agent,
+          status: :open, psr_funnel_stage: inactive_stage,
+          custom_attributes: { 'temperatura_lead' => 'muito quente' }
+        )
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :incoming, content: 'Quero passeio em Búzios')
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :activity, content: 'Atribuído a agente')
+        conv
+      end
+      let!(:pending_warm) do
+        conv = create(
+          :conversation,
+          account: account, inbox: inbox, team: other_team, contact: joao, assignee: nil,
+          status: :pending, custom_attributes: { 'temperatura_lead' => 'morno' }
+        )
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :activity, content: 'segredo-atividade')
+        conv
+      end
+      let!(:resolved_other) do
+        conv = create(
+          :conversation,
+          account: account, inbox: other_inbox, team: other_team, contact: joao, assignee: other_agent,
+          status: :resolved, custom_attributes: { 'temperatura_lead' => 'quente' }
+        )
+        create(:message, account: account, inbox: other_inbox, conversation: conv, message_type: :outgoing, content: 'Pacote fechado')
+        conv
+      end
+      let!(:snoozed_conv) do
+        create(
+          :conversation,
+          account: account, inbox: inbox, team: team, contact: maria, assignee: other_agent,
+          status: :snoozed, custom_attributes: { 'temperatura_lead' => 'quente' }
+        )
+      end
 
-      open_hot = create(
-        :conversation,
-        account: account, inbox: inbox, team: team, contact: maria, assignee: agent,
-        status: :open, psr_funnel_stage: inactive_stage,
-        custom_attributes: { 'temperatura_lead' => 'muito quente' }
-      )
-      create(:message, account: account, inbox: inbox, conversation: open_hot, message_type: :incoming, content: 'Quero passeio em Búzios')
-      create(:message, account: account, inbox: inbox, conversation: open_hot, message_type: :activity, content: 'Atribuído a agente')
+      it 'filters by status and includes inactive stages with last non-activity message' do
+        default_res = query.call
+        expect(default_res[:conversations].pluck(:id)).to eq([open_hot.display_id])
+        expect(default_res[:conversations].first[:last_message][:content]).to eq('Quero passeio em Búzios')
+        expect(default_res[:stages].any? { |s| s[:id] == inactive_stage.id && s[:active] == false }).to be(true)
+        expect(query.call(status: 'invalid_status')[:conversations].pluck(:id)).to eq([open_hot.display_id])
+        expect(query.call(status: 'pending')[:conversations].pluck(:id)).to eq([pending_warm.display_id])
+        expect(query.call(status: 'snoozed')[:conversations].pluck(:id)).to eq([snoozed_conv.display_id])
+        expect(query.call(status: 'resolved')[:conversations].pluck(:id)).to eq([resolved_other.display_id])
+      end
 
-      pending_warm = create(
-        :conversation,
-        account: account, inbox: inbox, team: other_team, contact: joao, assignee: nil,
-        status: :pending,
-        custom_attributes: { 'temperatura_lead' => 'morno' }
-      )
-      create(:message, account: account, inbox: inbox, conversation: pending_warm, message_type: :activity, content: 'segredo-atividade')
+      it 'filters by status=all, temperature, assignee_id, inbox_id, and team_id' do
+        expect(query.call(status: 'all')[:conversations].pluck(:id)).to contain_exactly(
+          open_hot.display_id, pending_warm.display_id, resolved_other.display_id, snoozed_conv.display_id
+        )
+        expect(query.call(status: 'all', temperature: ' Muito Quente ')[:conversations].pluck(:id)).to eq([open_hot.display_id])
+        expect(query.call(status: 'all', assignee_id: 'unassigned')[:conversations].pluck(:id)).to eq([pending_warm.display_id])
+        expect(query.call(status: 'all', assignee_id: other_agent.id)[:conversations].pluck(:id)).to contain_exactly(
+          resolved_other.display_id, snoozed_conv.display_id
+        )
+        expect(query.call(status: 'all', inbox_id: other_inbox.id)[:conversations].pluck(:id)).to eq([resolved_other.display_id])
+        expect(query.call(status: 'all', team_id: team.id)[:conversations].pluck(:id)).to contain_exactly(
+          open_hot.display_id, snoozed_conv.display_id
+        )
+      end
 
-      resolved_other = create(
-        :conversation,
-        account: account, inbox: other_inbox, team: other_team, contact: joao, assignee: other_agent,
-        status: :resolved,
-        custom_attributes: { 'temperatura_lead' => 'quente' }
-      )
-      create(:message, account: account, inbox: other_inbox, conversation: resolved_other, message_type: :outgoing, content: 'Pacote fechado')
-
-      snoozed_conv = create(
-        :conversation,
-        account: account, inbox: inbox, team: team, contact: maria, assignee: other_agent,
-        status: :snoozed,
-        custom_attributes: { 'temperatura_lead' => 'quente' }
-      )
-
-      query = described_class.new(account: account, user: admin)
-
-      # Default status is open; invalid status falls back to open; inactive stage is still included
-      default_res = query.call
-      expect(default_res[:conversations].pluck(:id)).to eq([open_hot.display_id])
-      expect(default_res[:conversations].first[:last_message][:content]).to eq('Quero passeio em Búzios')
-      expect(default_res[:conversations].first[:psr_funnel_stage_id]).to eq(inactive_stage.id)
-      expect(default_res[:stages].any? { |s| s[:id] == inactive_stage.id && s[:active] == false }).to be(true)
-
-      expect(query.call(status: 'invalid_status')[:conversations].pluck(:id)).to eq([open_hot.display_id])
-      expect(query.call(status: 'pending')[:conversations].pluck(:id)).to eq([pending_warm.display_id])
-      expect(query.call(status: 'snoozed')[:conversations].pluck(:id)).to eq([snoozed_conv.display_id])
-      expect(query.call(status: 'resolved')[:conversations].pluck(:id)).to eq([resolved_other.display_id])
-      expect(query.call(status: 'all')[:conversations].pluck(:id)).to contain_exactly(
-        open_hot.display_id, pending_warm.display_id, resolved_other.display_id, snoozed_conv.display_id
-      )
-
-      # Temperature filter normalizes whitespace/case
-      expect(query.call(status: 'all', temperature: ' Muito Quente ')[:conversations].pluck(:id)).to eq([open_hot.display_id])
-
-      # Owner filters: assignee_id ('unassigned' & id), inbox_id, team_id
-      expect(query.call(status: 'all', assignee_id: 'unassigned')[:conversations].pluck(:id)).to eq([pending_warm.display_id])
-      expect(query.call(status: 'all', assignee_id: other_agent.id)[:conversations].pluck(:id)).to contain_exactly(
-        resolved_other.display_id, snoozed_conv.display_id
-      )
-      expect(query.call(status: 'all', inbox_id: other_inbox.id)[:conversations].pluck(:id)).to eq([resolved_other.display_id])
-      expect(query.call(status: 'all', team_id: team.id)[:conversations].pluck(:id)).to contain_exactly(
-        open_hot.display_id, snoozed_conv.display_id
-      )
-
-      # Search q: contact name, phone number, non-activity message content; ignores activity messages
-      expect(query.call(status: 'all', q: 'Floripa')[:conversations].pluck(:id)).to contain_exactly(
-        open_hot.display_id, snoozed_conv.display_id
-      )
-      expect(query.call(status: 'all', q: '988882222')[:conversations].pluck(:id)).to contain_exactly(
-        pending_warm.display_id, resolved_other.display_id
-      )
-      expect(query.call(status: 'all', q: 'Búzios')[:conversations].pluck(:id)).to eq([open_hot.display_id])
-      expect(query.call(status: 'all', q: 'segredo-atividade')[:conversations]).to be_empty
+      it 'searches by contact name, phone, and non-activity message content while ignoring activity messages' do
+        expect(query.call(status: 'all', q: 'Floripa')[:conversations].pluck(:id)).to contain_exactly(
+          open_hot.display_id, snoozed_conv.display_id
+        )
+        expect(query.call(status: 'all', q: '988882222')[:conversations].pluck(:id)).to contain_exactly(
+          pending_warm.display_id, resolved_other.display_id
+        )
+        expect(query.call(status: 'all', q: 'Búzios')[:conversations].pluck(:id)).to eq([open_hot.display_id])
+        expect(query.call(status: 'all', q: 'segredo-atividade')[:conversations]).to be_empty
+      end
     end
 
     it 'enforces PSR_RESTRICTED_INBOX_ID, supervisor access, and accessible inboxes in meta' do

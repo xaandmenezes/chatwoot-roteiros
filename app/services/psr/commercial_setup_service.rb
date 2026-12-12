@@ -140,7 +140,7 @@ class Psr::CommercialSetupService
     end
 
     def normalized_aliases(aliases)
-      aliases.map { |alias_name| normalize_team_name(alias_name) }.to_set
+      aliases.to_set { |alias_name| normalize_team_name(alias_name) }
     end
 
     def find_matching_team(teams, alias_set)

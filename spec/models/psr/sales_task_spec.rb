@@ -69,7 +69,9 @@ RSpec.describe Psr::SalesTask do
       overdue_task = described_class.create!(account: account, user: agent, contact: contact, title: 'Atrasada', due_at: now - 10.minutes)
       today_task = described_class.create!(account: account, user: agent, contact: contact, title: 'Hoje', due_at: now + 2.hours)
       upcoming_task = described_class.create!(account: account, user: agent, contact: contact, title: 'Amanha', due_at: now + 1.day)
-      completed_task = described_class.create!(account: account, user: agent, contact: contact, title: 'Feita', due_at: now - 1.day, status: :completed)
+      completed_task = described_class.create!(
+        account: account, user: agent, contact: contact, title: 'Feita', due_at: now - 1.day, status: :completed
+      )
 
       expect(overdue_task.bucket(now: now)).to eq('overdue')
       expect(today_task.bucket(now: now)).to eq('today')
@@ -92,7 +94,9 @@ RSpec.describe Psr::SalesTask do
       own_task = described_class.create!(account: account, user: agent, conversation: conversation, title: 'Minha', due_at: 1.hour.from_now)
       contact_only = described_class.create!(account: account, user: agent, contact: contact, title: 'Contato', due_at: 2.hours.from_now)
       other_conv = create(:conversation, account: account, inbox: inbox, assignee: other_agent)
-      reassigned_task = described_class.create!(account: account, user: agent, conversation: other_conv, title: 'Reatribuida', due_at: 1.hour.from_now)
+      reassigned_task = described_class.create!(
+        account: account, user: agent, conversation: other_conv, title: 'Reatribuida', due_at: 1.hour.from_now
+      )
       other_user_task = described_class.create!(account: account, user: other_agent, conversation: other_conv, title: 'Dele', due_at: 1.hour.from_now)
 
       with_modified_env(PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do

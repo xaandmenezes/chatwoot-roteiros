@@ -43,10 +43,10 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
   end
 
   describe 'GET /api/v1/accounts/:account_id/psr/commercial_kanban' do
-    it 'provisions default stages and returns cards scoped by PSR_RESTRICTED_INBOX_ID and supervisor' do
+    it 'provisions default stages and returns cards scoped by PSR_RESTRICTED_INBOX_ID' do
       create(:message, conversation: conversation, account: account, inbox: inbox, message_type: :incoming, content: 'Quero cotação')
-      hidden_conv = create(:conversation, account: account, inbox: inbox, assignee: other_agent,
-                                          custom_attributes: { 'temperatura_lead' => 'morno' })
+      create(:conversation, account: account, inbox: inbox, assignee: other_agent,
+                            custom_attributes: { 'temperatura_lead' => 'morno' })
 
       with_modified_env(PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do
         get "/api/v1/accounts/#{account.id}/psr/commercial_kanban",
@@ -59,18 +59,23 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
         body = response.parsed_body
         expect(body['stages'].pluck('name')).to eq(['Novo Lead', 'Sondagem', 'Negociação', 'Venda / Aguardando Pagamento'])
         expect(body['conversations'].pluck('id')).to eq([conversation.display_id])
-        card = body['conversations'].first
-        expect(card).to include(
+        expect(body['conversations'].first).to include(
           'id' => conversation.display_id,
           'temperatura_lead' => 'quente',
-          'psr_funnel_stage_id' => nil
+          'psr_funnel_stage_id' => nil,
+          'contact' => a_hash_including('id' => contact.id, 'name' => 'Ana Cliente', 'phone_number' => '+5511999990000'),
+          'assignee' => a_hash_including('id' => agent.id, 'name' => agent.name),
+          'last_message' => a_hash_including('content' => 'Quero cotação')
         )
-        expect(card['contact']).to include('id' => contact.id, 'name' => 'Ana Cliente', 'phone_number' => '+5511999990000')
-        expect(card['assignee']).to include('id' => agent.id, 'name' => agent.name)
-        expect(card['last_message']).to include('content' => 'Quero cotação')
+      end
+    end
 
-        inbox.inbox_members.find_by!(user: agent).update!(supervisor: true)
+    it 'grants supervisor access and filters by temperature' do
+      hidden_conv = create(:conversation, account: account, inbox: inbox, assignee: other_agent,
+                                          custom_attributes: { 'temperatura_lead' => 'morno' })
+      inbox.inbox_members.find_by!(user: agent).update!(supervisor: true)
 
+      with_modified_env(PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do
         get "/api/v1/accounts/#{account.id}/psr/commercial_kanban",
             params: { temperature: 'morno' },
             headers: agent.create_new_auth_token,
@@ -83,20 +88,11 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
   end
 
   describe 'PATCH /api/v1/accounts/:account_id/conversations/:conversation_id/funnel_stage' do
-    it 'updates conversation stage, records manual transitions, serializes psr_funnel_stage_id, and enforces access' do
+    it 'updates conversation stage, records manual transitions, and serializes psr_funnel_stage_id' do
       Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
       stage = account.psr_funnel_stages.find_by!(slug: 'negociacao')
-      inactive = Psr::FunnelStage.create!(account: account, name: 'Inativa', active: false, position: 9)
-      foreign_stage = Psr::FunnelStage.create!(account: other_account, name: 'Foreign', position: 0)
-      hidden_conv = create(:conversation, account: account, inbox: inbox, assignee: other_agent)
 
       with_modified_env(PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do
-        patch "/api/v1/accounts/#{account.id}/conversations/#{hidden_conv.display_id}/funnel_stage",
-              params: { stage_id: stage.id },
-              headers: agent.create_new_auth_token,
-              as: :json
-        expect(response).to have_http_status(:unauthorized)
-
         patch "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/funnel_stage",
               params: { stage_id: stage.id },
               headers: agent.create_new_auth_token,
@@ -105,9 +101,9 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body).to include(
           'id' => conversation.display_id,
-          'psr_funnel_stage_id' => stage.id
+          'psr_funnel_stage_id' => stage.id,
+          'stage' => a_hash_including('id' => stage.id, 'slug' => 'negociacao')
         )
-        expect(response.parsed_body['stage']).to include('id' => stage.id, 'slug' => 'negociacao')
         expect(conversation.reload.psr_funnel_stage_id).to eq(stage.id)
         expect(conversation.psr_stage_transitions.active.sole.source).to eq('manual')
 
@@ -117,31 +113,40 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body['psr_funnel_stage_id']).to eq(stage.id)
         expect(Conversations::EventDataPresenter.new(conversation).push_data[:psr_funnel_stage_id]).to eq(stage.id)
+      end
+    end
+
+    it 'enforces access, clears stage on nil, and rejects inactive or foreign stages' do
+      Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
+      stage = account.psr_funnel_stages.find_by!(slug: 'negociacao')
+      inactive = Psr::FunnelStage.create!(account: account, name: 'Inativa', active: false, position: 9)
+      foreign_stage = Psr::FunnelStage.create!(account: other_account, name: 'Foreign', position: 0)
+      hidden_conv = create(:conversation, account: account, inbox: inbox, assignee: other_agent)
+      conversation.update!(psr_funnel_stage: stage)
+
+      with_modified_env(PSR_RESTRICTED_INBOX_ID: inbox.id.to_s) do
+        patch "/api/v1/accounts/#{account.id}/conversations/#{hidden_conv.display_id}/funnel_stage",
+              params: { stage_id: stage.id }, headers: agent.create_new_auth_token, as: :json
+        expect(response).to have_http_status(:unauthorized)
 
         patch "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/funnel_stage",
-              params: { stage_id: nil },
-              headers: agent.create_new_auth_token,
-              as: :json
+              params: { stage_id: nil }, headers: agent.create_new_auth_token, as: :json
         expect(response).to have_http_status(:ok)
         expect(conversation.reload.psr_funnel_stage_id).to be_nil
 
         patch "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/funnel_stage",
-              params: { stage_id: inactive.id },
-              headers: agent.create_new_auth_token,
-              as: :json
+              params: { stage_id: inactive.id }, headers: agent.create_new_auth_token, as: :json
         expect(response).to have_http_status(:unprocessable_entity)
 
         patch "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/funnel_stage",
-              params: { stage_id: foreign_stage.id },
-              headers: agent.create_new_auth_token,
-              as: :json
+              params: { stage_id: foreign_stage.id }, headers: agent.create_new_auth_token, as: :json
         expect(response).to have_http_status(:not_found)
       end
     end
   end
 
   describe 'Custom stages CRUD & reorder (/psr/commercial_kanban/stages)' do
-    it 'allows dashboard agents to create, update, reorder, and delete custom stages while keeping /psr/funnel_stages admin-only' do
+    it 'allows dashboard agents to list and create custom stages while keeping /psr/funnel_stages admin-only' do
       get "/api/v1/accounts/#{account.id}/psr/funnel_stages", headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:unauthorized)
 
@@ -151,41 +156,37 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
 
       post "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages",
            params: { funnel_stage: { name: 'Follow-up VIP', role: 'other', color: '#EC4899' } },
-           headers: agent.create_new_auth_token,
-           as: :json
+           headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:created)
-      created_stage = response.parsed_body['payload']
-      expect(created_stage).to include('name' => 'Follow-up VIP', 'slug' => 'follow-up-vip', 'position' => 4)
+      expect(response.parsed_body['payload']).to include('name' => 'Follow-up VIP', 'slug' => 'follow-up-vip', 'position' => 4)
 
-      # Duplicate slug collision returns 422
       post "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages",
            params: { funnel_stage: { name: 'Follow-up VIP' } },
-           headers: agent.create_new_auth_token,
-           as: :json
+           headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:unprocessable_entity)
+    end
 
-      patch "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/#{created_stage['id']}",
+    it 'allows dashboard agents to update, reorder, and delete custom stages' do
+      Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
+      created_stage = account.psr_funnel_stages.create!(name: 'Follow-up VIP', role: 'other', color: '#EC4899', position: 4)
+
+      patch "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/#{created_stage.id}",
             params: { funnel_stage: { active: false, name: 'VIP Arquivado' } },
-            headers: agent.create_new_auth_token,
-            as: :json
+            headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['payload']).to include('name' => 'VIP Arquivado', 'active' => false)
 
       ordered_ids = account.psr_funnel_stages.ordered.pluck(:id).reverse
       patch "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/reorder",
-            params: { ordered_ids: ordered_ids },
-            headers: agent.create_new_auth_token,
-            as: :json
+            params: { ordered_ids: ordered_ids }, headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['payload'].pluck('id')).to eq(ordered_ids)
 
-      # Deleting a stage nullifies psr_funnel_stage_id on assigned conversations
-      conversation.update!(psr_funnel_stage_id: created_stage['id'])
-      delete "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/#{created_stage['id']}",
-             headers: agent.create_new_auth_token,
-             as: :json
+      conversation.update!(psr_funnel_stage_id: created_stage.id)
+      delete "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/#{created_stage.id}",
+             headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
-      expect(Psr::FunnelStage.exists?(created_stage['id'])).to be(false)
+      expect(Psr::FunnelStage.exists?(created_stage.id)).to be(false)
       expect(conversation.reload.psr_funnel_stage_id).to be_nil
 
       # Foreign-account stages cannot be modified or deleted

@@ -24,20 +24,24 @@ class Psr::StageTransitionRecorder
     return nil unless @conversation&.persisted? && stage.present?
 
     with_locked_conversation do |locked|
-      existing = locked.psr_stage_transitions.active.find_by(stage_id: stage.id)
-      transition = existing || locked.psr_stage_transitions.create!(
-        account_id: locked.account_id,
-        stage: stage,
-        source: source.to_s,
-        entered_at: entered_at || Time.current,
-        metadata: metadata.is_a?(Hash) ? metadata.deep_stringify_keys : {}
-      )
+      transition = find_or_create_external_transition(locked, stage, source, entered_at, metadata)
       locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id.blank?
       transition
     end
   end
 
   private
+
+  def find_or_create_external_transition(locked, stage, source, entered_at, metadata)
+    locked.psr_stage_transitions.active.find_by(stage_id: stage.id) ||
+      locked.psr_stage_transitions.create!(
+        account_id: locked.account_id,
+        stage: stage,
+        source: source.to_s,
+        entered_at: entered_at || Time.current,
+        metadata: metadata.is_a?(Hash) ? metadata.deep_stringify_keys : {}
+      )
+  end
 
   def with_locked_conversation
     if @conversation.changed?

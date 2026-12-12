@@ -7,19 +7,9 @@ class Psr::CommercialKanbanQuery
   end
 
   def call(filters = {})
-    params = filters.to_h.with_indifferent_access
-    scope = base_scope(params)
-    scope = apply_owner_filters(scope, params)
-    scope = apply_temperature_filter(scope, params[:temperature])
-    scope = apply_search_filter(scope, params[:q])
-
+    scope = filtered_scope(filters.to_h.with_indifferent_access)
     total_matching = scope.count
-    convs = scope.includes({ contact: { avatar_attachment: :blob } }, { assignee: { avatar_attachment: :blob } },
-                           :inbox, :team, :psr_funnel_stage)
-                 .reorder(last_activity_at: :desc, id: :desc)
-                 .limit(MAX_CONVERSATIONS)
-                 .to_a
-
+    convs = load_conversations(scope)
     last_messages = latest_messages_by_conversation(convs)
     unread_counts = unread_counts_by_conversation(convs)
 
@@ -31,6 +21,21 @@ class Psr::CommercialKanbanQuery
   end
 
   private
+
+  def filtered_scope(params)
+    scope = base_scope(params)
+    scope = apply_owner_filters(scope, params)
+    scope = apply_temperature_filter(scope, params[:temperature])
+    apply_search_filter(scope, params[:q])
+  end
+
+  def load_conversations(scope)
+    scope.includes({ contact: { avatar_attachment: :blob } }, { assignee: { avatar_attachment: :blob } },
+                   :inbox, :team, :psr_funnel_stage)
+         .reorder(last_activity_at: :desc, id: :desc)
+         .limit(MAX_CONVERSATIONS)
+         .to_a
+  end
 
   def base_scope(params)
     rel = Conversations::PermissionFilterService.new(@account.conversations, @user, @account).perform
@@ -111,37 +116,20 @@ class Psr::CommercialKanbanQuery
   end
 
   def serialized_stages
-    @account.psr_funnel_stages.ordered.map do |stage|
-      {
-        id: stage.id,
-        name: stage.name,
-        slug: stage.slug,
-        role: stage.role,
-        position: stage.position,
-        color: stage.color,
-        label_titles: stage.label_titles,
-        active: stage.active
-      }
+    @account.psr_funnel_stages.ordered.map do |s|
+      { id: s.id, name: s.name, slug: s.slug, role: s.role, position: s.position, color: s.color, label_titles: s.label_titles, active: s.active }
     end
   end
 
   def serialize_conversation(conv, last_msg, unread_count)
     attrs = conv.custom_attributes || {}
     {
-      id: conv.display_id,
-      internal_id: conv.id,
-      inbox_id: conv.inbox_id,
-      team_id: conv.team_id,
-      status: conv.status,
-      psr_funnel_stage_id: conv.psr_funnel_stage_id,
-      temperatura_lead: attrs['temperatura_lead'],
-      custom_attributes: attrs,
-      last_activity_at: conv.last_activity_at&.iso8601,
-      unread_count: unread_count,
-      contact: serialize_contact(conv.contact),
-      assignee: serialize_assignee(conv.assignee),
-      inbox: serialize_inbox(conv.inbox),
-      team: serialize_team(conv.team),
+      id: conv.display_id, internal_id: conv.id, inbox_id: conv.inbox_id, team_id: conv.team_id,
+      status: conv.status, psr_funnel_stage_id: conv.psr_funnel_stage_id,
+      temperatura_lead: attrs['temperatura_lead'], custom_attributes: attrs,
+      last_activity_at: conv.last_activity_at&.iso8601, unread_count: unread_count,
+      contact: serialize_contact(conv.contact), assignee: serialize_assignee(conv.assignee),
+      inbox: serialize_inbox(conv.inbox), team: serialize_team(conv.team),
       last_message: serialize_last_message(last_msg)
     }
   end
@@ -149,55 +137,34 @@ class Psr::CommercialKanbanQuery
   def serialize_contact(contact)
     return nil if contact.blank?
 
-    {
-      id: contact.id,
-      name: contact.name,
-      phone_number: contact.phone_number,
-      email: contact.email,
-      thumbnail: contact.avatar_url
-    }
+    { id: contact.id, name: contact.name, phone_number: contact.phone_number, email: contact.email, thumbnail: contact.avatar_url }
   end
 
   def serialize_assignee(assignee)
     return nil if assignee.blank?
 
-    {
-      id: assignee.id,
-      name: assignee.name,
-      available_name: assignee.available_name,
-      thumbnail: assignee.avatar_url
-    }
+    { id: assignee.id, name: assignee.name, available_name: assignee.available_name, thumbnail: assignee.avatar_url }
   end
 
   def serialize_inbox(inbox)
     return nil if inbox.blank?
 
-    {
-      id: inbox.id,
-      name: inbox.name,
-      channel_type: inbox.channel_type
-    }
+    { id: inbox.id, name: inbox.name, channel_type: inbox.channel_type }
   end
 
   def serialize_team(team)
     return nil if team.blank?
 
-    {
-      id: team.id,
-      name: team.name
-    }
+    { id: team.id, name: team.name }
   end
 
   def serialize_last_message(message)
     return nil if message.blank?
 
     {
-      id: message.id,
-      content: message.content.to_s.truncate(200).presence,
-      message_type: message.message_type,
-      private: message.private?,
-      content_type: message.content_type,
-      created_at: message.created_at&.iso8601
+      id: message.id, content: message.content.to_s.truncate(200).presence,
+      message_type: message.message_type, private: message.private?,
+      content_type: message.content_type, created_at: message.created_at&.iso8601
     }
   end
 
@@ -207,7 +174,9 @@ class Psr::CommercialKanbanQuery
       agents: @account.users.includes(avatar_attachment: :blob).order(:name).map do |u|
         { id: u.id, name: u.name, available_name: u.available_name, thumbnail: u.avatar_url }
       end,
-      inboxes: accessible_inboxes.order(:name).pluck(:id, :name, :channel_type).map { |id, name, channel| { id: id, name: name, channel_type: channel } },
+      inboxes: accessible_inboxes.order(:name).pluck(:id, :name, :channel_type).map do |id, name, channel|
+        { id: id, name: name, channel_type: channel }
+      end,
       teams: @account.teams.order(:name).pluck(:id, :name).map { |id, name| { id: id, name: name } }
     }
   end

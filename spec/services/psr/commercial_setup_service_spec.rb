@@ -10,8 +10,8 @@ RSpec.describe Psr::CommercialSetupService do
       expect do
         described_class.ensure_temperature_definition!(account)
       end.to change { account.custom_attribute_definitions.count }.by(1)
-        .and not_change(Label, :count)
-        .and not_change(Psr::FunnelStage, :count)
+                                                                  .and(not_change(Label, :count))
+                                                                  .and(not_change(Psr::FunnelStage, :count))
 
       definition = account.custom_attribute_definitions.find_by!(
         attribute_model: :conversation_attribute,
@@ -44,7 +44,7 @@ RSpec.describe Psr::CommercialSetupService do
         attribute_key: 'temperatura_lead',
         attribute_display_name: 'Temperatura do Lead',
         attribute_display_type: :list,
-        attribute_values: ['quente', 'vip']
+        attribute_values: %w[quente vip]
       )
 
       described_class.ensure_temperature_definition!(account)
@@ -73,7 +73,7 @@ RSpec.describe Psr::CommercialSetupService do
 
       expect do
         described_class.ensure_default_funnel_stages!(account)
-      end.not_to change { account.psr_funnel_stages.count }
+      end.not_to(change { account.psr_funnel_stages.count })
     end
 
     it 'does not seed template stages if the account already has custom stages' do
@@ -81,7 +81,7 @@ RSpec.describe Psr::CommercialSetupService do
 
       expect do
         described_class.ensure_default_funnel_stages!(account)
-      end.not_to change { account.psr_funnel_stages.count }
+      end.not_to(change { account.psr_funnel_stages.count })
     end
   end
 
