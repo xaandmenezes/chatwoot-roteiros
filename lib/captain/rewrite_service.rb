@@ -20,18 +20,22 @@ class Captain::RewriteService < Captain::BaseTaskService
   private
 
   def fix_spelling_grammar
-    call_llm_with_prompt(prompt_from_file('fix_spelling_grammar'))
+    call_llm_with_prompt(composer_prompt_from_file('fix_spelling_grammar'))
   end
 
   def improve
-    template = prompt_from_file('improve')
+    template = composer_prompt_from_file('improve')
 
     system_prompt = render_liquid_template(template, {
-                                             'conversation_context' => conversation.to_llm_text(include_contact_details: true),
+                                             'conversation_context' => improve_conversation_context,
                                              'draft_message' => content
                                            })
 
     call_llm_with_prompt(system_prompt, content)
+  end
+
+  def improve_conversation_context
+    conversation&.to_llm_text(psr_composer_formatter_options(include_contact_details: true)).to_s
   end
 
   def call_llm_with_prompt(system_content, user_content = content)
@@ -49,7 +53,7 @@ class Captain::RewriteService < Captain::BaseTaskService
   end
 
   def tone_rewrite_prompt(tone)
-    template = prompt_from_file('tone_rewrite')
+    template = composer_prompt_from_file('tone_rewrite')
     render_liquid_template(template, 'tone' => tone)
   end
 

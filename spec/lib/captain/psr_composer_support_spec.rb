@@ -16,19 +16,21 @@ RSpec.describe Captain::PsrComposerSupport do
     allow(account).to receive(:feature_enabled?).with('captain_tasks').and_return(true)
   end
 
-  def configure_psr_composer!(api_key: 'sk-psr-composer-secret', enabled: true)
+  def configure_psr_composer!(api_key: 'sk-psr-composer-secret', enabled: true, provider_type: 'openai_compatible',
+                              model: 'openai/gpt-6-luna', route_model: '')
+    base_url = provider_type == 'openai_compatible' ? 'https://openrouter.ai/api/v1' : 'https://api.openai.com/v1'
     provider = {
       id: provider_id,
       name: 'OpenRouter PSR',
-      provider_type: 'openai_compatible',
-      base_url: 'https://openrouter.ai/api/v1',
-      default_model: 'openai/gpt-6-luna',
+      provider_type: provider_type,
+      base_url: base_url,
+      default_model: model,
       api_key: api_key,
       enabled: enabled
     }
     Psr::Ai::Settings.new(account).save(
       providers: [provider],
-      routing: { composer: { provider_id: provider_id, model: '' } }
+      routing: { composer: { provider_id: provider_id, model: route_model } }
     )
   end
 
@@ -138,11 +140,33 @@ RSpec.describe Captain::PsrComposerSupport do
 
       expect(result[:message]).to eq('Resposta gerada via PSR AI')
       expect(result[:follow_up_context]).to include(event_name: 'improve', last_response: 'Resposta gerada via PSR AI')
+      expect(captured_calls.first[:system]).to include('Porto Seguro Roteiros')
       expect(captured_calls.first[:system]).to include('[Voice Message] Quero saber sobre o passeio de Arraial')
       expect(captured_calls.first[:messages]).to eq([{ role: 'user', content: 'oi temos arraial sim me fala quantas pessoas' }])
     end
 
-    it 'routes FollowUpService through Psr::Ai::Client preserving message history and updating follow_up_context' do
+    it 'uses PSR Portuguese prompts for fix_spelling_grammar and tone rewrite operations' do
+      grammar_service = Captain::RewriteService.new(
+        account: account,
+        content: 'nois vai confirma o paseio amanha',
+        operation: 'fix_spelling_grammar',
+        conversation_display_id: conversation.display_id
+      )
+      tone_service = Captain::RewriteService.new(
+        account: account,
+        content: 'Confirmo o passeio amanhã às 8h.',
+        operation: 'straightforward',
+        conversation_display_id: conversation.display_id
+      )
+
+      grammar_service.perform
+      tone_service.perform
+
+      expect(captured_calls[0][:system]).to include('Porto Seguro Roteiros', 'ortografia, gramática')
+      expect(captured_calls[1][:system]).to include('Porto Seguro Roteiros', 'Claro, objetivo e direto ao ponto')
+    end
+
+    it 'routes FollowUpService through Psr::Ai::Client preserving message history and using Portuguese PSR prompt' do
       follow_up_context = {
         'event_name' => 'reply_suggestion',
         'original_context' => 'User: Quero passeio para Trancoso',
@@ -163,11 +187,108 @@ RSpec.describe Captain::PsrComposerSupport do
       result = service.perform
 
       expect(result[:message]).to eq('Resposta gerada via PSR AI')
-      expect(captured_calls.first[:system]).to include('reply suggestion')
+      expect(captured_calls.first[:system]).to include('Porto Seguro Roteiros', 'sugestão de resposta')
       expect(captured_calls.first[:messages].length).to eq(5)
       expect(captured_calls.first[:messages].last).to eq({ role: 'user', content: 'Pergunte também a data da viagem' })
       expect(result[:follow_up_context]['last_response']).to eq('Resposta gerada via PSR AI')
       expect(result[:follow_up_context]['conversation_history'].length).to eq(4)
+    end
+
+    it 'allows composer tasks even when captain_tasks feature flag is disabled' do
+      allow(account).to receive(:feature_enabled?).with('captain_tasks').and_return(false)
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Quero conhecer Trancoso')
+
+      service = Captain::SummaryService.new(account: account, conversation_display_id: conversation.display_id)
+      result = service.perform
+
+      expect(service.send(:captain_tasks_enabled?)).to be(true)
+      expect(result[:error]).to be_nil
+      expect(result[:message]).to eq('Resposta gerada via PSR AI')
+    end
+
+    it 'honors account language in PSR summary prompt with pt-BR fallback for Portuguese' do
+      account.update!(locale: :en)
+      english_service = Captain::SummaryService.new(account: account, conversation_display_id: conversation.display_id)
+      english_service.perform
+
+      account.update!(locale: :pt_BR)
+      pt_service = Captain::SummaryService.new(account: account, conversation_display_id: conversation.display_id)
+      pt_service.perform
+
+      expect(captured_calls[0][:system]).to include('Escreva o resumo em english.')
+      expect(captured_calls[1][:system]).to include('Escreva o resumo em português do Brasil (pt-BR).')
+    end
+
+    it 'uses PSR composer safe history limits and filters deleted messages' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Mensagem válida')
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'This message was deleted', content_attributes: { deleted: true })
+
+      formatter = LlmFormatter::ConversationLlmFormatter.new(conversation)
+      allow(LlmFormatter::ConversationLlmFormatter).to receive(:new).with(conversation).and_return(formatter)
+      expect(formatter).to receive(:format).with(
+        token_limit: described_class::PSR_COMPOSER_MAX_CHARS,
+        max_messages: described_class::PSR_COMPOSER_MAX_MESSAGES
+      ).and_call_original
+
+      service = Captain::ReplySuggestionService.new(account: account, conversation_display_id: conversation.display_id, user: agent)
+      service.perform
+
+      expect(captured_calls.first[:messages].first[:content]).to include('User: Mensagem válida')
+      expect(captured_calls.first[:messages].first[:content]).not_to include('This message was deleted')
+    end
+
+    it 'reports the real PSR model and provider metadata in LLM instrumentation' do
+      configure_psr_composer!(route_model: 'google/gemini-2.5-flash')
+      service = Captain::SummaryService.new(account: account, conversation_display_id: conversation.display_id)
+
+      expect(Llm::FeatureRouter).not_to receive(:resolve)
+      expect(service).to receive(:instrument_llm_call).with(
+        hash_including(
+          model: 'google/gemini-2.5-flash',
+          metadata: hash_including(
+            psr_provider_id: provider_id,
+            psr_provider_name: 'OpenRouter PSR',
+            psr_provider_type: 'openai_compatible'
+          )
+        )
+      ).and_call_original
+
+      service.perform
+    end
+
+    it 'strips Enterprise tools and search_documentation instructions for openai_compatible providers' do
+      fake_tool = Object.new
+      service = Captain::ReplySuggestionService.new(account: account, conversation_display_id: conversation.display_id, user: agent)
+      allow(service).to receive(:prompt_variables).and_return(
+        'channel_type' => 'Channel::Api',
+        'agent_name' => agent.name,
+        'has_search_tool' => true
+      )
+
+      expect(service).to receive(:instrument_llm_call).and_call_original
+      service.send(:make_api_call, feature: 'editor', messages: [{ role: 'user', content: 'Oi' }], tools: [fake_tool])
+
+      expect(captured_calls.first[:tools]).to eq([])
+      expect(service.send(:system_prompt)).not_to include('search_documentation')
+    end
+
+    it 'forwards Enterprise tools when primary PSR provider is not openai_compatible' do
+      configure_psr_composer!(provider_type: 'openai', model: 'gpt-4.1-mini')
+      fake_tool = Object.new
+      service = Captain::ReplySuggestionService.new(account: account, conversation_display_id: conversation.display_id, user: agent)
+      allow(service).to receive(:prompt_variables).and_return(
+        'channel_type' => 'Channel::Api',
+        'agent_name' => agent.name,
+        'has_search_tool' => true
+      )
+
+      service.send(:make_api_call, feature: 'editor', messages: [{ role: 'user', content: 'Oi' }], tools: [fake_tool])
+
+      expect(captured_calls.first[:tools]).to eq([fake_tool])
+      expect(service.send(:system_prompt)).to include('search_documentation')
     end
 
     it 'bypasses Cloud captain_responses quota limits and skips usage increments' do

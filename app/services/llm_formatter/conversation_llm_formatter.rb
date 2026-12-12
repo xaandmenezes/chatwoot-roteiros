@@ -1,4 +1,6 @@
 class LlmFormatter::ConversationLlmFormatter < LlmFormatter::DefaultLlmFormatter
+  DEFAULT_LIMITED_MESSAGES = 100
+
   def format(config = {})
     sections = []
     sections << "Conversation ID: ##{@record.display_id}"
@@ -27,11 +29,11 @@ class LlmFormatter::ConversationLlmFormatter < LlmFormatter::DefaultLlmFormatter
   def build_messages(config = {})
     return "No messages in this conversation\n" if @record.messages.empty?
 
-    messages = Psr::Ai::MessageContent.preload_for(
-      @record.messages.where.not(message_type: [:activity, :template]).not_forwarded
-    )
+    scope = @record.messages.where.not(message_type: [:activity, :template]).not_forwarded
+    scope = scope.where(private: false) unless config[:include_private_messages]
+    messages = Psr::Ai::MessageContent.preload_for(scope)
 
-    if config[:token_limit]
+    if config[:token_limit] || config[:max_messages]
       build_limited_messages(messages, config)
     else
       build_all_messages(messages, config)
@@ -41,8 +43,7 @@ class LlmFormatter::ConversationLlmFormatter < LlmFormatter::DefaultLlmFormatter
   def build_all_messages(messages, config)
     message_text = ''
     messages.order(created_at: :asc).each do |message|
-      # Skip private messages unless explicitly included in config
-      next if message.private? && !config[:include_private_messages]
+      next if skip_message?(message, config)
 
       message_text << format_message(message)
     end
@@ -52,19 +53,30 @@ class LlmFormatter::ConversationLlmFormatter < LlmFormatter::DefaultLlmFormatter
   def build_limited_messages(messages, config)
     selected = []
     character_count = 0
+    token_limit = config[:token_limit]
 
-    messages.reorder(created_at: :desc).each do |message|
-      # Skip private messages unless explicitly included in config
-      next if message.private? && !config[:include_private_messages]
+    messages.reorder(created_at: :desc, id: :desc).limit(resolved_message_limit(config)).each do |message|
+      next if skip_message?(message, config)
 
       formatted = format_message(message)
-      break if character_count + formatted.length > config[:token_limit]
+      break if token_limit && character_count + formatted.length > token_limit
 
       selected.prepend(formatted)
       character_count += formatted.length
     end
 
     selected.join
+  end
+
+  def resolved_message_limit(config)
+    max_messages = config[:max_messages].to_i
+    return max_messages if max_messages.positive?
+
+    DEFAULT_LIMITED_MESSAGES
+  end
+
+  def skip_message?(message, config)
+    message.deleted || (message.private? && !config[:include_private_messages])
   end
 
   def format_message(message)
