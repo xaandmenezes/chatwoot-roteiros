@@ -8,22 +8,26 @@ class Psr::ConversationStageService
     return nil unless @conversation&.persisted?
 
     now = entered_at || Time.current
-
     with_locked_conversation do |locked|
-      return clear_stage!(locked, now) if stage_id.blank?
-
-      stage = resolve_active_stage!(locked, stage_id)
-      return stage if already_in_stage?(locked, stage)
-
-      close_other_active_transitions!(locked, stage.id, now)
-      open_transition_if_needed!(locked, stage, source, now, metadata)
-      locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id != stage.id
+      result = apply_stage!(locked, stage_id, source, now, metadata)
       @conversation.reload if @conversation.object_id != locked.object_id
-      stage
+      result
     end
   end
 
   private
+
+  def apply_stage!(locked, stage_id, source, now, metadata)
+    return clear_stage!(locked, now) if stage_id.blank?
+
+    stage = resolve_active_stage!(locked, stage_id)
+    return stage if already_in_stage?(locked, stage)
+
+    close_other_active_transitions!(locked, stage.id, now)
+    open_transition_if_needed!(locked, stage, source, now, metadata)
+    locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id != stage.id
+    stage
+  end
 
   def with_locked_conversation
     if @conversation.changed?
@@ -38,7 +42,6 @@ class Psr::ConversationStageService
       transition.update!(exited_at: now)
     end
     locked.update!(psr_funnel_stage_id: nil) if locked.psr_funnel_stage_id.present?
-    @conversation.reload if @conversation.object_id != locked.object_id
     nil
   end
 
