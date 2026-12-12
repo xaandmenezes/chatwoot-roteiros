@@ -264,7 +264,7 @@ const onTemperatureUpdated = nextValue => {
         :disabled="isMoving"
         :aria-label="t('COMMERCIAL_KANBAN.CARD.MOVE_TO_STAGE')"
         data-testid="card-stage-select"
-        class="!m-0 !h-7 !py-0 max-w-[135px] px-2 rounded-md border border-n-weak bg-n-solid-2 text-[11px] font-medium text-n-slate-12 focus:outline-none focus:border-n-brand disabled:opacity-50"
+        class="!m-0 !h-7 !w-auto !py-0 !pl-2 !pr-6 max-w-[140px] rounded-md border border-n-weak bg-n-solid-2 text-[11px] font-medium text-n-slate-12 focus:outline-none focus:border-n-brand disabled:opacity-50"
         @change="onStageSelectChange"
         @click.stop
       >

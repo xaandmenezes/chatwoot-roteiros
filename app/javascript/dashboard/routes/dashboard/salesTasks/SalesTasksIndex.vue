@@ -246,7 +246,7 @@ onUnmounted(() => {
           v-model="searchQuery"
           type="search"
           :placeholder="t('SALES_TASKS.TITLE_PLACEHOLDER')"
-          class="!m-0 h-8 w-56 rounded-lg border border-n-weak bg-n-solid-2 px-3 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
+          class="!m-0 !h-8 !w-56 !px-3 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
           data-test="tasks-search-input"
         />
         <Button
@@ -420,14 +420,14 @@ onUnmounted(() => {
                     type="text"
                     required
                     maxlength="255"
-                    class="!m-0 h-8 rounded-md border border-n-weak bg-n-solid-2 px-2.5 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
+                    class="!m-0 !h-8 !px-2.5 rounded-md border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
                     :data-test="`edit-task-title-${task.id}`"
                   />
                   <input
                     v-model="editDueAt"
                     type="datetime-local"
                     required
-                    class="!m-0 h-8 rounded-md border border-n-weak bg-n-solid-2 px-2.5 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
+                    class="!m-0 !h-8 !px-2.5 rounded-md border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:border-n-brand focus:outline-none"
                     :data-test="`edit-task-due-at-${task.id}`"
                   />
                 </div>
