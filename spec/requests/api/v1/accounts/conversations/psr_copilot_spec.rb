@@ -97,6 +97,7 @@ RSpec.describe 'Conversation PSR Copilot API', type: :request do
 
       thread_id = response.parsed_body.dig('thread', 'id')
       expect(thread_id).to be_present
+      expect(response.parsed_body.dig('user_message', 'content')).to eq(Psr::Copilot::ChatService::QUICK_ACTION_LABELS['summarize_interests'])
       expect(response.parsed_body.dig('assistant_message', 'actions', 'suggested_reply')).to eq('Olá! Posso enviar o roteiro de Trancoso?')
 
       create(:inbox_member, inbox: inbox, user: other_agent)

@@ -76,4 +76,34 @@ describe('PsrCopilotActionSheet', () => {
       false
     );
   });
+
+  it('closes on Escape only when no modal dialog is open', async () => {
+    const wrapper = mount(PsrCopilotActionSheet, {
+      props: {
+        currentChat: { id: 55, meta: { sender: { id: 9 } } },
+      },
+      global: {
+        stubs: {
+          SidebarActionsHeader: true,
+        },
+      },
+    });
+
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(modal);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(updateUISettings).not.toHaveBeenCalled();
+
+    modal.remove();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(updateUISettings).toHaveBeenCalledWith({
+      is_psr_copilot_sidebar_open: false,
+    });
+
+    wrapper.unmount();
+  });
 });

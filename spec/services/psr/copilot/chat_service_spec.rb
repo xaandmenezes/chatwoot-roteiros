@@ -78,9 +78,33 @@ RSpec.describe Psr::Copilot::ChatService do
       'data_de_chegada' => '2026-12-24',
       'fim_da_viagem' => '2026-12-31',
       'conflict' => true,
+      'incoherent_with_existing' => false,
       'interests' => %w[Trancoso Casal]
     )
     expect(second[:thread]['messages'].size).to eq(4)
+  end
+
+  it 'sends the detailed QUICK_ACTIONS prompt to the LLM and stores a concise label on quick actions' do
+    captured = nil
+    allow(mock_client).to receive(:chat) do |**kwargs|
+      captured = kwargs
+      { content: { 'answer' => 'Resumo pronto.' }, provider_id: 'prov-1', provider_name: 'OpenRouter PSR', model: 'gpt-6-luna' }
+    end
+
+    service = described_class.new(
+      conversation: conversation,
+      user: agent,
+      client: mock_client,
+      context_builder: context_builder,
+      thread_store: thread_store
+    )
+    result = service.call(quick_action: 'summarize_interests')
+
+    expect(captured[:messages]).to eq(
+      [{ role: 'user', content: described_class::QUICK_ACTIONS['summarize_interests'] }]
+    )
+    expect(result[:user_message]['content']).to eq(described_class::QUICK_ACTION_LABELS['summarize_interests'])
+    expect(result[:thread]['title']).to eq(described_class::QUICK_ACTION_LABELS['summarize_interests'])
   end
 
   it 'falls back cleanly when provider returns plain text and drops incoherent travel dates' do
@@ -112,5 +136,66 @@ RSpec.describe Psr::Copilot::ChatService do
     expect(plain[:assistant_message]['content']).to eq('Resposta em markdown puro sem JSON')
     expect(plain[:assistant_message]['actions']).to eq({})
     expect(incoherent[:assistant_message]['actions']).not_to have_key('travel_dates')
+  end
+
+  it 'omits maxItems from ResponseSchema and caps normalized interests at 10' do
+    schema_json = Psr::Copilot::ResponseSchema.new.to_json_schema
+    interests_schema = schema_json.dig(:schema, :properties, :interests) || schema_json.dig('schema', 'properties', 'interests') ||
+                       schema_json.dig(:properties, :interests) || schema_json.dig('properties', 'interests')
+
+    expect(interests_schema).not_to have_key(:maxItems)
+    expect(interests_schema).not_to have_key('maxItems')
+
+    normalized = Psr::Copilot::ResponseNormalizer.new(contact: contact).normalize(
+      'answer' => 'Lista longa de interesses.',
+      'suggested_arrival_date' => '2026-12-24',
+      'interests' => (1..15).map { |idx| "Passeio #{idx}" }
+    )
+
+    expect(normalized.dig(:actions, 'travel_dates', 'interests').size).to eq(Psr::Copilot::ResponseNormalizer::MAX_INTERESTS)
+  end
+
+  it 'omits travel_dates action for WhatsApp @g.us group conversations' do
+    group_contact = create(:contact, account: account, identifier: '120363025555@g.us')
+    group_conversation = create(:conversation, account: account, inbox: inbox, contact: group_contact, assignee: agent)
+    allow(mock_client).to receive(:chat).and_return(
+      content: {
+        'answer' => 'Grupo mencionou viagem em dezembro.',
+        'suggested_reply' => 'Olá pessoal!',
+        'suggested_arrival_date' => '2026-12-24',
+        'suggested_departure_date' => '2026-12-31'
+      },
+      provider_id: 'prov-1',
+      provider_name: 'OpenRouter PSR',
+      model: 'openai/gpt-6-luna'
+    )
+
+    service = described_class.new(
+      conversation: group_conversation,
+      user: agent,
+      client: mock_client,
+      context_builder: context_builder,
+      thread_store: Psr::Copilot::ThreadStore.new(account: account, conversation: group_conversation, user: agent)
+    )
+    result = service.call(message: 'Resuma o grupo')
+
+    expect(result[:assistant_message]['actions']).to include('suggested_reply' => 'Olá pessoal!')
+    expect(result[:assistant_message]['actions']).not_to have_key('travel_dates')
+    Redis::Alfred.delete(Psr::Copilot::ThreadStore.new(account: account, conversation: group_conversation, user: agent).storage_key)
+  end
+
+  it 'flags incoherent_with_existing and conflict when a partial date conflicts with the opposite saved date' do
+    contact.update!(custom_attributes: { 'fim_da_viagem' => '2026-12-20T12:00:00.000Z' })
+    normalized = Psr::Copilot::ResponseNormalizer.new(contact: contact).normalize(
+      'answer' => 'Cliente mencionou chegada em 24/12.',
+      'suggested_arrival_date' => '2026-12-24',
+      'suggested_departure_date' => ''
+    )
+
+    expect(normalized.dig(:actions, 'travel_dates')).to include(
+      'data_de_chegada' => '2026-12-24',
+      'conflict' => true,
+      'incoherent_with_existing' => true
+    )
   end
 end

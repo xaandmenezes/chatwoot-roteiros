@@ -1,6 +1,8 @@
 class Psr::Copilot::ContextBuilder
-  MESSAGE_LIMIT = 30
+  PUBLIC_MESSAGE_LIMIT = 30
+  PRIVATE_NOTE_LIMIT = 10
   MAX_TRANSCRIPT_CHARS = 24_000
+  PRIVATE_NOTE_MAX_CHARS = 6_000
   MAX_CUSTOM_ATTRS = 15
   TIME_ZONE = 'America/Bahia'.freeze
 
@@ -31,13 +33,69 @@ class Psr::Copilot::ContextBuilder
   private
 
   def fetch_transcript_entries
-    Psr::Ai::MessageContent.transcript_entries(
+    private_entries = fetch_private_note_entries
+    private_chars = private_entries.sum { |entry| entry[:content].length }
+    public_budget = [MAX_TRANSCRIPT_CHARS - private_chars, 0].max
+    public_entries = Psr::Ai::MessageContent.transcript_entries(
       @conversation,
-      limit: MESSAGE_LIMIT,
-      max_chars: MAX_TRANSCRIPT_CHARS,
-      include_private: true,
+      limit: PUBLIC_MESSAGE_LIMIT,
+      max_chars: public_budget,
+      include_private: false,
       time_zone: TIME_ZONE
     )
+
+    (public_entries + private_entries)
+      .uniq { |entry| entry[:id] }
+      .sort_by { |entry| [entry[:created_at], entry[:id]] }
+  end
+
+  def fetch_private_note_entries
+    scope = @conversation.messages
+                         .where(message_type: Psr::Ai::MessageContent::ELIGIBLE_MESSAGE_TYPES, private: true)
+                         .not_forwarded
+    messages = Psr::Ai::MessageContent.preload_for(scope).reorder(id: :desc).limit(PRIVATE_NOTE_LIMIT).to_a
+    collect_private_entries(messages)
+  end
+
+  def collect_private_entries(messages)
+    selected = []
+    remaining = PRIVATE_NOTE_MAX_CHARS
+
+    messages.each do |message|
+      break if remaining <= 0
+
+      entry = build_private_entry(message, remaining)
+      next unless entry
+
+      remaining -= entry[:content].length
+      selected.prepend(entry)
+    end
+
+    selected
+  end
+
+  def build_private_entry(message, limit)
+    return if message.deleted
+
+    text = Psr::Ai::MessageContent.text_for(message)
+    return if text.blank?
+
+    {
+      id: message.id,
+      sender: "[Private Note] #{private_sender_label(message)}",
+      role: 'assistant',
+      private: true,
+      content: text[0, limit],
+      created_at: message.created_at.in_time_zone(TIME_ZONE).iso8601
+    }
+  end
+
+  def private_sender_label(message)
+    case message.sender_type
+    when 'User' then 'Support Agent'
+    when 'Contact' then 'User'
+    else 'Bot'
+    end
   end
 
   def fetch_viari_context

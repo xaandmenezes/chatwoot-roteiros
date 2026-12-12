@@ -1,7 +1,19 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import psrCopilotAPI from 'dashboard/api/psrCopilot';
+import {
+  isAbortError,
+  useAbortableRequest,
+} from 'dashboard/composables/useAbortableRequest';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import PsrCopilotMessageCard from './PsrCopilotMessageCard.vue';
@@ -20,14 +32,23 @@ const props = defineProps({
 const { t } = useI18n();
 
 const messagesContainer = useTemplateRef('messagesContainer');
-const isLoading = ref(false);
-const isSending = ref(false);
+const {
+  run: runStateRequest,
+  abort: abortStateRequest,
+  isPending: isLoading,
+} = useAbortableRequest();
+const {
+  run: runSendRequest,
+  abort: abortSendRequest,
+  isPending: isSending,
+} = useAbortableRequest();
 const isEnabled = ref(true);
 const threads = ref([]);
 const selectedThreadId = ref(null);
 const contextHints = ref({ contact_dates: {}, has_viari_link: false });
 const draftInput = ref('');
 const errorMessage = ref('');
+const confirmingDeleteThread = ref(false);
 let activeToken = 0;
 
 const quickPrompts = computed(() => [
@@ -76,15 +97,19 @@ const scrollToBottom = async () => {
 const loadState = async () => {
   const token = activeToken + 1;
   activeToken = token;
-  isLoading.value = true;
+  abortSendRequest();
+  confirmingDeleteThread.value = false;
   errorMessage.value = '';
   threads.value = [];
   selectedThreadId.value = null;
 
   try {
-    const { data } = await psrCopilotAPI.getState(props.conversationId);
-    if (token !== activeToken) return;
+    const response = await runStateRequest(signal =>
+      psrCopilotAPI.getState(props.conversationId, { signal })
+    );
+    if (!response || token !== activeToken) return;
 
+    const { data } = response;
     isEnabled.value = data?.enabled !== false;
     threads.value = Array.isArray(data?.threads) ? data.threads : [];
     selectedThreadId.value = threads.value[0]?.id || null;
@@ -93,18 +118,15 @@ const loadState = async () => {
       has_viari_link: false,
     };
     await scrollToBottom();
-  } catch {
-    if (token !== activeToken) return;
+  } catch (error) {
+    if (token !== activeToken || isAbortError(error)) return;
     errorMessage.value = t('PSR_COPILOT.ERRORS.LOAD_FAILED');
-  } finally {
-    if (token === activeToken) {
-      isLoading.value = false;
-    }
   }
 };
 
 const startNewThread = () => {
   selectedThreadId.value = null;
+  confirmingDeleteThread.value = false;
   errorMessage.value = '';
 };
 
@@ -114,12 +136,16 @@ const upsertThread = updatedThread => {
   selectedThreadId.value = updatedThread.id;
 };
 
-const sendPrompt = async ({ message = '', quickAction = null } = {}) => {
+const sendPrompt = async ({
+  message = '',
+  quickAction = null,
+  clearDraft = false,
+} = {}) => {
   const trimmed = message.trim();
   if ((!trimmed && !quickAction) || isSending.value) return;
 
   const token = activeToken;
-  isSending.value = true;
+  confirmingDeleteThread.value = false;
   errorMessage.value = '';
 
   const payload = {
@@ -129,39 +155,35 @@ const sendPrompt = async ({ message = '', quickAction = null } = {}) => {
   };
 
   try {
-    const { data } = await psrCopilotAPI.sendMessage(
-      props.conversationId,
-      payload
+    const response = await runSendRequest(signal =>
+      psrCopilotAPI.sendMessage(props.conversationId, payload, { signal })
     );
-    if (token !== activeToken) return;
+    if (!response || token !== activeToken) return;
 
+    const { data } = response;
     if (data?.thread) {
       upsertThread(data.thread);
     }
-    if (trimmed) {
+    if (clearDraft) {
       draftInput.value = '';
     }
     await scrollToBottom();
   } catch (error) {
-    if (token !== activeToken) return;
+    if (token !== activeToken || isAbortError(error)) return;
     const errorCode = error?.response?.data?.error;
     errorMessage.value =
       errorCode === 'not_configured'
         ? t('PSR_COPILOT.ERRORS.NOT_CONFIGURED')
         : error?.response?.data?.message || t('PSR_COPILOT.ERRORS.SEND_FAILED');
-  } finally {
-    if (token === activeToken) {
-      isSending.value = false;
-    }
   }
 };
 
 const handleSubmit = () => {
-  sendPrompt({ message: draftInput.value });
+  sendPrompt({ message: draftInput.value, clearDraft: true });
 };
 
 const handleQuickPrompt = prompt => {
-  sendPrompt({ message: prompt.label, quickAction: prompt.key });
+  sendPrompt({ quickAction: prompt.key });
 };
 
 const handleKeydown = event => {
@@ -171,11 +193,21 @@ const handleKeydown = event => {
   }
 };
 
+const requestDeleteThread = () => {
+  if (!selectedThreadId.value || isSending.value) return;
+  confirmingDeleteThread.value = true;
+};
+
+const cancelDeleteThread = () => {
+  confirmingDeleteThread.value = false;
+};
+
 const handleDeleteThread = async () => {
   const threadId = selectedThreadId.value;
   if (!threadId || isSending.value) return;
 
   const token = activeToken;
+  confirmingDeleteThread.value = false;
   errorMessage.value = '';
   try {
     await psrCopilotAPI.deleteThread(props.conversationId, threadId);
@@ -189,16 +221,26 @@ const handleDeleteThread = async () => {
   }
 };
 
+watch(selectedThreadId, () => {
+  confirmingDeleteThread.value = false;
+});
+
 watch(
   () => props.conversationId,
   () => {
     draftInput.value = '';
+    confirmingDeleteThread.value = false;
     loadState();
   }
 );
 
 onMounted(() => {
   loadState();
+});
+
+onBeforeUnmount(() => {
+  abortStateRequest();
+  abortSendRequest();
 });
 </script>
 
@@ -225,27 +267,49 @@ onMounted(() => {
       </div>
 
       <div class="flex shrink-0 items-center gap-1">
-        <Button
-          ghost
-          xs
-          slate
-          icon="i-lucide-plus"
-          data-testid="psr-copilot-new-thread-btn"
-          :label="t('PSR_COPILOT.NEW_THREAD')"
-          :disabled="isSending"
-          @click="startNewThread"
-        />
-        <Button
-          v-if="selectedThreadId"
-          ghost
-          xs
-          slate
-          icon="i-lucide-trash-2"
-          data-testid="psr-copilot-delete-thread-btn"
-          :aria-label="t('PSR_COPILOT.DELETE_THREAD')"
-          :disabled="isSending"
-          @click="handleDeleteThread"
-        />
+        <template v-if="selectedThreadId && confirmingDeleteThread">
+          <Button
+            faded
+            xs
+            ruby
+            data-testid="psr-copilot-confirm-delete-thread-btn"
+            :label="t('PSR_COPILOT.CONFIRM_DELETE_THREAD')"
+            :disabled="isSending"
+            @click="handleDeleteThread"
+          />
+          <Button
+            ghost
+            xs
+            slate
+            data-testid="psr-copilot-cancel-delete-thread-btn"
+            :label="t('PSR_COPILOT.CANCEL_DELETE_THREAD')"
+            :disabled="isSending"
+            @click="cancelDeleteThread"
+          />
+        </template>
+        <template v-else>
+          <Button
+            ghost
+            xs
+            slate
+            icon="i-lucide-plus"
+            data-testid="psr-copilot-new-thread-btn"
+            :label="t('PSR_COPILOT.NEW_THREAD')"
+            :disabled="isSending"
+            @click="startNewThread"
+          />
+          <Button
+            v-if="selectedThreadId"
+            ghost
+            xs
+            slate
+            icon="i-lucide-trash-2"
+            data-testid="psr-copilot-delete-thread-btn"
+            :aria-label="t('PSR_COPILOT.DELETE_THREAD')"
+            :disabled="isSending"
+            @click="requestDeleteThread"
+          />
+        </template>
       </div>
     </div>
 

@@ -50,10 +50,21 @@ const closeSheet = () => {
   });
 };
 
+const OPEN_DIALOG_SELECTOR = 'dialog[open], [role="dialog"][aria-modal="true"]';
+
+const hasOpenModalDialog = () =>
+  Boolean(document.querySelector(OPEN_DIALOG_SELECTOR));
+
 const handleKeydown = event => {
-  if (event.key === 'Escape' && isOpen.value) {
-    closeSheet();
+  if (
+    event.key !== 'Escape' ||
+    event.defaultPrevented ||
+    !isOpen.value ||
+    hasOpenModalDialog()
+  ) {
+    return;
   }
+  closeSheet();
 };
 
 watch(
