@@ -111,6 +111,7 @@ class Psr::CommercialKanbanQuery
             .where(conversation_id: ids, message_type: :incoming)
             .where(Message.not_historical_condition)
             .where(messages[:created_at].gt(last_seen))
+            .reorder(nil)
             .group(:conversation_id)
             .count
   end

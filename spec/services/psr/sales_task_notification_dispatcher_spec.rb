@@ -16,67 +16,69 @@ RSpec.describe Psr::SalesTaskNotificationDispatcher do
   end
 
   describe '.dispatch_due!' do
-    let!(:due_task) do
-      Psr::SalesTask.create!(
-        account: account,
-        user: agent,
-        created_by: agent,
-        conversation: conversation,
-        title: 'Enviar orçamento atualizado',
-        due_at: 5.minutes.ago
-      )
-    end
-    let!(:future_task) do
-      Psr::SalesTask.create!(
-        account: account,
-        user: agent,
-        conversation: conversation,
-        title: 'Futuro',
-        due_at: 2.hours.from_now
-      )
-    end
-    let!(:completed_task) do
-      Psr::SalesTask.create!(
-        account: account,
-        user: agent,
-        conversation: conversation,
-        title: 'Concluída',
-        due_at: 10.minutes.ago,
-        status: :completed
-      )
-    end
+    context 'with due, future, and completed tasks' do
+      let!(:due_task) do
+        Psr::SalesTask.create!(
+          account: account,
+          user: agent,
+          created_by: agent,
+          conversation: conversation,
+          title: 'Enviar orçamento atualizado',
+          due_at: 5.minutes.ago
+        )
+      end
+      let!(:future_task) do
+        Psr::SalesTask.create!(
+          account: account,
+          user: agent,
+          conversation: conversation,
+          title: 'Futuro',
+          due_at: 2.hours.from_now
+        )
+      end
+      let!(:completed_task) do
+        Psr::SalesTask.create!(
+          account: account,
+          user: agent,
+          conversation: conversation,
+          title: 'Concluída',
+          due_at: 10.minutes.ago,
+          status: :completed
+        )
+      end
 
-    it 'creates in-app sales_task_due notifications once for due pending tasks without email or duplicate cleanup' do
-      expect do
+      it 'creates in-app sales_task_due notifications once for due pending tasks without email or duplicate cleanup' do
+        expect do
+          described_class.dispatch_due!
+        end.to change(Notification, :count).by(1)
+                                           .and(have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times)
+                                           .and(have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times)
+
+        expect(due_task.reload.notified_at).to be_present
+        expect(future_task.reload.notified_at).to be_nil
+        expect(completed_task.reload.notified_at).to be_nil
+        expect { described_class.dispatch_due! }.not_to change(Notification, :count)
+      end
+
+      it 'formats sales_task_due notification payload and skips duplicate cleanup' do
         described_class.dispatch_due!
-      end.to change(Notification, :count).by(1)
-                                         .and(have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times)
-                                         .and(have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times)
+        notification = Notification.last
 
-      expect(due_task.reload.notified_at).to be_present
-      expect(future_task.reload.notified_at).to be_nil
-      expect(completed_task.reload.notified_at).to be_nil
-      expect { described_class.dispatch_due! }.not_to change(Notification, :count)
-    end
-
-    it 'formats sales_task_due notification payload and skips duplicate cleanup' do
-      described_class.dispatch_due!
-      notification = Notification.last
-
-      expect(notification).to have_attributes(
-        notification_type: 'sales_task_due',
-        primary_actor: due_task,
-        user: agent,
-        push_message_title: 'Task reminder: Enviar orçamento atualizado',
-        push_message_body: 'João Viari: Enviar orçamento atualizado'
-      )
-      expect(notification.fcm_push_data[:primary_actor]).to include(
-        'id' => due_task.id,
-        'title' => 'Enviar orçamento atualizado',
-        'conversation_id' => conversation.display_id,
-        'contact_id' => contact.id
-      )
-      expect { Notification::RemoveDuplicateNotificationJob.perform_now(notification) }.not_to change(Notification, :count)
+        expect(notification).to have_attributes(
+          notification_type: 'sales_task_due',
+          primary_actor: due_task,
+          user: agent,
+          push_message_title: 'Task reminder: Enviar orçamento atualizado',
+          push_message_body: 'João Viari: Enviar orçamento atualizado'
+        )
+        expect(notification.fcm_push_data[:primary_actor]).to include(
+          'id' => due_task.id,
+          'title' => 'Enviar orçamento atualizado',
+          'conversation_id' => conversation.display_id,
+          'contact_id' => contact.id
+        )
+        expect { Notification::RemoveDuplicateNotificationJob.perform_now(notification) }.not_to change(Notification, :count)
+      end
     end
 
     it 'respects PSR_RESTRICTED_INBOX_ID for both dispatch and Notification.visible_to / deliverable?' do

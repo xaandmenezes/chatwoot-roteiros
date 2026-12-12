@@ -6,7 +6,7 @@ RSpec.describe 'PSR Lead Temperature API', type: :request do
   let(:agent) { create(:user, account: account, role: :agent) }
   let(:other_agent) { create(:user, account: account, role: :agent) }
   let(:admin) { create(:user, account: account, role: :administrator) }
-  let!(:conversation) { create(:conversation, account: account, inbox: inbox, assignee: agent, custom_attributes: nil) }
+  let!(:conversation) { create(:conversation, account: account, inbox: inbox, assignee: agent) }
 
   before do
     inbox.inbox_members.create!(user: agent)
@@ -52,6 +52,10 @@ RSpec.describe 'PSR Lead Temperature API', type: :request do
 
   describe 'POST /api/v1/accounts/:account_id/conversations/:id/custom_attributes' do
     it 'normalizes temperatura_lead on nil custom_attributes, clears blanks cleanly, and never creates labels' do
+      # rubocop:disable Rails/SkipsModelValidations
+      conversation.update_column(:custom_attributes, nil)
+      # rubocop:enable Rails/SkipsModelValidations
+
       expect do
         post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/custom_attributes",
              params: { custom_attributes: { temperatura_lead: ' Quente ', origem: 'meta' }, merge: true },
