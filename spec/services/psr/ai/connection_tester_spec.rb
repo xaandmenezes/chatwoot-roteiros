@@ -86,4 +86,18 @@ RSpec.describe Psr::Ai::ConnectionTester do
     expect(result['ok']).to be(false)
     expect(result['error']).to match(/API key is required/)
   end
+
+  it 'returns translated validation errors when required fields are missing' do
+    I18n.with_locale(:pt_BR) do
+      result = tester.call(
+        provider_type: 'openai',
+        base_url: 'https://api.openai.com/v1',
+        default_model: '',
+        api_key: 'sk-test'
+      )
+
+      expect(result['ok']).to be(false)
+      expect(result['error']).to eq(I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model')))
+    end
+  end
 end

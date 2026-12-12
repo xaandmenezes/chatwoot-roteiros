@@ -79,10 +79,71 @@ RSpec.describe Psr::Ai::Client do
 
       expect(captured_config.openai_api_key).to eq('sk-secret-primary-token')
       expect(captured_config.openai_api_base).to eq('https://openrouter.ai/api/v1')
+      expect(captured_config.max_retries).to eq(0)
       expect(mock_context).to have_received(:chat).with(model: 'openai/gpt-6-luna', provider: :openai, assume_model_exists: true)
       expect(mock_chat).to have_received(:with_schema).with(schema)
       expect(mock_chat).to have_received(:with_tools).with(tool)
       expect(result).to include(content: { 'data_de_chegada' => '2026-12-24' }, provider_id: primary_provider.id, model: 'openai/gpt-6-luna')
+    end
+
+    it 'falls back to response.content when response.parsed is nil with a schema' do
+      unparsed_response = instance_double(
+        RubyLLM::Message,
+        content: '{"data_de_chegada":"2026-12-24"}',
+        parsed: nil,
+        tokens: RubyLLM::Tokens.new(input: 10, output: 12)
+      )
+      allow(RubyLLM).to receive(:context).and_return(mock_context)
+      allow(mock_chat).to receive(:ask).and_return(unparsed_response)
+
+      client = described_class.new(account: account, feature: 'travel_dates', providers: [primary_provider])
+      result = client.chat(schema: Class.new, messages: [{ role: 'user', content: 'Chego 24/12' }])
+
+      expect(result[:content]).to eq('{"data_de_chegada":"2026-12-24"}')
+      expect(result[:raw_content]).to eq('{"data_de_chegada":"2026-12-24"}')
+    end
+
+    it 'retries openai_compatible provider without strict schema when response_format is rejected' do
+      schema = Class.new(Schematist::Schema) do
+        string :data_de_chegada
+      end
+      first_chat = instance_double(RubyLLM::Chat)
+      second_chat = instance_double(RubyLLM::Chat)
+      degraded_response = instance_double(
+        RubyLLM::Message,
+        content: '{"data_de_chegada":"2026-12-24"}',
+        parsed: nil,
+        tokens: RubyLLM::Tokens.new(input: 20, output: 15)
+      )
+      [first_chat, second_chat].each do |chat|
+        allow(chat).to receive(:with_instructions).and_return(chat)
+        allow(chat).to receive(:with_temperature).and_return(chat)
+        allow(chat).to receive(:with_schema).and_return(chat)
+      end
+      allow(first_chat).to receive(:ask).and_raise(StandardError, '400 Bad Request: response_format json_schema not supported')
+      allow(second_chat).to receive(:ask).and_return(degraded_response)
+      allow(mock_context).to receive(:chat).and_return(first_chat, second_chat)
+      allow(RubyLLM).to receive(:context).and_return(mock_context)
+
+      client = described_class.new(account: account, feature: 'travel_dates', providers: [primary_provider, fallback_provider])
+      result = client.chat(system: 'Extract dates', schema: schema, messages: [{ role: 'user', content: 'Chego 24/12' }])
+
+      expect(result[:provider_id]).to eq(primary_provider.id)
+      expect(result[:content]).to eq('{"data_de_chegada":"2026-12-24"}')
+      expect(first_chat).to have_received(:with_schema).with(schema)
+      expect(second_chat).not_to have_received(:with_schema)
+      expect(second_chat).to have_received(:with_instructions).with(a_string_including('Extract dates', 'data_de_chegada'))
+    end
+
+    it 'passes temperature 0.0 and omits with_temperature when temperature is nil' do
+      allow(RubyLLM).to receive(:context).and_return(mock_context)
+      client = described_class.new(account: account, feature: 'composer', providers: [primary_provider])
+
+      client.chat(messages: [{ role: 'user', content: 'Oi' }], temperature: nil)
+      expect(mock_chat).not_to have_received(:with_temperature)
+
+      client.chat(messages: [{ role: 'user', content: 'Oi' }], temperature: 0.0)
+      expect(mock_chat).to have_received(:with_temperature).with(0.0)
     end
 
     it 'falls back to the secondary provider when the primary fails' do
