@@ -3,6 +3,7 @@ class Notification::RemoveDuplicateNotificationJob < ApplicationJob
 
   def perform(notification)
     return unless notification.is_a?(Notification)
+    return if notification.sales_task_notification?
 
     user_id = notification.user_id
     primary_actor_id = notification.primary_actor_id

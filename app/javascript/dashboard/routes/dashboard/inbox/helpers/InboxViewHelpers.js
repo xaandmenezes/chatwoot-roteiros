@@ -16,4 +16,5 @@ export const NOTIFICATION_TYPES_MAPPING = {
   VOICE_CALL_MISSED: ['i-lucide-phone-missed', 'text-n-ruby-11'],
   INTERNAL_CHAT_MENTION: ['i-lucide-at-sign', 'text-n-blue-11'],
   INTERNAL_CHAT_NEW_MESSAGE: ['i-lucide-messages-square', 'text-n-blue-11'],
+  SALES_TASK_DUE: ['i-lucide-bell-ring', 'text-n-ruby-11'],
 };

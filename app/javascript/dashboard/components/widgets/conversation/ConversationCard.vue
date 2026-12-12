@@ -7,6 +7,8 @@ import MessagePreview from './MessagePreview.vue';
 import InboxName from '../InboxName.vue';
 import TimeAgo from 'dashboard/components/ui/TimeAgo.vue';
 import ConversationLabels from 'dashboard/components-next/Conversation/ConversationLabels.vue';
+import LeadTemperatureBadge from 'dashboard/components-next/Conversation/LeadTemperatureBadge.vue';
+import { normalizeLeadTemperature } from 'dashboard/helper/leadTemperature';
 import CardPriorityIcon from 'dashboard/components-next/Conversation/ConversationCard/CardPriorityIcon.vue';
 import UnreadBadge from 'dashboard/components-next/Conversation/ConversationCard/UnreadBadge.vue';
 import SLACardLabel from './components/SLACardLabel.vue';
@@ -66,11 +68,17 @@ const hasSlaPolicyId = computed(
   () => props.chat?.applied_sla?.id && !props.currentContact?.blocked
 );
 
+const leadTemperature = computed(() =>
+  normalizeLeadTemperature(props.chat?.custom_attributes?.temperatura_lead)
+);
+
+const hasLabels = computed(() => {
+  return props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0;
+});
+
 const showLabelsSection = computed(() => {
   return (
-    props.chat.labels?.length > 0 ||
-    props.chat.contact_labels?.length > 0 ||
-    hasSlaPolicyId.value
+    hasLabels.value || hasSlaPolicyId.value || Boolean(leadTemperature.value)
   );
 });
 
@@ -248,17 +256,28 @@ watch(
           class="ltr:ml-auto rtl:mr-auto mt-1"
         />
       </div>
-      <ConversationLabels
+      <div
         v-if="showLabelsSection"
-        :key="chat.id"
-        :conversation-labels="chat.labels"
-        :contact-labels="chat.contact_labels"
-        class="mt-0.5 mx-2 mb-0"
+        class="flex items-center flex-wrap gap-1.5 mt-0.5 mx-2 mb-0 min-w-0"
       >
-        <template v-if="hasSlaPolicyId" #before>
-          <SLACardLabel :chat="chat" class="ltr:mr-1 rtl:ml-1" />
-        </template>
-      </ConversationLabels>
+        <LeadTemperatureBadge
+          v-if="leadTemperature"
+          :value="leadTemperature"
+          compact
+          class="shrink-0"
+        />
+        <ConversationLabels
+          v-if="hasLabels || hasSlaPolicyId"
+          :key="chat.id"
+          :conversation-labels="chat.labels"
+          :contact-labels="chat.contact_labels"
+          class="min-w-0 flex-1"
+        >
+          <template v-if="hasSlaPolicyId" #before>
+            <SLACardLabel :chat="chat" class="ltr:mr-1 rtl:ml-1" />
+          </template>
+        </ConversationLabels>
+      </div>
     </div>
   </div>
 </template>

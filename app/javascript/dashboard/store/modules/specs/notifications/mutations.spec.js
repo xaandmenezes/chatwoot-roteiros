@@ -67,7 +67,40 @@ describe('#mutations', () => {
         4: { id: 4, primary_actor_id: 4 },
       });
     });
+
+    it('deduplicates only when both primary_actor_type and primary_actor_id match', () => {
+      const state = {
+        records: {
+          10: {
+            id: 10,
+            primary_actor_type: 'Conversation',
+            primary_actor_id: 5,
+            notification_type: 'conversation_assignment',
+          },
+          11: {
+            id: 11,
+            primary_actor_type: 'Psr::SalesTask',
+            primary_actor_id: 5,
+            notification_type: 'sales_task_due',
+          },
+        },
+      };
+
+      const replacementTaskNotification = {
+        id: 12,
+        primary_actor_type: 'Psr::SalesTask',
+        primary_actor_id: 5,
+        notification_type: 'sales_task_due',
+      };
+
+      mutations[types.SET_NOTIFICATIONS](state, [replacementTaskNotification]);
+
+      expect(state.records[10]).toBeDefined();
+      expect(state.records[11]).toBeUndefined();
+      expect(state.records[12]).toEqual(replacementTaskNotification);
+    });
   });
+
   describe('#UPDATE_NOTIFICATION', () => {
     it('update notifications ', () => {
       const state = {
@@ -84,6 +117,7 @@ describe('#mutations', () => {
       });
     });
   });
+
   describe('#UPDATE_ALL_NOTIFICATIONS', () => {
     it('update all notifications ', () => {
       const state = {

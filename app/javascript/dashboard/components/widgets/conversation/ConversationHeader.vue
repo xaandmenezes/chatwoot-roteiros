@@ -10,6 +10,8 @@ import Avatar from 'next/avatar/Avatar.vue';
 import SLACardLabel from './components/SLACardLabel.vue';
 import ConversationCallButton from './ConversationCallButton.vue';
 import ConversationLabels from 'dashboard/components-next/Conversation/ConversationLabels.vue';
+import LeadTemperatureBadge from 'dashboard/components-next/Conversation/LeadTemperatureBadge.vue';
+import ConversationFunnelStageSelector from 'dashboard/components-next/Conversation/ConversationFunnelStageSelector.vue';
 import ContactTravelDates from 'dashboard/components-next/Contacts/ContactTravelDates.vue';
 import wootConstants from 'dashboard/constants/globals';
 import { conversationListPageURL } from 'dashboard/helper/URLHelper';
@@ -130,6 +132,22 @@ const hasSlaPolicyId = computed(
   () => props.chat?.applied_sla?.id && !currentContact.value?.blocked
 );
 
+const conversationId = computed(() => props.chat?.id ?? currentChat.value?.id);
+
+const leadTemperature = computed(
+  () =>
+    props.chat?.custom_attributes?.temperatura_lead ??
+    currentChat.value?.custom_attributes?.temperatura_lead ??
+    ''
+);
+
+const funnelStageId = computed(
+  () =>
+    props.chat?.psr_funnel_stage_id ??
+    currentChat.value?.psr_funnel_stage_id ??
+    null
+);
+
 const copyConversationId = async () => {
   try {
     await copyTextToClipboard(String(props.chat.id));
@@ -224,6 +242,17 @@ const copyConversationId = async () => {
     <div
       class="flex flex-row items-center justify-start xl:justify-end flex-shrink-0 gap-2 w-full xl:w-auto header-actions-wrap"
     >
+      <LeadTemperatureBadge
+        v-if="conversationId"
+        :value="leadTemperature"
+        :conversation-id="conversationId"
+        editable
+      />
+      <ConversationFunnelStageSelector
+        v-if="conversationId"
+        :conversation-id="conversationId"
+        :stage-id="funnelStageId"
+      />
       <SLACardLabel
         v-if="hasSlaPolicyId"
         :chat="chat"

@@ -473,6 +473,9 @@ class ActionCableConnector extends BaseActionCableConnector {
 
   onNotificationCreated = data => {
     this.app.$store.dispatch('notifications/addNotification', data);
+    if (data?.notification?.notification_type === 'sales_task_due') {
+      emitter.emit(BUS_EVENTS.SALES_TASK_DUE_NOTIFICATION, data.notification);
+    }
   };
 
   onNotificationDeleted = data => {

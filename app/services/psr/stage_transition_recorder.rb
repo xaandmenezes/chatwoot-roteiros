@@ -25,13 +25,15 @@ class Psr::StageTransitionRecorder
 
     with_locked_conversation do |locked|
       existing = locked.psr_stage_transitions.active.find_by(stage_id: stage.id)
-      existing || locked.psr_stage_transitions.create!(
+      transition = existing || locked.psr_stage_transitions.create!(
         account_id: locked.account_id,
         stage: stage,
         source: source.to_s,
         entered_at: entered_at || Time.current,
         metadata: metadata.is_a?(Hash) ? metadata.deep_stringify_keys : {}
       )
+      locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id.blank?
+      transition
     end
   end
 
@@ -72,6 +74,7 @@ class Psr::StageTransitionRecorder
         trigger_label: trigger_label,
         entered_at: occurred_at
       )
+      locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id.blank?
     end
   end
 

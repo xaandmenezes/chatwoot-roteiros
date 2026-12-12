@@ -4,6 +4,8 @@ import { getLastMessage } from 'dashboard/helper/conversationHelper';
 import CardAvatar from './CardAvatar.vue';
 import CardContent from './CardContent.vue';
 import ConversationLabels from 'dashboard/components-next/Conversation/ConversationLabels.vue';
+import LeadTemperatureBadge from 'dashboard/components-next/Conversation/LeadTemperatureBadge.vue';
+import { normalizeLeadTemperature } from 'dashboard/helper/leadTemperature';
 import CardPriorityIcon from './CardPriorityIcon.vue';
 import InboxName from 'dashboard/components-next/Conversation/InboxName.vue';
 import Avatar from 'next/avatar/Avatar.vue';
@@ -59,8 +61,14 @@ const orderClass = key =>
   props.conversationFirst ? CONVERSATION_FIRST_ORDER[key] : undefined;
 
 const lastMessageInChat = computed(() => getLastMessage(props.chat));
-const showLabelsSection = computed(
+const leadTemperature = computed(() =>
+  normalizeLeadTemperature(props.chat?.custom_attributes?.temperatura_lead)
+);
+const hasLabels = computed(
   () => props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0
+);
+const showLabelsSection = computed(() =>
+  Boolean(hasLabels.value || leadTemperature.value)
 );
 
 const voiceCallData = computed(() => {
@@ -239,14 +247,22 @@ const selectedModel = computed({
     >
       <div
         v-if="showLabelsSection"
-        class="min-w-0 w-full"
+        class="min-w-0 w-full flex items-center justify-end gap-1.5"
         :class="orderClass('labels')"
       >
+        <LeadTemperatureBadge
+          v-if="leadTemperature"
+          :value="leadTemperature"
+          compact
+          class="shrink-0"
+        />
         <ConversationLabels
+          v-if="hasLabels"
           :key="chat.id"
           :conversation-labels="chat.labels"
           :contact-labels="chat.contact_labels"
           align-end
+          class="min-w-0 flex-1"
         />
       </div>
 

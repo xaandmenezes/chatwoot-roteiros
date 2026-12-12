@@ -4,6 +4,10 @@ class Psr::FunnelStage < ApplicationRecord
   ROLES = %w[lead open_quote converted lost other].freeze
 
   belongs_to :account
+  has_many :conversations,
+           foreign_key: :psr_funnel_stage_id,
+           inverse_of: :psr_funnel_stage,
+           dependent: :nullify
   has_many :stage_transitions,
            class_name: 'Psr::ConversationStageTransition',
            foreign_key: :stage_id,

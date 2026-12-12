@@ -28,7 +28,8 @@
       "SLA_MISSED_RESOLUTION": "A resolução da meta de SLA foi perdida na conversa",
       "VOICE_CALL_MISSED": "Chamada perdida",
       "INTERNAL_CHAT_MENTION": "Você foi mencionado no chat interno",
-      "INTERNAL_CHAT_NEW_MESSAGE": "Nova mensagem no chat interno"
+      "INTERNAL_CHAT_NEW_MESSAGE": "Nova mensagem no chat interno",
+      "SALES_TASK_DUE": "Lembrete de tarefa vencido"
     },
     "TYPES_NEXT": {
       "CONVERSATION_MENTION": "Mencionado",
@@ -42,6 +43,7 @@
       "VOICE_CALL_MISSED": "Chamada perdida",
       "INTERNAL_CHAT_MENTION": "Mencionado no chat interno",
       "INTERNAL_CHAT_NEW_MESSAGE": "Mensagem no chat interno",
+      "SALES_TASK_DUE": "Tarefa vencida",
       "SNOOZED_UNTIL": "Adiado para {time}",
       "SNOOZED_ENDS": "Adiamento encerrado"
     },

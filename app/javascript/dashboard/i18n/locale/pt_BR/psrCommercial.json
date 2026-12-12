@@ -1,0 +1,143 @@
+{
+  "LEAD_TEMPERATURE": {
+    "LABEL": "Temperatura do Lead",
+    "PLACEHOLDER": "Temperatura",
+    "SET_TEMPERATURE": "Definir temperatura",
+    "CLEAR": "Limpar temperatura",
+    "ALL": "Todas",
+    "UPDATE_ERROR": "Não foi possível atualizar a temperatura do lead.",
+    "VALUES": {
+      "MORNO": "Morno",
+      "QUENTE": "Quente",
+      "MUITO_QUENTE": "Muito Quente"
+    }
+  },
+  "COMMERCIAL_KANBAN": {
+    "TITLE": "Kanban Comercial",
+    "SUBTITLE": "Acompanhe e mova seus leads pelas etapas do funil comercial",
+    "STAGE_SELECTOR_LABEL": "Etapa do funil",
+    "NO_STAGE": "Sem etapa",
+    "INACTIVE_STAGE_BADGE": "Etapa inativa: {name}",
+    "STAGE_UPDATED": "Etapa atualizada",
+    "STAGE_UPDATE_ERROR": "Não foi possível alterar a etapa da conversa.",
+    "LOAD_ERROR": "Não foi possível carregar o Kanban comercial.",
+    "REFRESH": "Atualizar",
+    "MANAGE_STAGES": "Gerenciar etapas",
+    "SEARCH_PLACEHOLDER": "Buscar por nome, telefone ou mensagem...",
+    "FILTERS": {
+      "STATUS": "Status",
+      "STATUS_OPEN": "Abertas",
+      "STATUS_PENDING": "Pendentes",
+      "STATUS_SNOOZED": "Adiadas",
+      "STATUS_RESOLVED": "Resolvidas",
+      "STATUS_ALL": "Todas",
+      "ASSIGNEE": "Responsável",
+      "ALL_ASSIGNEES": "Todos os responsáveis",
+      "UNASSIGNED": "Não atribuídas",
+      "INBOX": "Caixa de entrada",
+      "ALL_INBOXES": "Todas as caixas",
+      "TEAM": "Time",
+      "ALL_TEAMS": "Todos os times",
+      "TEMPERATURE": "Temperatura",
+      "CLEAR_FILTERS": "Limpar filtros"
+    },
+    "CARD": {
+      "OPEN_CONVERSATION": "Abrir conversa",
+      "MOVE_TO_STAGE": "Mover para etapa",
+      "NO_MESSAGES": "Sem mensagens",
+      "UNASSIGNED": "Sem responsável"
+    },
+    "EMPTY_COLUMN": "Nenhum lead nesta etapa",
+    "EMPTY_BOARD": "Nenhuma conversa encontrada para os filtros selecionados.",
+    "TOTAL_LEADS": "{count} lead | {count} leads",
+    "STAGE_MANAGER": {
+      "TITLE": "Gerenciar etapas do funil",
+      "CREATE_TITLE": "Nova etapa",
+      "EDIT_TITLE": "Editar etapa",
+      "NAME_LABEL": "Nome da etapa",
+      "NAME_PLACEHOLDER": "Ex.: Proposta enviada",
+      "SLUG_LABEL": "Slug (identificador)",
+      "SLUG_PLACEHOLDER": "ex-proposta-enviada",
+      "ROLE_LABEL": "Papel no funil",
+      "COLOR_LABEL": "Cor",
+      "ACTIVE_LABEL": "Etapa ativa no quadro",
+      "ROLES": {
+        "LEAD": "Lead",
+        "OPEN_QUOTE": "Negociação / Orçamento",
+        "CONVERTED": "Convertido / Venda",
+        "LOST": "Perdido",
+        "OTHER": "Outro"
+      },
+      "SAVE": "Salvar etapa",
+      "CREATE": "Criar etapa",
+      "CANCEL": "Cancelar",
+      "EDIT": "Editar",
+      "DELETE": "Excluir",
+      "MOVE_UP": "Mover para cima",
+      "MOVE_DOWN": "Mover para baixo",
+      "INACTIVE_BADGE": "Inativa",
+      "DELETE_CONFIRM_TITLE": "Excluir etapa \"{name}\"?",
+      "DELETE_CONFIRM_DESCRIPTION": "Excluir esta etapa removerá os registros históricos de transição associados e deixará as conversas atuais sem etapa. Para preservar o histórico, você pode apenas desativar a etapa.",
+      "DELETE_CONFIRM_BUTTON": "Excluir permanentemente",
+      "DEACTIVATE_ALTERNATIVE": "Desativar etapa",
+      "SAVE_ERROR": "Não foi possível salvar a etapa.",
+      "DELETE_ERROR": "Não foi possível excluir a etapa.",
+      "REORDER_ERROR": "Não foi possível reordenar as etapas."
+    }
+  },
+  "SALES_TASKS": {
+    "TITLE": "Minhas Tarefas",
+    "SUBTITLE": "Lembretes e retornos agendados dos seus atendimentos",
+    "PANEL_TITLE": "Tarefas e Lembretes",
+    "NEW_TASK": "Nova tarefa",
+    "EDIT_TASK": "Editar tarefa",
+    "TITLE_LABEL": "Título",
+    "TITLE_PLACEHOLDER": "Ex.: Enviar roteiro atualizado",
+    "DESCRIPTION_LABEL": "Descrição (opcional)",
+    "DESCRIPTION_PLACEHOLDER": "Detalhes ou próximos passos...",
+    "DUE_AT_LABEL": "Data e hora",
+    "PRESETS": {
+      "IN_1_HOUR": "Em 1h",
+      "TODAY_17H": "Hoje 17h",
+      "TOMORROW_9H": "Amanhã 9h",
+      "IN_3_DAYS": "Em 3 dias"
+    },
+    "BUCKETS": {
+      "OVERDUE": "Atrasadas",
+      "TODAY": "Hoje",
+      "UPCOMING": "Próximas",
+      "COMPLETED": "Concluídas"
+    },
+    "TABS": {
+      "ACTIVE": "Pendentes",
+      "COMPLETED": "Concluídas"
+    },
+    "ACTIONS": {
+      "CREATE": "Adicionar tarefa",
+      "SAVE": "Salvar",
+      "CANCEL": "Cancelar",
+      "COMPLETE": "Concluir",
+      "REOPEN": "Reabrir",
+      "EDIT": "Editar",
+      "DELETE": "Excluir",
+      "OPEN_CONVERSATION": "Abrir conversa",
+      "REFRESH": "Atualizar"
+    },
+    "BADGES": {
+      "OVERDUE": "Vencida",
+      "COMPLETED": "Concluída",
+      "SCOPE_ALL": "Todas da equipe",
+      "SCOPE_MINE": "Minhas"
+    },
+    "EMPTY_ALL": "Nenhuma tarefa pendente no momento.",
+    "EMPTY_COMPLETED": "Nenhuma tarefa concluída ainda.",
+    "EMPTY_CONVERSATION": "Nenhum lembrete para esta conversa.",
+    "EMPTY_BUCKET": "Nenhuma tarefa nesta seção.",
+    "ERRORS": {
+      "LOAD": "Não foi possível carregar as tarefas.",
+      "CREATE": "Não foi possível criar a tarefa.",
+      "UPDATE": "Não foi possível atualizar a tarefa.",
+      "DELETE": "Não foi possível excluir a tarefa."
+    }
+  }
+}

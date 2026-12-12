@@ -484,6 +484,7 @@ en:
       voice_call_missed: 'Missed call · %{inbox_name}'
       internal_chat_mention: '%{sender_name} mentioned you in %{channel_name}'
       internal_chat_new_message: 'New message from %{sender_name} in %{channel_name}'
+      sales_task_due: 'Task reminder: %{task_title}'
     attachment: 'Attachment'
     no_content: 'No content'
   conversations:

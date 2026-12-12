@@ -112,4 +112,30 @@ describe('ConversationCard', () => {
     expect(avatars).toHaveLength(1);
     expect(avatars[0].classes()).toContain('mt-4');
   });
+
+  it('renders LeadTemperatureBadge even when labels are empty', () => {
+    const wrapper = mountComponent({
+      labels: [],
+      contact_labels: [],
+      custom_attributes: { temperatura_lead: 'quente' },
+    });
+
+    const badge = wrapper.findComponent({ name: 'LeadTemperatureBadge' });
+    expect(badge.exists()).toBe(true);
+    expect(badge.props('value')).toBe('quente');
+    expect(wrapper.findComponent({ name: 'ConversationLabels' }).exists()).toBe(
+      false
+    );
+  });
+
+  it('does not render LeadTemperatureBadge when temperatura_lead is unset', () => {
+    const wrapper = mountComponent({
+      labels: [],
+      custom_attributes: {},
+    });
+
+    expect(
+      wrapper.findComponent({ name: 'LeadTemperatureBadge' }).exists()
+    ).toBe(false);
+  });
 });

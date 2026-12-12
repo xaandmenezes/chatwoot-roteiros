@@ -267,6 +267,13 @@ Rails.application.routes.draw do
               end
               resource :viari, only: [:show, :create], controller: :viari
               resource :psr_attribution, only: [:show], controller: :psr_attribution
+              resource :funnel_stage, only: [:update], controller: :funnel_stages
+              resources :sales_tasks, only: [:index, :create, :update, :destroy] do
+                member do
+                  post :complete
+                  post :reopen
+                end
+              end
               resources :catalog_deliveries, only: [:create]
               resources :sticker_deliveries, only: [:create]
               resources :scheduled_messages, only: [:index, :create, :update, :destroy] do
@@ -468,6 +475,20 @@ Rails.application.routes.draw do
             resources :funnel_stages, only: [:index, :create, :update, :destroy] do
               collection do
                 patch :reorder
+              end
+            end
+            resources :commercial_kanban, only: [:index]
+            scope :commercial_kanban do
+              resources :stages, controller: :commercial_stages, only: [:index, :create, :update, :destroy] do
+                collection do
+                  patch :reorder
+                end
+              end
+            end
+            resources :sales_tasks, only: [:index, :create, :update, :destroy] do
+              member do
+                post :complete
+                post :reopen
               end
             end
             resources :label_mappings, only: [:index, :create, :update, :destroy]

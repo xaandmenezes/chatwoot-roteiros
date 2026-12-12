@@ -557,4 +557,52 @@ describe('ActionCableConnector - Copilot Tests', () => {
       }
     );
   });
+
+  describe('notification.created', () => {
+    it('emits SALES_TASK_DUE_NOTIFICATION on the event bus for sales_task_due notifications', () => {
+      const notification = {
+        id: 77,
+        notification_type: 'sales_task_due',
+        primary_actor_type: 'Psr::SalesTask',
+        primary_actor_id: 12,
+      };
+
+      actionCable.onReceived({
+        event: 'notification.created',
+        data: { account_id: 1, notification },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith(
+        'notifications/addNotification',
+        { account_id: 1, notification }
+      );
+      expect(emitter.emit).toHaveBeenCalledWith(
+        BUS_EVENTS.SALES_TASK_DUE_NOTIFICATION,
+        notification
+      );
+    });
+
+    it('does not emit SALES_TASK_DUE_NOTIFICATION for other notification types', () => {
+      const notification = {
+        id: 78,
+        notification_type: 'conversation_assignment',
+        primary_actor_type: 'Conversation',
+        primary_actor_id: 42,
+      };
+
+      actionCable.onReceived({
+        event: 'notification.created',
+        data: { account_id: 1, notification },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith(
+        'notifications/addNotification',
+        { account_id: 1, notification }
+      );
+      expect(emitter.emit).not.toHaveBeenCalledWith(
+        BUS_EVENTS.SALES_TASK_DUE_NOTIFICATION,
+        expect.anything()
+      );
+    });
+  });
 });
