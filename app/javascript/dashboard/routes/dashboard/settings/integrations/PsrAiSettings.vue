@@ -31,6 +31,7 @@ const { t } = useI18n();
 const store = useStore();
 
 const providers = ref([]);
+const unreadableProviderIds = ref([]);
 const providerTypes = ref([...DEFAULT_PROVIDER_TYPES]);
 const defaultBaseUrls = ref({ ...FALLBACK_BASE_URLS });
 const routing = reactive({
@@ -120,6 +121,9 @@ const applyLoadedSettings = data => {
     has_api_key: Boolean(item.has_api_key),
     enabled: item.enabled !== false,
   }));
+  unreadableProviderIds.value = Array.isArray(data.unreadable_provider_ids)
+    ? data.unreadable_provider_ids
+    : [];
 
   FEATURE_KEYS.forEach(feature => {
     const route = data.routing?.[feature] || {};
@@ -197,9 +201,6 @@ const onPrimaryProviderChange = feature => {
     route.model = '';
     route.fallback_provider_id = '';
     route.fallback_model = '';
-  } else if (route.fallback_provider_id === route.provider_id) {
-    route.fallback_provider_id = '';
-    route.fallback_model = '';
   }
 };
 
@@ -209,9 +210,23 @@ const onFallbackProviderChange = feature => {
   }
 };
 
-const fallbackOptionsFor = feature => {
-  const primaryId = routing[feature].provider_id;
-  return providers.value.filter(provider => provider.id !== primaryId);
+const fallbackOptionsFor = () => providers.value;
+
+const isSameProviderFallback = feature =>
+  Boolean(
+    routing[feature].provider_id &&
+      routing[feature].fallback_provider_id === routing[feature].provider_id
+  );
+
+const isSameEffectiveModel = feature => {
+  if (!isSameProviderFallback(feature)) return false;
+  const provider = providers.value.find(
+    item => item.id === routing[feature].provider_id
+  );
+  const defaultModel = provider?.default_model?.trim() || '';
+  const primaryModel = routing[feature].model.trim() || defaultModel;
+  const fallbackModel = routing[feature].fallback_model.trim() || defaultModel;
+  return primaryModel === fallbackModel;
 };
 
 const isProviderInactive = providerId => {
@@ -339,6 +354,24 @@ onMounted(loadSettings);
         class="flex max-w-4xl flex-col gap-6 pb-8"
         @submit.prevent="saveSettings"
       >
+        <div
+          v-if="unreadableProviderIds.length"
+          role="alert"
+          data-testid="unreadable-providers-alert"
+          class="flex flex-col gap-1 rounded-xl border border-n-amber-6 bg-n-amber-2 p-4 text-sm text-n-amber-11"
+        >
+          <strong class="font-semibold">
+            {{
+              t('PSR_AI.UNREADABLE_PROVIDERS_TITLE', {
+                count: unreadableProviderIds.length,
+              })
+            }}
+          </strong>
+          <p class="m-0 text-xs">
+            {{ t('PSR_AI.UNREADABLE_PROVIDERS_DESCRIPTION') }}
+          </p>
+        </div>
+
         <section
           class="flex flex-col gap-4 rounded-xl border border-n-weak bg-n-solid-2 p-6"
         >
@@ -621,13 +654,22 @@ onMounted(loadSettings);
                     {{ t('PSR_AI.NO_FALLBACK_OPTION') }}
                   </option>
                   <option
-                    v-for="provider in fallbackOptionsFor(feature)"
+                    v-for="provider in fallbackOptionsFor()"
                     :key="provider.id"
                     :value="provider.id"
                   >
                     {{ providerOptionLabel(provider) }}
                   </option>
                 </select>
+                <span
+                  v-if="
+                    isProviderInactive(routing[feature].fallback_provider_id)
+                  "
+                  :data-testid="`routing-${feature}-fallback-inactive-warning`"
+                  class="text-xs text-n-amber-11"
+                >
+                  {{ t('PSR_AI.INACTIVE_PROVIDER_WARNING') }}
+                </span>
               </label>
 
               <label class="flex flex-col gap-1">
@@ -641,6 +683,18 @@ onMounted(loadSettings);
                   :placeholder="t('PSR_AI.MODEL_OVERRIDE_PLACEHOLDER')"
                   class="h-9 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none disabled:opacity-50"
                 />
+                <span
+                  v-if="isSameProviderFallback(feature)"
+                  :data-testid="`routing-${feature}-same-provider-hint`"
+                  class="text-xs"
+                  :class="
+                    isSameEffectiveModel(feature)
+                      ? 'text-n-amber-11'
+                      : 'text-n-slate-11'
+                  "
+                >
+                  {{ t('PSR_AI.SAME_PROVIDER_FALLBACK_HINT') }}
+                </span>
               </label>
             </div>
           </div>

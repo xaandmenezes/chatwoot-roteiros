@@ -5,8 +5,9 @@ class Psr::Copilot::ResponseNormalizer
   START_KEY = Psr::TravelDates::DateNormalizer::START_KEY
   END_KEY = Psr::TravelDates::DateNormalizer::END_KEY
 
-  def initialize(contact:)
+  def initialize(contact:, is_group: false)
     @contact = contact
+    @is_group = is_group
   end
 
   def normalize(raw_content)
@@ -55,6 +56,8 @@ class Psr::Copilot::ResponseNormalizer
   end
 
   def build_travel_dates_action(parsed)
+    return if @is_group
+
     normalized = Psr::TravelDates::DateNormalizer.normalize_pair(
       data_de_chegada: parsed['suggested_arrival_date'],
       fim_da_viagem: parsed['suggested_departure_date']
@@ -71,14 +74,21 @@ class Psr::Copilot::ResponseNormalizer
 
   def travel_dates_payload(arrival, departure, existing, parsed)
     extracted = { START_KEY => arrival, END_KEY => departure }
+    incoherent = incoherent_with_existing?(extracted, existing)
     {
       START_KEY => arrival,
       END_KEY => departure,
       'existing' => existing,
-      'conflict' => conflicting_dates?(extracted, existing),
+      'conflict' => conflicting_dates?(extracted, existing) || incoherent,
+      'incoherent_with_existing' => incoherent,
       'evidence' => parsed['travel_dates_evidence'].to_s.strip.truncate(MAX_EVIDENCE_LENGTH).presence,
       'interests' => normalize_interests(parsed['interests'])
     }.compact
+  end
+
+  def incoherent_with_existing?(extracted, existing)
+    merged = existing.merge(extracted.compact)
+    !Psr::TravelDates::DateNormalizer.coherent_pair?(merged[START_KEY], merged[END_KEY])
   end
 
   def conflicting_dates?(extracted, existing)

@@ -37,4 +37,39 @@ RSpec.describe Psr::TravelDates::HeuristicFilter do
       end
     end
   end
+
+  describe '.reschedule_match?' do
+    it 'matches explicit Portuguese rescheduling cues' do
+      reschedule_samples = [
+        'Preciso remarcar a viagem para janeiro',
+        'Remarquei meu voo para dia 10/01',
+        'Vamos reagendar a chegada',
+        'Tivemos que adiar o passeio',
+        'Conseguimos antecipar o embarque',
+        'Quero alterar a data da chegada',
+        'Trocamos as datas da viagem',
+        'Segue a nova data do check-in'
+      ]
+
+      reschedule_samples.each do |sample|
+        expect(described_class.reschedule_match?(sample)).to be(true), "expected '#{sample}' to match reschedule"
+        expect(described_class.match?(sample)).to be(true), "expected '#{sample}' to match general heuristic"
+      end
+    end
+
+    it 'does not match ordinary date mentions or generic messages' do
+      non_reschedule_samples = [
+        nil,
+        '',
+        '   ',
+        'Oi, tudo bem?',
+        'Chegamos dia 24/12 e voltamos 31/12',
+        'Vamos ficar 7 dias em Porto Seguro'
+      ]
+
+      non_reschedule_samples.each do |sample|
+        expect(described_class.reschedule_match?(sample)).to be(false), "expected '#{sample.inspect}' not to match reschedule"
+      end
+    end
+  end
 end

@@ -11,7 +11,9 @@ RSpec.describe Psr::Copilot::ThreadStore do
 
   after do
     Redis::Alfred.delete(store.storage_key)
+    Redis::Alfred.delete(store.lock_key)
     Redis::Alfred.delete(other_store.storage_key)
+    Redis::Alfred.delete(other_store.lock_key)
   end
 
   it 'persists threads isolated per account, conversation, and user with rolling TTL' do
@@ -56,5 +58,25 @@ RSpec.describe Psr::Copilot::ThreadStore do
     expect(store.delete('unknown-id')).to be(false)
     expect(store.delete(created[:thread]['id'])).to be(true)
     expect(store.list).to eq([])
+  end
+
+  it 'acquires and releases a short Redis lock around append_exchange and delete' do
+    allow(store).to receive(:sleep)
+    attempts = 0
+    allow(Redis::Alfred).to receive(:set).and_wrap_original do |method, key, value, **kwargs|
+      if key == store.lock_key
+        attempts += 1
+        next false if attempts == 1
+      end
+      method.call(key, value, **kwargs)
+    end
+    expect(Redis::Alfred).to receive(:delete_if_equals).with(store.lock_key, kind_of(String)).twice.and_call_original
+
+    created = store.append_exchange(thread_id: nil, user_content: 'Com lock', assistant_content: 'Persistido')
+    expect(attempts).to eq(2)
+    expect(Redis::Alfred.get(store.lock_key)).to be_nil
+
+    expect(store.delete(created[:thread]['id'])).to be(true)
+    expect(Redis::Alfred.get(store.lock_key)).to be_nil
   end
 end

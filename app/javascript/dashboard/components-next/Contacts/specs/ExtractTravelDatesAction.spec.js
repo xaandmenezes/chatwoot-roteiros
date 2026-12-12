@@ -90,7 +90,9 @@ describe('ExtractTravelDatesAction', () => {
       .trigger('click');
     await flushPromises();
 
-    expect(psrTravelDatesAPI.extract).toHaveBeenCalledWith(42);
+    expect(psrTravelDatesAPI.extract).toHaveBeenCalledWith(42, {
+      signal: expect.any(AbortSignal),
+    });
     expect(dispatch).toHaveBeenCalledWith('contacts/setContact', {
       id: 7,
       custom_attributes: customAttributes,
@@ -160,12 +162,16 @@ describe('ExtractTravelDatesAction', () => {
       .trigger('click');
     await flushPromises();
 
-    expect(psrTravelDatesAPI.apply).toHaveBeenCalledWith(42, {
-      data_de_chegada: '2026-12-24',
-      fim_da_viagem: '2026-12-31',
-      evidence: 'Cliente remarcou para 24/12 a 31/12',
-      interests: ['Arraial'],
-    });
+    expect(psrTravelDatesAPI.apply).toHaveBeenCalledWith(
+      42,
+      {
+        data_de_chegada: '2026-12-24',
+        fim_da_viagem: '2026-12-31',
+        evidence: 'Cliente remarcou para 24/12 a 31/12',
+        interests: ['Arraial'],
+      },
+      { signal: expect.any(AbortSignal) }
+    );
     expect(dispatch).toHaveBeenCalledWith('contacts/setContact', {
       id: 7,
       custom_attributes: updatedAttrs,
@@ -250,5 +256,124 @@ describe('ExtractTravelDatesAction', () => {
     expect(
       wrapper.find('[data-testid="travel-dates-status-notice"]').exists()
     ).toBe(false);
+  });
+
+  it('shows incoherent conflict hint and sends clear_conflicting: true when applying', async () => {
+    const dispatch = vi.fn();
+    const updatedAttrs = {
+      fim_da_viagem: '2026-12-20T12:00:00.000Z',
+    };
+    psrTravelDatesAPI.extract.mockResolvedValue({
+      data: {
+        status: 'suggestion',
+        conflict: true,
+        incoherent_with_existing: true,
+        confidence: 'high',
+        extracted: {
+          data_de_chegada: null,
+          fim_da_viagem: '2026-12-20',
+        },
+        existing: {
+          data_de_chegada: '2026-12-24',
+          fim_da_viagem: null,
+        },
+        evidence: 'Cliente volta dia 20/12',
+        interests: [],
+      },
+    });
+    psrTravelDatesAPI.apply.mockResolvedValue({
+      data: {
+        status: 'applied',
+        custom_attributes: updatedAttrs,
+      },
+    });
+
+    const wrapper = mountComponent({ dispatch });
+    await wrapper
+      .find('[data-testid="extract-travel-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    const card = wrapper.find('[data-testid="travel-dates-suggestion-card"]');
+    expect(card.text()).toContain(
+      'Esta data entra em conflito com a outra data salva. Ao aplicar, a data salva conflitante será removida.'
+    );
+
+    await wrapper
+      .find('[data-testid="apply-travel-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(psrTravelDatesAPI.apply).toHaveBeenCalledWith(
+      42,
+      {
+        fim_da_viagem: '2026-12-20',
+        clear_conflicting: true,
+        evidence: 'Cliente volta dia 20/12',
+        interests: [],
+      },
+      { signal: expect.any(AbortSignal) }
+    );
+    expect(dispatch).toHaveBeenCalledWith('contacts/setContact', {
+      id: 7,
+      custom_attributes: updatedAttrs,
+    });
+  });
+
+  it('aborts in-flight extract request when conversation changes and ignores cancellation errors', async () => {
+    let capturedSignal = null;
+    psrTravelDatesAPI.extract.mockImplementation(
+      (_id, { signal }) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = signal;
+          signal.addEventListener('abort', () => {
+            const error = new Error('canceled');
+            error.code = 'ERR_CANCELED';
+            reject(error);
+          });
+        })
+    );
+
+    const wrapper = mountComponent();
+    await wrapper
+      .find('[data-testid="extract-travel-dates-btn"]')
+      .trigger('click');
+
+    expect(capturedSignal).toBeInstanceOf(AbortSignal);
+    expect(capturedSignal.aborted).toBe(false);
+
+    await wrapper.setProps({ conversationId: 99 });
+    await flushPromises();
+
+    expect(capturedSignal.aborted).toBe(true);
+    expect(
+      wrapper.find('[data-testid="travel-dates-status-notice"]').exists()
+    ).toBe(false);
+  });
+
+  it('aborts in-flight request on unmount without showing error notice', async () => {
+    let capturedSignal = null;
+    psrTravelDatesAPI.extract.mockImplementation(
+      (_id, { signal }) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = signal;
+          signal.addEventListener('abort', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            reject(error);
+          });
+        })
+    );
+
+    const wrapper = mountComponent();
+    await wrapper
+      .find('[data-testid="extract-travel-dates-btn"]')
+      .trigger('click');
+
+    expect(capturedSignal.aborted).toBe(false);
+    wrapper.unmount();
+    await flushPromises();
+
+    expect(capturedSignal.aborted).toBe(true);
   });
 });

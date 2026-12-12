@@ -1,5 +1,10 @@
 json.viari_enabled Viari::Configuration.for(resource)&.actor_for(Current.user).present? if Current.user.is_a?(User)
-json.psr_ai_copilot_enabled Psr::Ai::Settings.new(resource).configured_for?('copilot') if Current.user.is_a?(User)
+if Current.user.is_a?(User)
+  psr_ai_settings = Psr::Ai::Settings.new(resource)
+  json.psr_ai_composer_enabled psr_ai_settings.feature_configured_fast?('composer')
+  json.psr_ai_travel_dates_enabled psr_ai_settings.feature_configured_fast?('travel_dates')
+  json.psr_ai_copilot_enabled psr_ai_settings.feature_configured_fast?('copilot')
+end
 json.settings resource.settings
 json.reporting_timezone ActiveSupport::TimeZone[resource.reporting_timezone].tzinfo.name if resource.reporting_timezone.present?
 json.created_at resource.created_at

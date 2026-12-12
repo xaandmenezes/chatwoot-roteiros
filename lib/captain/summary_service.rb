@@ -6,12 +6,16 @@ class Captain::SummaryService < Captain::BaseTaskService
       feature: 'editor',
       messages: [
         { role: 'system', content: system_prompt },
-        { role: 'user', content: conversation.to_llm_text(include_contact_details: false) }
+        { role: 'user', content: formatted_conversation }
       ]
     )
   end
 
   private
+
+  def formatted_conversation
+    conversation.to_llm_text(**psr_composer_formatter_options(include_contact_details: false))
+  end
 
   def system_prompt
     return psr_system_prompt if psr_composer_provider_configured?

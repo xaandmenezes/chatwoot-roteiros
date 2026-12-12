@@ -32,7 +32,7 @@ class Psr::Ai::ConnectionTester
     provider_type = validate_provider_type!(payload['provider_type'])
     base_url = validate_base_url!(payload['base_url'], provider_type)
     model = payload['default_model'].to_s.strip
-    raise Psr::Ai::Settings::ValidationError, 'Default model is required' if model.blank?
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model')) if model.blank?
 
     api_key = resolve_api_key!(payload, base_url)
     Psr::Ai::ProviderConfig.new(
@@ -50,7 +50,7 @@ class Psr::Ai::ConnectionTester
     type = raw_type.to_s.strip
     return type if Psr::Ai::ProviderConfig::PROVIDER_TYPES.include?(type)
 
-    raise Psr::Ai::Settings::ValidationError, "Unsupported provider type: #{type}"
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.unsupported_provider_type', type: type)
   end
 
   def validate_base_url!(raw_url, provider_type)
@@ -67,6 +67,6 @@ class Psr::Ai::ConnectionTester
       return existing.api_key
     end
 
-    raise Psr::Ai::Settings::ValidationError, 'API key is required to test this provider'
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.api_key_required_for_test')
   end
 end

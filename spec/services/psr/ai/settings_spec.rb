@@ -116,7 +116,7 @@ RSpec.describe Psr::Ai::Settings do
       end.to raise_error(described_class::ValidationError, /API key is required/)
     end
 
-    it 'rejects unknown routed providers and identical primary/fallback providers' do
+    it 'rejects unknown routed providers and identical primary/fallback provider and model' do
       expect do
         settings.save(
           providers: [],
@@ -132,16 +132,83 @@ RSpec.describe Psr::Ai::Settings do
               name: 'OpenAI',
               provider_type: 'openai',
               base_url: 'https://api.openai.com/v1',
-              default_model: 'gpt-6-luna',
+              default_model: 'gpt-4.1-mini',
               api_key: 'sk-123',
               enabled: true
             }
           ],
           routing: {
-            composer: { provider_id: openai_id, fallback_provider_id: openai_id }
+            composer: { provider_id: openai_id, fallback_provider_id: openai_id, fallback_model: 'gpt-4.1-mini' }
           }
         )
       end.to raise_error(described_class::ValidationError, /must differ/)
+    end
+
+    it 'allows fallback on the same provider when effective fallback model differs from primary' do
+      settings.save(
+        providers: [
+          {
+            id: openai_id,
+            name: 'OpenAI',
+            provider_type: 'openai',
+            base_url: 'https://api.openai.com/v1',
+            default_model: 'gpt-4.1-mini',
+            api_key: 'sk-123',
+            enabled: true
+          }
+        ],
+        routing: {
+          composer: {
+            provider_id: openai_id,
+            model: 'gpt-5.2',
+            fallback_provider_id: openai_id,
+            fallback_model: ''
+          }
+        }
+      )
+
+      resolved = settings.resolve_for('composer')
+      expect(resolved.map(&:id)).to eq([openai_id, openai_id])
+      expect(resolved.map(&:model)).to eq(['gpt-5.2', 'gpt-4.1-mini'])
+    end
+
+    it 'reports unreadable_provider_ids in public_settings when decryption fails' do
+      settings.save(
+        providers: [
+          {
+            id: openai_id,
+            name: 'OpenAI',
+            provider_type: 'openai',
+            base_url: 'https://api.openai.com/v1',
+            default_model: 'gpt-4.1-mini',
+            api_key: 'sk-123',
+            enabled: true
+          }
+        ]
+      )
+      stored = account.reload.internal_attributes[described_class::KEY].deep_dup
+      stored['providers'] << {
+        'id' => openrouter_id,
+        'name' => 'Corrupted',
+        'provider_type' => 'openai_compatible',
+        'base_url' => 'https://openrouter.ai/api/v1',
+        'default_model' => 'google/gemini-2.5-flash',
+        'enabled' => true,
+        'encrypted_api_key' => 'not-a-valid-ciphertext'
+      }
+      account.update!(internal_attributes: account.internal_attributes.merge(described_class::KEY => stored))
+
+      public_data = settings.public_settings
+      expect(public_data['providers'].map { |item| item['id'] }).to eq([openai_id])
+      expect(public_data['unreadable_provider_ids']).to eq([openrouter_id])
+    end
+
+    it 'translates validation errors in pt_BR' do
+      I18n.with_locale(:pt_BR) do
+        expect do
+          settings.save(providers: [], routing: { composer: { provider_id: openai_id } })
+        end.to raise_error(described_class::ValidationError, I18n.t('psr_ai.errors.referenced_provider_not_found'))
+      end
     end
   end
 
@@ -221,6 +288,38 @@ RSpec.describe Psr::Ai::Settings do
 
     it 'raises ArgumentError for unknown feature keys' do
       expect { settings.resolve_for('unknown_feature') }.to raise_error(ArgumentError)
+    end
+  end
+
+  describe '#feature_configured_fast?' do
+    it 'checks feature readiness without decrypting credentials' do
+      settings.save(
+        providers: [
+          {
+            id: openai_id,
+            name: 'Primary',
+            provider_type: 'openai',
+            base_url: 'https://api.openai.com/v1',
+            default_model: 'gpt-4.1-mini',
+            api_key: 'sk-primary',
+            enabled: true
+          }
+        ],
+        routing: {
+          composer: { provider_id: openai_id },
+          travel_dates: { provider_id: '' }
+        }
+      )
+
+      encryptor = instance_double(Psr::Ai::CredentialEncryptor)
+      allow(Psr::Ai::CredentialEncryptor).to receive(:new).with(account).and_return(encryptor)
+      allow(encryptor).to receive(:decrypt)
+      fresh_settings = described_class.new(account.reload)
+
+      expect(fresh_settings.feature_configured_fast?('composer')).to be(true)
+      expect(fresh_settings.feature_configured_fast?('travel_dates')).to be(false)
+      expect(fresh_settings.feature_configured_fast?('copilot')).to be(false)
+      expect(encryptor).not_to have_received(:decrypt)
     end
   end
 end

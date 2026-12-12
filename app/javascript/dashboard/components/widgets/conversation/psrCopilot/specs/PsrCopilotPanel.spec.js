@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import enPsrCopilot from 'dashboard/i18n/locale/en/psrCopilot.json';
 import ptBrPsrCopilot from 'dashboard/i18n/locale/pt_BR/psrCopilot.json';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
+import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import PsrCopilotPanel from '../PsrCopilotPanel.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   createPrivateNote: vi.fn(),
   applyTravelDates: vi.fn(),
   dispatch: vi.fn(),
+  replyEditorMode: 'REPLY',
   alert: vi.fn(),
   emit: vi.fn(),
 }));
@@ -33,7 +35,14 @@ vi.mock('dashboard/api/psrTravelDates', () => ({
 }));
 
 vi.mock('dashboard/composables/store', () => ({
-  useStore: () => ({ dispatch: mocks.dispatch }),
+  useStore: () => ({
+    dispatch: mocks.dispatch,
+    getters: {
+      get 'draftMessages/getReplyEditorMode'() {
+        return mocks.replyEditorMode;
+      },
+    },
+  }),
 }));
 
 vi.mock('dashboard/composables', () => ({
@@ -92,6 +101,8 @@ const mountPanel = (props = {}) =>
 describe('PsrCopilotPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.clear();
+    mocks.replyEditorMode = REPLY_EDITOR_MODES.REPLY;
     mocks.getState.mockResolvedValue({
       data: {
         enabled: true,
@@ -117,7 +128,9 @@ describe('PsrCopilotPanel', () => {
     const wrapper = mountPanel();
     await flushPromises();
 
-    expect(mocks.getState).toHaveBeenCalledWith(88);
+    expect(mocks.getState).toHaveBeenCalledWith(88, {
+      signal: expect.any(AbortSignal),
+    });
     expect(mocks.sendMessage).not.toHaveBeenCalled();
     expect(
       wrapper.find('[data-testid="psr-copilot-empty-state"]').exists()
@@ -207,20 +220,44 @@ describe('PsrCopilotPanel', () => {
     await flushPromises();
 
     await wrapper
+      .find('[data-testid="psr-copilot-input"]')
+      .setValue('Rascunho em andamento');
+
+    await wrapper
       .find('[data-testid="psr-copilot-quick-summarize_interests"]')
       .trigger('click');
     await flushPromises();
 
-    expect(mocks.sendMessage).toHaveBeenCalledWith(88, {
-      message: 'Resumir conversa e interesses',
-      quick_action: 'summarize_interests',
-    });
+    expect(mocks.sendMessage).toHaveBeenCalledWith(
+      88,
+      { quick_action: 'summarize_interests' },
+      { signal: expect.any(AbortSignal) }
+    );
+    expect(
+      wrapper.find('[data-testid="psr-copilot-input"]').element.value
+    ).toBe('Rascunho em andamento');
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.sendMessage).toHaveBeenLastCalledWith(
+      88,
+      { thread_id: 'thread-1', message: 'Rascunho em andamento' },
+      { signal: expect.any(AbortSignal) }
+    );
+    expect(
+      wrapper.find('[data-testid="psr-copilot-input"]').element.value
+    ).toBe('');
     expect(wrapper.text()).toContain('2 áudio(s) transcrito(s) lido(s)');
     expect(wrapper.text()).toContain('Contexto Viari usado');
 
     await wrapper
       .find('[data-testid="psr-copilot-insert-reply-btn"]')
       .trigger('click');
+    await flushPromises();
+    expect(mocks.dispatch).not.toHaveBeenCalledWith(
+      'draftMessages/setReplyEditorMode',
+      expect.anything()
+    );
     expect(mocks.emit).toHaveBeenCalledWith(
       BUS_EVENTS.INSERT_INTO_RICH_EDITOR,
       'Olá! Temos opções de passeio para Trancoso nas suas datas.'
@@ -254,7 +291,109 @@ describe('PsrCopilotPanel', () => {
     );
   });
 
-  it('deletes the active thread cleanly', async () => {
+  it('switches from Private Note to Reply mode before inserting suggested reply and persists done actions across remounts', async () => {
+    mocks.replyEditorMode = REPLY_EDITOR_MODES.NOTE;
+    const thread = {
+      id: 'thread-2',
+      title: 'Extrair datas da viagem',
+      messages: [
+        {
+          id: 'm-incoherent',
+          role: 'assistant',
+          content: 'Nova data de chegada identificada.',
+          actions: {
+            suggested_reply: 'Confirmamos chegada dia 24/12?',
+            private_note_draft: 'Nota de conferência.',
+            travel_dates: {
+              data_de_chegada: '2026-12-24',
+              existing: {
+                data_de_chegada: null,
+                fim_da_viagem: '2026-12-20',
+              },
+              conflict: true,
+              incoherent_with_existing: true,
+              evidence: 'Chegada alterada para 24/12',
+              interests: ['Caraíva'],
+            },
+          },
+          metadata: {},
+        },
+      ],
+    };
+    mocks.getState.mockResolvedValue({
+      data: {
+        enabled: true,
+        threads: [thread],
+        context_hints: { contact_dates: {}, has_viari_link: false },
+      },
+    });
+    mocks.applyTravelDates.mockResolvedValue({
+      data: {
+        status: 'applied',
+        custom_attributes: { data_de_chegada: '2026-12-24T12:00:00.000Z' },
+      },
+    });
+    mocks.createPrivateNote.mockResolvedValue({
+      data: { status: 'created', message: { id: 101, private: true } },
+    });
+
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    expect(
+      wrapper
+        .find('[data-testid="psr-copilot-travel-dates-incoherent-hint"]')
+        .exists()
+    ).toBe(true);
+
+    await wrapper
+      .find('[data-testid="psr-copilot-insert-reply-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(mocks.dispatch).toHaveBeenCalledWith(
+      'draftMessages/setReplyEditorMode',
+      { mode: REPLY_EDITOR_MODES.REPLY }
+    );
+    expect(mocks.emit).toHaveBeenCalledWith(
+      BUS_EVENTS.INSERT_INTO_RICH_EDITOR,
+      'Confirmamos chegada dia 24/12?'
+    );
+    expect(mocks.alert).toHaveBeenCalledWith(
+      ptBrPsrCopilot.PSR_COPILOT.ACTIONS.INSERTED_SWITCHED_TO_REPLY_TOAST
+    );
+
+    await wrapper
+      .find('[data-testid="psr-copilot-apply-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+    expect(mocks.applyTravelDates).toHaveBeenCalledWith(88, {
+      data_de_chegada: '2026-12-24',
+      clear_conflicting: true,
+      evidence: 'Chegada alterada para 24/12',
+      interests: ['Caraíva'],
+    });
+
+    await wrapper
+      .find('[data-testid="psr-copilot-save-note-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    wrapper.unmount();
+
+    const remounted = mountPanel();
+    await flushPromises();
+    expect(
+      remounted.find('[data-testid="psr-copilot-apply-dates-btn"]').attributes()
+        .disabled
+    ).toBeDefined();
+    expect(
+      remounted.find('[data-testid="psr-copilot-save-note-btn"]').attributes()
+        .disabled
+    ).toBeDefined();
+  });
+
+  it('requires inline confirmation before deleting the active thread', async () => {
     mocks.getState.mockResolvedValue({
       data: {
         enabled: true,
@@ -276,12 +415,55 @@ describe('PsrCopilotPanel', () => {
     await wrapper
       .find('[data-testid="psr-copilot-delete-thread-btn"]')
       .trigger('click');
+    expect(mocks.deleteThread).not.toHaveBeenCalled();
+
+    await wrapper
+      .find('[data-testid="psr-copilot-cancel-delete-thread-btn"]')
+      .trigger('click');
+    expect(mocks.deleteThread).not.toHaveBeenCalled();
+
+    await wrapper
+      .find('[data-testid="psr-copilot-delete-thread-btn"]')
+      .trigger('click');
+    await wrapper
+      .find('[data-testid="psr-copilot-confirm-delete-thread-btn"]')
+      .trigger('click');
     await flushPromises();
 
     expect(mocks.deleteThread).toHaveBeenCalledWith(88, 'thread-old');
     expect(
       wrapper.find('[data-testid="psr-copilot-empty-state"]').exists()
     ).toBe(true);
+  });
+
+  it('aborts in-flight requests on conversation switch or unmount and ignores canceled errors', async () => {
+    const signals = [];
+    mocks.getState.mockImplementation((_conversationId, { signal }) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          const err = new Error('canceled');
+          err.code = 'ERR_CANCELED';
+          reject(err);
+        });
+      });
+    });
+
+    const wrapper = mountPanel({ conversationId: 88 });
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+
+    await wrapper.setProps({ conversationId: 89 });
+    await flushPromises();
+
+    expect(signals[0].aborted).toBe(true);
+    expect(signals).toHaveLength(2);
+    expect(wrapper.find('[data-testid="psr-copilot-error"]').exists()).toBe(
+      false
+    );
+
+    wrapper.unmount();
+    expect(signals[1].aborted).toBe(true);
   });
 
   it('shows configuration guidance when no Copilot provider is configured', async () => {

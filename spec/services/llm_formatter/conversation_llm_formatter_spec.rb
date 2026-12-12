@@ -57,6 +57,81 @@ RSpec.describe LlmFormatter::ConversationLlmFormatter do
 
         expect(formatter.format).to eq(expected_output)
       end
+
+      it 'skips deleted messages in full and limited modes' do
+        create(:message, conversation: conversation, message_type: 'incoming', content: 'Visible message', created_at: 2.minutes.ago)
+        create(
+          :message,
+          conversation: conversation,
+          message_type: 'incoming',
+          content: 'This message was deleted',
+          content_attributes: { deleted: true },
+          created_at: 1.minute.ago
+        )
+
+        full_output = formatter.format
+        limited_output = formatter.format(token_limit: 10_000)
+
+        expect(full_output).to include('User: Visible message')
+        expect(full_output).not_to include('This message was deleted')
+        expect(limited_output).to include('User: Visible message')
+        expect(limited_output).not_to include('This message was deleted')
+      end
+
+      it 'limits messages chronologically when max_messages is provided' do
+        5.times do |index|
+          create(
+            :message,
+            conversation: conversation,
+            message_type: 'incoming',
+            content: "Message #{index + 1}",
+            created_at: (5 - index).minutes.ago
+          )
+        end
+
+        output = formatter.format(max_messages: 2)
+
+        expect(output).not_to include('User: Message 1')
+        expect(output).not_to include('User: Message 3')
+        expect(output).to include("User: Message 4\nUser: Message 5\n")
+      end
+
+      it 'does not let private notes consume the max_messages limit when excluded' do
+        create(:message, conversation: conversation, message_type: 'incoming', content: 'Customer question', created_at: 5.minutes.ago)
+        3.times do |index|
+          create(
+            :message,
+            conversation: conversation,
+            message_type: 'outgoing',
+            private: true,
+            content: "Internal note #{index + 1}",
+            created_at: (3 - index).minutes.ago
+          )
+        end
+
+        output = formatter.format(max_messages: 2)
+
+        expect(output).to include('User: Customer question')
+        expect(output).not_to include('Internal note')
+      end
+
+      it 'applies DEFAULT_LIMITED_MESSAGES when token_limit is provided without max_messages' do
+        stub_const("#{described_class}::DEFAULT_LIMITED_MESSAGES", 2)
+        3.times do |index|
+          create(
+            :message,
+            conversation: conversation,
+            message_type: 'incoming',
+            content: "Msg #{index + 1}",
+            created_at: (3 - index).minutes.ago
+          )
+        end
+
+        output = formatter.format(token_limit: 10_000)
+
+        expect(output).not_to include('User: Msg 1')
+        expect(output).to include("User: Msg 2\nUser: Msg 3\n")
+      end
     end
 
     context 'when include_contact_details is true' do

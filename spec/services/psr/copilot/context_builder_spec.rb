@@ -68,33 +68,76 @@ RSpec.describe Psr::Copilot::ContextBuilder do
     )
   end
 
-  it 'reads Viari summary only when linked and authorized, and rescues Viari errors cleanly' do
+  it 'keeps recent public customer messages even when many private audit notes exist' do
+    create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                     message_type: :incoming, content: 'Mensagem publica importante do cliente')
+    15.times do |idx|
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: agent,
+                       message_type: :outgoing, private: true, content: "Auditoria Viari ##{idx + 1}")
+    end
+
+    viari_double = instance_double(Psr::Copilot::ViariContextService, call: { linked: false, text: nil })
+    result = described_class.new(conversation: conversation, user: agent, viari_context_service: viari_double).build
+
+    expect(result[:text]).to include('Mensagem publica importante do cliente')
+    expect(result[:text]).to include('Auditoria Viari #15')
+    expect(result[:text]).not_to include('Auditoria Viari #1\n')
+    expect(result[:sources][:message_count]).to eq(11)
+  end
+
+  it 'caches Viari summary in Redis and filters linked_hint? by integration_scope' do
     actor = SecureRandom.uuid
     tenant = SecureRandom.uuid
     customer = SecureRandom.uuid
     config = { origin: 'https://example.org', namespace: 'sandbox', api_key: 'fixture-key', actors: { agent.id.to_s => actor } }
     client = instance_double(Viari::Client)
+    viari_service = Psr::Copilot::ViariContextService.new(conversation: conversation, user: agent)
+
+    with_modified_env(VIARI_CHATWOOT_ACCOUNTS: { account.id => config }.to_json, VIARI_CHATWOOT_SIGNING_SECRET: 'x' * 40) do
+      viari_config = Viari::Configuration.new(config.deep_stringify_keys)
+      scope = viari_config.binding_scope(tenant)
+      Viari::ContactBinding.new(contact, scope).bind(customer)
+      allow(Viari::Client).to receive(:new).and_return(client)
+      expect(client).to receive(:get).with('capacidades').once.and_return([200, { 'ok' => true, 'data' => { 'tenantId' => tenant } }])
+      summary_data = {
+        'cliente' => { 'nome' => 'Ana Souza' },
+        'negociacoes' => [{ 'tipo' => 'orcamento', 'codigo' => 'ORC-55' }]
+      }
+      expect(client).to receive(:get).with('resumo_comercial', eq('clienteId' => customer)).once.and_return(
+        [200, { 'ok' => true, 'data' => summary_data }]
+      )
+
+      first_result = viari_service.call
+      cached_result = Psr::Copilot::ViariContextService.new(conversation: conversation, user: agent).call
+      expect(first_result[:linked]).to be(true)
+      expect(first_result[:text]).to include('Ana Souza', 'ORC-55')
+      expect(cached_result).to eq(first_result)
+      expect(Redis::Alfred.ttl(viari_service.cache_key)).to be_between(1, Psr::Copilot::ViariContextService::CACHE_TTL)
+
+      Viari::ContactLink.find_by!(contact_id: contact.id).update!(integration_scope: 'other-scope')
+      expect(viari_service.linked_hint?).to be(false)
+
+      Redis::Alfred.delete(viari_service.cache_key)
+      Redis::Alfred.delete(viari_service.send(:scope_cache_key, viari_config))
+    end
+  end
+
+  it 'rescues Viari errors cleanly without caching failures' do
+    actor = SecureRandom.uuid
+    tenant = SecureRandom.uuid
+    customer = SecureRandom.uuid
+    config = { origin: 'https://example.org', namespace: 'sandbox', api_key: 'fixture-key', actors: { agent.id.to_s => actor } }
+    client = instance_double(Viari::Client)
+    viari_service = Psr::Copilot::ViariContextService.new(conversation: conversation, user: agent)
 
     with_modified_env(VIARI_CHATWOOT_ACCOUNTS: { account.id => config }.to_json, VIARI_CHATWOOT_SIGNING_SECRET: 'x' * 40) do
       scope = Viari::Configuration.new(config.deep_stringify_keys).binding_scope(tenant)
       Viari::ContactBinding.new(contact, scope).bind(customer)
       allow(Viari::Client).to receive(:new).and_return(client)
-      allow(client).to receive(:get).with('capacidades').and_return([200, { 'ok' => true, 'data' => { 'tenantId' => tenant } }])
-      summary_data = {
-        'cliente' => { 'nome' => 'Ana Souza' },
-        'negociacoes' => [{ 'tipo' => 'orcamento', 'codigo' => 'ORC-55' }]
-      }
-      allow(client).to receive(:get).with('resumo_comercial', eq('clienteId' => customer)).and_return(
-        [200, { 'ok' => true, 'data' => summary_data }]
-      )
-
-      viari_result = Psr::Copilot::ViariContextService.new(conversation: conversation, user: agent).call
-      expect(viari_result[:linked]).to be(true)
-      expect(viari_result[:text]).to include('Ana Souza', 'ORC-55')
-
       allow(client).to receive(:get).with('capacidades').and_raise(Viari::Client::Unavailable)
-      degraded = Psr::Copilot::ViariContextService.new(conversation: conversation, user: agent).call
-      expect(degraded).to eq(linked: false, text: nil)
+
+      expect(viari_service.call).to eq(linked: false, text: nil)
+      expect(Redis::Alfred.get(viari_service.cache_key)).to be_nil
     end
   end
 end

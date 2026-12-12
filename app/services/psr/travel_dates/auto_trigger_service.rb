@@ -27,10 +27,11 @@ class Psr::TravelDates::AutoTriggerService
   end
 
   def self.enqueue_for_conversation(conversation, text:)
-    return false unless enabled? && eligible_conversation?(conversation)
+    return false unless enabled? && eligible_conversation?(conversation, text: text)
     return false unless Psr::TravelDates::HeuristicFilter.match?(text)
 
-    schedule_debounced_job(conversation.id)
+    reschedule = Psr::TravelDates::HeuristicFilter.reschedule_match?(text)
+    schedule_debounced_job(conversation.id, reschedule: reschedule)
   end
 
   def self.attempts_for(conversation)
@@ -48,25 +49,62 @@ class Psr::TravelDates::AutoTriggerService
     end
   end
 
-  def self.eligible_conversation?(conversation)
+  def self.refund_attempt!(conversation)
+    conversation.with_lock do
+      current = attempts_for(conversation)
+      return false unless current.positive?
+
+      attrs = (conversation.additional_attributes || {}).merge(ATTEMPTS_KEY => current - 1)
+      conversation.update!(additional_attributes: attrs)
+      true
+    end
+  end
+
+  def self.past_trip_dates?(contact)
+    dates = Psr::TravelDates::DateNormalizer.contact_dates(contact)
+    end_date = Psr::TravelDates::DateNormalizer.parse(dates[Psr::TravelDates::DateNormalizer::END_KEY])
+    return end_date < Date.current if end_date
+
+    start_date = Psr::TravelDates::DateNormalizer.parse(dates[Psr::TravelDates::DateNormalizer::START_KEY])
+    start_date.present? && start_date < Date.current
+  end
+
+  def self.eligible_conversation?(conversation, text: nil)
     return false unless conversation&.contact
-    return false if Psr::TravelDates::DateNormalizer.dates_present?(conversation.contact)
+    return false if dates_block_auto_extraction?(conversation.contact, text: text)
     return false if attempts_for(conversation) >= MAX_AUTO_ATTEMPTS
 
     Psr::Ai::Settings.new(conversation.account).configured_for?(Psr::TravelDates::ExtractorService::FEATURE)
   end
 
-  def self.schedule_debounced_job(conversation_id)
+  def self.dates_block_auto_extraction?(contact, text: nil)
+    return false unless Psr::TravelDates::DateNormalizer.dates_present?(contact)
+    return false if past_trip_dates?(contact)
+    return false if Psr::TravelDates::HeuristicFilter.reschedule_match?(text)
+
+    true
+  end
+
+  def self.schedule_debounced_job(conversation_id, reschedule: false)
     debounce_key = "#{DEBOUNCE_KEY_PREFIX}#{conversation_id}"
     acquired = Redis::Alfred.set(debounce_key, '1', nx: true, ex: DEBOUNCE_TTL)
     return false unless acquired
 
-    Psr::TravelDatesExtractionJob.set(wait: DEBOUNCE_WAIT).perform_later(conversation_id)
+    enqueue_extraction_job(conversation_id, reschedule: reschedule)
     true
   rescue Redis::BaseError, RedisClient::Error, ConnectionPool::TimeoutError, ActiveJob::EnqueueError => e
     release_debounce_key(debounce_key) if acquired
     Rails.logger.warn("[PSR::TravelDates] Could not schedule extraction for conversation #{conversation_id} (#{e.class})")
     false
+  end
+
+  def self.enqueue_extraction_job(conversation_id, reschedule: false)
+    job = Psr::TravelDatesExtractionJob.set(wait: DEBOUNCE_WAIT)
+    if reschedule
+      job.perform_later(conversation_id, allow_existing_dates: true)
+    else
+      job.perform_later(conversation_id)
+    end
   end
 
   def self.release_debounce_key(debounce_key)
@@ -75,5 +113,6 @@ class Psr::TravelDates::AutoTriggerService
     nil
   end
 
-  private_class_method :eligible_conversation?, :schedule_debounced_job, :release_debounce_key
+  private_class_method :eligible_conversation?, :dates_block_auto_extraction?, :schedule_debounced_job,
+                       :enqueue_extraction_job, :release_debounce_key
 end

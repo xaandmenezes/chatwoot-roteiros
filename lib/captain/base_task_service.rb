@@ -45,6 +45,7 @@ class Captain::BaseTaskService
     return { error: I18n.t('captain.api_key_missing'), error_code: 401 } unless api_key_configured?
 
     model = resolved_model(model: model, feature: feature)
+    tools = resolved_llm_tools(tools)
     instrumentation_params = build_instrumentation_params(model, messages, feature: feature)
     instrumentation_method = tools.any? ? :instrument_tool_session : :instrument_llm_call
 
@@ -58,6 +59,7 @@ class Captain::BaseTaskService
   end
 
   def resolved_model(model:, feature:)
+    return psr_primary_composer_model if psr_composer_provider_configured?
     return model if feature.blank?
 
     route = Llm::FeatureRouter.resolve(feature: feature, account: account)
@@ -130,14 +132,12 @@ class Captain::BaseTaskService
       model: model,
       messages: messages,
       temperature: nil,
-      metadata: instrumentation_metadata.merge(Captain::ResponsesConfig.request_metadata(model: model, feature: feature))
+      metadata: instrumentation_metadata.merge(llm_request_metadata(model: model, feature: feature))
     }
   end
 
   def instrumentation_metadata
-    {
-      channel_type: conversation&.inbox&.channel_type
-    }.compact
+    { channel_type: conversation&.inbox&.channel_type }.compact
   end
 
   def conversation_messages(start_from: 0)
@@ -146,6 +146,8 @@ class Captain::BaseTaskService
 
     scope = conversation.messages.where(message_type: [:incoming, :outgoing], private: false).reorder('id desc')
     Psr::Ai::MessageContent.preload_for(scope).each do |message|
+      next if message.deleted
+
       content = message.content_for_llm
       next if content.blank?
       break if character_count + content.length > TOKEN_LIMIT
@@ -158,7 +160,7 @@ class Captain::BaseTaskService
   end
 
   def captain_tasks_enabled?
-    account.feature_enabled?('captain_tasks')
+    account.feature_enabled?('captain_tasks') || psr_composer_provider_configured?
   end
 
   # Extension point consulted by the Enterprise quota wrapper. Subclasses

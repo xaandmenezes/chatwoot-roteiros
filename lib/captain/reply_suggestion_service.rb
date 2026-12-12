@@ -14,8 +14,15 @@ class Captain::ReplySuggestionService < Captain::BaseTaskService
   private
 
   def system_prompt
-    template = psr_composer_provider_configured? ? psr_prompt_from_file('reply') : prompt_from_file('reply')
-    render_liquid_template(template, prompt_variables)
+    template = composer_prompt_from_file('reply')
+    render_liquid_template(template, effective_prompt_variables)
+  end
+
+  def effective_prompt_variables
+    variables = prompt_variables
+    return variables unless psr_composer_provider_configured? && !psr_composer_supports_tools?
+
+    variables.except('has_search_tool')
   end
 
   def prompt_variables
@@ -31,7 +38,7 @@ class Captain::ReplySuggestionService < Captain::BaseTaskService
   end
 
   def formatted_conversation
-    LlmFormatter::ConversationLlmFormatter.new(conversation).format(token_limit: TOKEN_LIMIT)
+    LlmFormatter::ConversationLlmFormatter.new(conversation).format(**psr_composer_formatter_options)
   end
 
   def event_name

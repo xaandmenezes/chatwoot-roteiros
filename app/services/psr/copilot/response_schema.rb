@@ -12,7 +12,6 @@ class Psr::Copilot::ResponseSchema < Schematist::Schema
   string :travel_dates_evidence,
          description: 'Short Portuguese evidence supporting suggested travel dates; otherwise empty string.'
   array :interests,
-        description: 'Short Portuguese tags for mentioned tours, destinations, group profile, or lodging.',
-        max_items: 10,
+        description: 'Short Portuguese tags (at most 10) for mentioned tours, destinations, group profile, or lodging.',
         of: :string
 end

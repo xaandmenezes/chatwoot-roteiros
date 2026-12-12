@@ -49,6 +49,7 @@ RSpec.describe Psr::TravelDates::ExtractorService do
       result = described_class.new(conversation: conversation, client: ai_client).call
 
       expect(captured_args[:schema]).to eq(Psr::TravelDates::ExtractionSchema)
+      expect(captured_args).not_to have_key(:temperature)
       prompt_content = captured_args[:messages].first[:content]
       expect(prompt_content).to include('[Voice Message] Chegamos 24/12 e vamos embora 31/12, queremos Trancoso')
       expect(prompt_content).to include('-03:00')
@@ -60,6 +61,17 @@ RSpec.describe Psr::TravelDates::ExtractorService do
         evidence: 'Áudio informa chegada 24/12 e volta 31/12',
         interests: %w[Trancoso Casal]
       )
+    end
+
+    it 'uses expanded message windows and omits maxItems from ExtractionSchema for strict-mode compatibility' do
+      schema = Psr::TravelDates::ExtractionSchema.new.to_json_schema
+      interests_schema = schema.dig('properties', 'interests')
+
+      expect(described_class::DEFAULT_LIMIT).to eq(30)
+      expect(described_class::AUTO_LIMIT).to eq(12)
+      expect(described_class::MAX_CHARS).to eq(16_000)
+      expect(interests_schema).not_to have_key('maxItems')
+      expect(interests_schema['description']).to match(/at most 10/i)
     end
 
     it 'parses JSON string fallback payloads and drops incoherent ranges cleanly' do

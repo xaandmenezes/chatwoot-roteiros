@@ -12,6 +12,7 @@
     "SUGGESTION_TITLE": "Sugestão de datas de viagem",
     "CONFLICT_TITLE": "Datas diferentes do contato salvo",
     "CONFLICT_HINT": "Revise antes de substituir as datas salvas.",
+    "INCOHERENT_CONFLICT_HINT": "Esta data entra em conflito com a outra data salva. Ao aplicar, a data salva conflitante será removida.",
     "ARRIVAL_LABEL": "Chegada",
     "DEPARTURE_LABEL": "Saída",
     "CURRENT_LABEL": "Atual",

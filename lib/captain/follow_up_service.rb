@@ -13,6 +13,18 @@ class Captain::FollowUpService < Captain::BaseTaskService
     reply_suggestion
   ].freeze
 
+  PSR_ACTION_DESCRIPTIONS = {
+    'professional' => 'reescrita de tom (profissional)',
+    'casual' => 'reescrita de tom (descontraído)',
+    'friendly' => 'reescrita de tom (amigável)',
+    'confident' => 'reescrita de tom (confiante)',
+    'straightforward' => 'reescrita de tom (direto ao ponto)',
+    'fix_spelling_grammar' => 'correção de ortografia e gramática',
+    'improve' => 'melhoria de mensagem',
+    'summarize' => 'resumo da conversa',
+    'reply_suggestion' => 'sugestão de resposta'
+  }.freeze
+
   def perform
     return { error: 'Follow-up context missing', error_code: 400 } unless valid_follow_up_context?
 
@@ -41,6 +53,8 @@ class Captain::FollowUpService < Captain::BaseTaskService
   private
 
   def build_follow_up_system_prompt(session_data)
+    return psr_follow_up_system_prompt(session_data['event_name']) if psr_composer_provider_configured?
+
     action_context = describe_previous_action(session_data['event_name'])
 
     <<~PROMPT
@@ -51,6 +65,11 @@ class Captain::FollowUpService < Captain::BaseTaskService
       Do not shorten, summarize, or drop sentences unless the agent asks.
       Output only the reply, no preamble, tags, or explanation.
     PROMPT
+  end
+
+  def psr_follow_up_system_prompt(previous_event_name)
+    action_context = PSR_ACTION_DESCRIPTIONS.fetch(previous_event_name, previous_event_name)
+    Liquid::Template.parse(psr_prompt_from_file('follow_up')).render('action_context' => action_context)
   end
 
   def describe_previous_action(event_name)

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useStore } from 'dashboard/composables/store';
 import { useLocale } from 'shared/composables/useLocale';
 import { emitter } from 'shared/helpers/mitt';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
+import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import MessageFormatter from 'shared/helpers/MessageFormatter.js';
 import {
   TRAVEL_START_DATE_KEY,
@@ -32,14 +33,61 @@ const props = defineProps({
   },
 });
 
+const DONE_ACTIONS_STORAGE_KEY = 'psr_copilot_done_actions';
+const MAX_DONE_ACTIONS = 200;
+
+const readDoneActions = () => {
+  try {
+    const raw = window.sessionStorage.getItem(DONE_ACTIONS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const hasDoneAction = actionKey => {
+  if (!actionKey) return false;
+  return readDoneActions().includes(actionKey);
+};
+
+const markDoneAction = actionKey => {
+  if (!actionKey) return;
+  try {
+    const current = readDoneActions().filter(item => item !== actionKey);
+    const next = [...current, actionKey].slice(-MAX_DONE_ACTIONS);
+    window.sessionStorage.setItem(
+      DONE_ACTIONS_STORAGE_KEY,
+      JSON.stringify(next)
+    );
+  } catch {
+    // Ignore storage quota or security errors in restricted contexts
+  }
+};
+
 const { t } = useI18n();
 const { resolvedLocale } = useLocale();
 const store = useStore();
 
+const noteActionKey = computed(() =>
+  props.message?.id ? `note:${props.message.id}` : ''
+);
+const datesActionKey = computed(() =>
+  props.message?.id ? `dates:${props.message.id}` : ''
+);
+
 const isSavingNote = ref(false);
-const isNoteSaved = ref(false);
+const isNoteSaved = ref(hasDoneAction(noteActionKey.value));
 const isApplyingDates = ref(false);
-const isDatesApplied = ref(false);
+const isDatesApplied = ref(hasDoneAction(datesActionKey.value));
+
+watch(
+  () => props.message?.id,
+  () => {
+    isNoteSaved.value = hasDoneAction(noteActionKey.value);
+    isDatesApplied.value = hasDoneAction(datesActionKey.value);
+  }
+);
 
 const isUser = computed(() => props.message?.role === 'user');
 const actions = computed(() => props.message?.actions || {});
@@ -86,10 +134,27 @@ const travelInterests = computed(() => {
   return Array.isArray(raw) ? raw.filter(Boolean) : [];
 });
 
-const insertSuggestedReply = () => {
+const insertSuggestedReply = async () => {
   if (!suggestedReply.value) return;
+
+  const currentMode = store?.getters?.['draftMessages/getReplyEditorMode'];
+  const switchedFromPrivateNote =
+    Boolean(currentMode) && currentMode !== REPLY_EDITOR_MODES.REPLY;
+
+  if (switchedFromPrivateNote && store?.dispatch) {
+    await store.dispatch('draftMessages/setReplyEditorMode', {
+      mode: REPLY_EDITOR_MODES.REPLY,
+    });
+    await nextTick();
+    await nextTick();
+  }
+
   emitter.emit(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, suggestedReply.value);
-  useAlert(t('PSR_COPILOT.ACTIONS.INSERTED_TOAST'));
+  useAlert(
+    switchedFromPrivateNote
+      ? t('PSR_COPILOT.ACTIONS.INSERTED_SWITCHED_TO_REPLY_TOAST')
+      : t('PSR_COPILOT.ACTIONS.INSERTED_TOAST')
+  );
 };
 
 const savePrivateNote = async () => {
@@ -103,6 +168,7 @@ const savePrivateNote = async () => {
       privateNoteDraft.value
     );
     isNoteSaved.value = true;
+    markDoneAction(noteActionKey.value);
     useAlert(t('PSR_COPILOT.ACTIONS.PRIVATE_NOTE_SAVED_TOAST'));
   } catch {
     useAlert(t('PSR_COPILOT.ACTIONS.PRIVATE_NOTE_ERROR'));
@@ -123,6 +189,9 @@ const applyTravelDates = async () => {
     ...(travelDates.value[TRAVEL_END_DATE_KEY]
       ? { [TRAVEL_END_DATE_KEY]: travelDates.value[TRAVEL_END_DATE_KEY] }
       : {}),
+    ...(travelDates.value.incoherent_with_existing
+      ? { clear_conflicting: true }
+      : {}),
     evidence: travelDates.value.evidence,
     interests: travelInterests.value,
   };
@@ -139,6 +208,7 @@ const applyTravelDates = async () => {
       });
     }
     isDatesApplied.value = true;
+    markDoneAction(datesActionKey.value);
     useAlert(t('PSR_COPILOT.ACTIONS.TRAVEL_DATES_APPLIED_TOAST'));
   } catch {
     useAlert(t('PSR_COPILOT.ACTIONS.TRAVEL_DATES_ERROR'));
@@ -279,6 +349,14 @@ const applyTravelDates = async () => {
           </dd>
         </div>
       </dl>
+
+      <p
+        v-if="travelDates.incoherent_with_existing"
+        data-testid="psr-copilot-travel-dates-incoherent-hint"
+        class="m-0 rounded-md border border-n-amber-6/60 bg-n-amber-2/50 px-2 py-1 text-[11px] text-n-amber-11"
+      >
+        {{ t('PSR_COPILOT.ACTIONS.TRAVEL_DATES_INCOHERENT_HINT') }}
+      </p>
 
       <p
         v-if="travelDates.evidence"
