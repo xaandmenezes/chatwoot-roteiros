@@ -85,7 +85,7 @@ RSpec.describe 'PSR Lead Temperature API', type: :request do
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body['error']).to be_present
-      expect(conversation.reload.custom_attributes).to be_nil
+      expect(conversation.reload.custom_attributes).to eq({})
     end
 
     it 'enforces PSR_RESTRICTED_INBOX_ID and supervisor rules for updates and filtering' do

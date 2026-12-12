@@ -19,6 +19,9 @@ RSpec.describe Psr::CommercialKanbanQuery do
     inbox.inbox_members.create!(user: agent)
     inbox.inbox_members.create!(user: other_agent)
     other_inbox.inbox_members.create!(user: other_agent)
+    create(:team_member, team: team, user: agent)
+    create(:team_member, team: team, user: other_agent)
+    create(:team_member, team: other_team, user: other_agent)
   end
 
   describe '#call' do
