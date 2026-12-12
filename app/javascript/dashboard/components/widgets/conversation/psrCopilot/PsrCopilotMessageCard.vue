@@ -146,6 +146,7 @@ const insertSuggestedReply = async () => {
       mode: REPLY_EDITOR_MODES.REPLY,
     });
     await nextTick();
+    await nextTick();
   }
 
   emitter.emit(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, suggestedReply.value);

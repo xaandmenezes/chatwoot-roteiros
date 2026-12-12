@@ -702,6 +702,24 @@ describe('ReplyBox', () => {
       expect(wrapper.vm.message).toBe('Hello');
       wrapper.unmount();
     });
+
+    it('switches ReplyBox from private note back to reply when store replyEditorMode changes', async () => {
+      const { wrapper, store } = mountWith({ chat: REPLIABLE });
+      await flushPromises();
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+      expect(wrapper.vm.isOnPrivateNote).toBe(true);
+
+      await store.dispatch('draftMessages/setReplyEditorMode', {
+        mode: REPLY_EDITOR_MODES.REPLY,
+      });
+      await nextTick();
+
+      expect(wrapper.vm.replyType).toBe(REPLY_EDITOR_MODES.REPLY);
+      expect(wrapper.vm.isOnPrivateNote).toBe(false);
+      wrapper.unmount();
+    });
   });
 
   describe('catalog picker', () => {
