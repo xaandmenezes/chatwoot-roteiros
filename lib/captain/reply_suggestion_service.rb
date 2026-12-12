@@ -38,7 +38,7 @@ class Captain::ReplySuggestionService < Captain::BaseTaskService
   end
 
   def formatted_conversation
-    LlmFormatter::ConversationLlmFormatter.new(conversation).format(psr_composer_formatter_options)
+    LlmFormatter::ConversationLlmFormatter.new(conversation).format(**psr_composer_formatter_options)
   end
 
   def event_name

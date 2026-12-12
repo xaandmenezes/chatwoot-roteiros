@@ -14,7 +14,7 @@ class Captain::SummaryService < Captain::BaseTaskService
   private
 
   def formatted_conversation
-    conversation.to_llm_text(psr_composer_formatter_options(include_contact_details: false))
+    conversation.to_llm_text(**psr_composer_formatter_options(include_contact_details: false))
   end
 
   def system_prompt

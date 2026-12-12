@@ -35,7 +35,7 @@ class Captain::RewriteService < Captain::BaseTaskService
   end
 
   def improve_conversation_context
-    conversation&.to_llm_text(psr_composer_formatter_options(include_contact_details: true)).to_s
+    conversation&.to_llm_text(**psr_composer_formatter_options(include_contact_details: true)).to_s
   end
 
   def call_llm_with_prompt(system_content, user_content = content)
