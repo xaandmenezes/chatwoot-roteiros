@@ -166,7 +166,7 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
-    it 'allows dashboard agents to update, reorder, and delete custom stages' do
+    it 'allows dashboard agents to update and reorder custom stages' do
       Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
       created_stage = account.psr_funnel_stages.create!(name: 'Follow-up VIP', role: 'other', color: '#EC4899', position: 4)
 
@@ -181,8 +181,13 @@ RSpec.describe 'PSR Commercial Kanban & Funnel Stage API', type: :request do
             params: { ordered_ids: ordered_ids }, headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['payload'].pluck('id')).to eq(ordered_ids)
+    end
 
+    it 'allows dashboard agents to delete custom stages and nullifies assigned conversations' do
+      Psr::CommercialSetupService.ensure_default_funnel_stages!(account)
+      created_stage = account.psr_funnel_stages.create!(name: 'Follow-up VIP', role: 'other', color: '#EC4899', position: 4)
       conversation.update!(psr_funnel_stage_id: created_stage.id)
+
       delete "/api/v1/accounts/#{account.id}/psr/commercial_kanban/stages/#{created_stage.id}",
              headers: agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)

@@ -51,20 +51,20 @@ RSpec.describe Notification do
 
       # Without restricted inbox: all of agent's sales task notifications are visible, never other users'
       with_modified_env(PSR_RESTRICTED_INBOX_ID: nil) do
-        visible = Notification.visible_to(agent, account)
+        visible = described_class.visible_to(agent, account)
         expect(visible).to include(conv_notif, reassigned_notif, contact_notif)
         expect(visible).not_to include(other_user_notif)
       end
 
       # With restricted inbox: reassigned restricted conversation task is hidden until supervisor=true
       with_modified_env(PSR_RESTRICTED_INBOX_ID: restricted_inbox.id.to_s) do
-        visible = Notification.visible_to(agent, account)
+        visible = described_class.visible_to(agent, account)
         expect(visible).to include(conv_notif, contact_notif)
         expect(visible).not_to include(reassigned_notif, other_user_notif)
 
         restricted_inbox.inbox_members.find_by!(user: agent).update!(supervisor: true)
-        expect(Notification.visible_to(agent, account)).to include(conv_notif, reassigned_notif, contact_notif)
-        expect(Notification.visible_to(agent, account)).not_to include(other_user_notif)
+        expect(described_class.visible_to(agent, account)).to include(conv_notif, reassigned_notif, contact_notif)
+        expect(described_class.visible_to(agent, account)).not_to include(other_user_notif)
       end
     end
   end
@@ -106,11 +106,12 @@ RSpec.describe Notification do
         title: 'Confirmar reserva', due_at: 1.minute.ago
       )
 
+      no_email_job = have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times
+      no_dedup_job = have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times
+
       expect do
         create(:notification, account: account, user: agent, notification_type: 'sales_task_due', primary_actor: task)
-      end.to have_enqueued_job(Notification::PushNotificationJob).exactly(1).times
-                                                                 .and(have_enqueued_job(Notification::EmailNotificationJob).exactly(0).times)
-                                                                 .and(have_enqueued_job(Notification::RemoveDuplicateNotificationJob).exactly(0).times)
+      end.to have_enqueued_job(Notification::PushNotificationJob).exactly(1).times.and(no_email_job).and(no_dedup_job)
     end
   end
 
