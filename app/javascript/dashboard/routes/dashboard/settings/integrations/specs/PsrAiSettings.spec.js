@@ -52,11 +52,12 @@ const BASE_RESPONSE = {
       name: 'OpenAI Principal',
       provider_type: 'openai',
       base_url: 'https://api.openai.com/v1',
-      default_model: 'gpt-6-luna',
+      default_model: 'gpt-4.1-mini',
       enabled: true,
       has_api_key: true,
     },
   ],
+  unreadable_provider_ids: [],
   routing: {
     composer: {
       provider_id: '11111111-1111-4111-8111-111111111111',
@@ -147,7 +148,8 @@ describe('PsrAiSettings', () => {
       '[data-testid="routing-composer-fallback"]'
     );
     const fallbackOptions = fallbackSelect.findAll('option');
-    const secondProviderId = fallbackOptions[1].element.value;
+    expect(fallbackOptions).toHaveLength(3);
+    const secondProviderId = fallbackOptions[2].element.value;
     await fallbackSelect.setValue(secondProviderId);
 
     await wrapper.get('form').trigger('submit');
@@ -238,5 +240,76 @@ describe('PsrAiSettings', () => {
     expect(
       wrapper.get('[data-testid="routing-composer-primary"]').element.value
     ).toBe('');
+  });
+
+  it('allows selecting the same provider as fallback with a distinct model hint', async () => {
+    axiosMock.get.mockResolvedValue({ data: BASE_RESPONSE });
+
+    const wrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    const fallbackSelect = wrapper.get(
+      '[data-testid="routing-composer-fallback"]'
+    );
+    await fallbackSelect.setValue('11111111-1111-4111-8111-111111111111');
+
+    const hint = wrapper.get(
+      '[data-testid="routing-composer-same-provider-hint"]'
+    );
+    expect(hint.text()).toBe(ptBrPsrAi.PSR_AI.SAME_PROVIDER_FALLBACK_HINT);
+    expect(hint.classes()).toContain('text-n-amber-11');
+
+    await wrapper
+      .get('[data-testid="routing-composer-fallback-model"]')
+      .setValue('gpt-4.1');
+
+    expect(hint.classes()).toContain('text-n-slate-11');
+  });
+
+  it('shows inactive warning for fallback provider and unreadable providers alert', async () => {
+    axiosMock.get.mockResolvedValue({
+      data: {
+        ...BASE_RESPONSE,
+        providers: [
+          ...BASE_RESPONSE.providers,
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            name: 'Backup Inativo',
+            provider_type: 'openai_compatible',
+            base_url: 'https://openrouter.ai/api/v1',
+            default_model: 'google/gemini-2.5-flash',
+            enabled: false,
+            has_api_key: true,
+          },
+        ],
+        unreadable_provider_ids: ['33333333-3333-4333-8333-333333333333'],
+        routing: {
+          ...BASE_RESPONSE.routing,
+          composer: {
+            provider_id: '11111111-1111-4111-8111-111111111111',
+            model: '',
+            fallback_provider_id: '22222222-2222-4222-8222-222222222222',
+            fallback_model: '',
+          },
+        },
+      },
+    });
+
+    const wrapper = mountSettings('en');
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="unreadable-providers-alert"]').text()
+    ).toContain('1 saved AI provider(s) could not be decrypted.');
+    expect(
+      wrapper
+        .get('[data-testid="routing-composer-fallback-inactive-warning"]')
+        .text()
+    ).toBe(enPsrAi.PSR_AI.INACTIVE_PROVIDER_WARNING);
+    expect(
+      wrapper
+        .findAll('[data-testid="provider-model-input"]')[0]
+        .attributes('placeholder')
+    ).toContain('gpt-4.1-mini');
   });
 });

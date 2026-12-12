@@ -66,6 +66,57 @@ describe('useCaptain', () => {
     expect(draftMessage.value).toBe('Draft message');
   });
 
+  it('enables captainTasksEnabled when psr_ai_composer_enabled is true even without captain_tasks feature', () => {
+    useAccount.mockReturnValue({
+      isCloudFeatureEnabled: vi.fn().mockReturnValue(false),
+      currentAccount: {
+        value: {
+          limits: { captain: {} },
+          psr_ai_composer_enabled: true,
+          psr_ai_copilot_enabled: false,
+        },
+      },
+    });
+
+    const { captainTasksEnabled } = useCaptain();
+
+    expect(captainTasksEnabled.value).toBe(true);
+  });
+
+  it('enables captainTasksEnabled when psr_ai_copilot_enabled is true even without captain_tasks feature', () => {
+    useAccount.mockReturnValue({
+      isCloudFeatureEnabled: vi.fn().mockReturnValue(false),
+      currentAccount: {
+        value: {
+          limits: { captain: {} },
+          psr_ai_composer_enabled: false,
+          psr_ai_copilot_enabled: true,
+        },
+      },
+    });
+
+    const { captainTasksEnabled } = useCaptain();
+
+    expect(captainTasksEnabled.value).toBe(true);
+  });
+
+  it('keeps captainTasksEnabled false when captain_tasks and PSR AI flags are disabled', () => {
+    useAccount.mockReturnValue({
+      isCloudFeatureEnabled: vi.fn().mockReturnValue(false),
+      currentAccount: {
+        value: {
+          limits: { captain: {} },
+          psr_ai_composer_enabled: false,
+          psr_ai_copilot_enabled: false,
+        },
+      },
+    });
+
+    const { captainTasksEnabled } = useCaptain();
+
+    expect(captainTasksEnabled.value).toBe(false);
+  });
+
   it('rewrites content', async () => {
     TasksAPI.rewrite.mockResolvedValue({
       data: { message: 'Rewritten content', follow_up_context: { id: 'ctx1' } },

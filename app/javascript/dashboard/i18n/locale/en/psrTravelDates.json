@@ -12,6 +12,7 @@
     "SUGGESTION_TITLE": "Suggested travel dates",
     "CONFLICT_TITLE": "Dates differ from saved contact",
     "CONFLICT_HINT": "Review before replacing the saved dates.",
+    "INCOHERENT_CONFLICT_HINT": "This date conflicts with the other saved travel date. Applying it will clear the conflicting saved date.",
     "ARRIVAL_LABEL": "Arrival",
     "DEPARTURE_LABEL": "Departure",
     "CURRENT_LABEL": "Current",

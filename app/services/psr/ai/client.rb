@@ -6,6 +6,10 @@ class Psr::Ai::Client
   class RequestError < Error; end
 
   DEFAULT_TIMEOUT = 30
+  SCHEMA_ERROR_STATUSES = [400, 422].freeze
+  SCHEMA_UNSUPPORTED_KEYWORDS = /\b(?:response_format|json_schema)\b/i
+  SCHEMA_STATUS_MESSAGE_PATTERN = /\b(?:400|422)\b/
+  JSON_ONLY_INSTRUCTION = 'Return ONLY a valid JSON object without markdown code fences or extra commentary.'.freeze
 
   def self.for(account:, feature:)
     providers = Psr::Ai::Settings.new(account).resolve_for(feature)
@@ -26,7 +30,7 @@ class Psr::Ai::Client
     active_providers = @providers.select(&:ready?)
     raise NotConfiguredError, 'No AI provider configured for this feature' if active_providers.empty?
 
-    normalized_messages = normalize_messages(messages)
+    normalized_messages = Array(messages).filter_map { |msg| normalize_message(msg) }
     raise ArgumentError, 'At least one message is required' if normalized_messages.empty?
 
     execute_with_fallback(active_providers, normalized_messages, options)
@@ -59,11 +63,75 @@ class Psr::Ai::Client
     validated_url = Psr::Ai::EndpointValidator.validate!(provider.base_url)
     Llm::Config.initialize!
     context = build_context(provider, validated_url, options.fetch(:timeout, DEFAULT_TIMEOUT))
-    llm_chat = build_chat(context, provider, options)
-    append_history(llm_chat, normalized_messages)
-    response = llm_chat.ask(normalized_messages.last[:content])
+    response = execute_chat_request(context, provider, normalized_messages, options)
 
     build_result(provider, response, schema: options[:schema])
+  end
+
+  def execute_chat_request(context, provider, normalized_messages, options)
+    run_chat_turn(context, provider, normalized_messages, options)
+  rescue StandardError => e
+    raise unless retry_without_schema?(provider, options, e)
+
+    run_chat_turn(context, provider, normalized_messages, degraded_schema_options(options))
+  end
+
+  def run_chat_turn(context, provider, normalized_messages, options)
+    llm_chat = build_chat(context, provider, options)
+    append_history(llm_chat, normalized_messages)
+    llm_chat.ask(normalized_messages.last[:content])
+  end
+
+  def retry_without_schema?(provider, options, error)
+    options[:schema].present? && provider.provider_type == 'openai_compatible' && schema_unsupported_error?(error)
+  end
+
+  def schema_unsupported_error?(error)
+    message = error.message.to_s
+    return true if SCHEMA_UNSUPPORTED_KEYWORDS.match?(message)
+    return false unless message.match?(/\bschema\b/i)
+
+    SCHEMA_ERROR_STATUSES.include?(error_status(error)) || SCHEMA_STATUS_MESSAGE_PATTERN.match?(message)
+  end
+
+  def error_status(error)
+    status = error.try(:status) || response_status(error.try(:response))
+    return status.to_i if status.present?
+
+    400 if defined?(RubyLLM::BadRequestError) && error.is_a?(RubyLLM::BadRequestError)
+  end
+
+  def response_status(response)
+    return response.status if response.respond_to?(:status) && response.status.present?
+    return unless response.is_a?(Hash)
+
+    response[:status] || response['status']
+  end
+
+  def degraded_schema_options(options)
+    combined_system = [options[:system].presence, schema_json_instruction(options[:schema])].compact.join("\n\n")
+    options.except(:schema).merge(system: combined_system)
+  end
+
+  def schema_json_instruction(schema)
+    schema_hash = extract_json_schema(schema)
+    properties = schema_hash&.dig('properties') || schema_hash&.dig('schema', 'properties')
+    return JSON_ONLY_INSTRUCTION unless properties.is_a?(Hash) && properties.any?
+
+    "#{JSON_ONLY_INSTRUCTION} Required keys: #{properties.keys.join(', ')}.\nJSON schema: #{schema_hash.to_json}"
+  end
+
+  def extract_json_schema(schema)
+    raw = if schema.respond_to?(:to_json_schema)
+            schema.to_json_schema
+          elsif schema.is_a?(Class) && schema.method_defined?(:to_json_schema)
+            schema.new.to_json_schema
+          else
+            schema
+          end
+    raw.deep_stringify_keys if raw.is_a?(Hash)
+  rescue StandardError
+    nil
   end
 
   def build_context(provider, validated_url, timeout)
@@ -94,11 +162,7 @@ class Psr::Ai::Client
   end
 
   def build_chat(context, provider, options)
-    llm_chat = context.chat(
-      model: provider.model,
-      provider: provider.ruby_llm_provider,
-      assume_model_exists: true
-    )
+    llm_chat = context.chat(model: provider.model, provider: provider.ruby_llm_provider, assume_model_exists: true)
     llm_chat = llm_chat.with_instructions(options[:system]) if options[:system].present?
     llm_chat = llm_chat.with_temperature(options[:temperature]) unless options[:temperature].nil?
     llm_chat = llm_chat.with_schema(options[:schema]) if options[:schema].present?
@@ -109,13 +173,7 @@ class Psr::Ai::Client
   def append_history(llm_chat, normalized_messages)
     return if normalized_messages.length <= 1
 
-    normalized_messages[0...-1].each do |msg|
-      llm_chat.add_message(role: msg[:role].to_sym, content: msg[:content])
-    end
-  end
-
-  def normalize_messages(messages)
-    Array(messages).filter_map { |msg| normalize_message(msg) }
+    normalized_messages[0...-1].each { |msg| llm_chat.add_message(role: msg[:role].to_sym, content: msg[:content]) }
   end
 
   def normalize_message(msg)
@@ -137,15 +195,12 @@ class Psr::Ai::Client
       provider_id: provider.id,
       provider_name: provider.name,
       model: provider.model,
-      usage: {
-        input_tokens: tokens&.input,
-        output_tokens: tokens&.output
-      }.compact
+      usage: { input_tokens: tokens&.input, output_tokens: tokens&.output }.compact
     }
   end
 
   def parsed_content(response, schema)
-    return response.parsed if schema.present? && response.respond_to?(:parsed)
+    return response.parsed.presence || response.content if schema.present? && response.respond_to?(:parsed)
 
     response.content
   end

@@ -11,8 +11,10 @@ class Psr::Ai::Settings
   end
 
   def public_settings
+    loaded, unreadable_ids = partition_providers
     {
-      'providers' => providers.map(&:public_attributes),
+      'providers' => loaded.map(&:public_attributes),
+      'unreadable_provider_ids' => unreadable_ids,
       'routing' => public_routing,
       'features' => FEATURES,
       'provider_types' => Psr::Ai::ProviderConfig::PROVIDER_TYPES,
@@ -21,7 +23,7 @@ class Psr::Ai::Settings
   end
 
   def providers
-    raw_providers.filter_map { |entry| build_provider_config(entry) }
+    partition_providers.first
   end
 
   def find_provider(provider_id)
@@ -40,11 +42,23 @@ class Psr::Ai::Settings
       resolve_candidate(route['fallback_provider_id'], route['fallback_model'])
     ].compact
 
-    candidates.uniq(&:id)
+    candidates.uniq { |candidate| [candidate.id, candidate.model] }
   end
 
   def configured_for?(feature)
     resolve_for(feature).any?
+  end
+
+  def feature_configured_fast?(feature)
+    feature_key = feature.to_s
+    raise ArgumentError, "Unknown PSR AI feature: #{feature_key}" unless FEATURES.include?(feature_key)
+
+    route = raw_routing[feature_key]
+    return false unless route.is_a?(Hash)
+
+    providers_by_id = raw_providers.index_by { |entry| entry['id'].to_s }
+    candidate_ids = [route['provider_id'], route['fallback_provider_id']].filter_map { |id| id.to_s.strip.presence }
+    candidate_ids.any? { |id| raw_provider_ready?(providers_by_id[id]) }
   end
 
   def save(input)
@@ -86,6 +100,33 @@ class Psr::Ai::Settings
         'fallback_model' => route['fallback_model'].to_s
       }
     end
+  end
+
+  def partition_providers
+    loaded = []
+    unreadable_ids = []
+
+    raw_providers.each do |entry|
+      provider = build_provider_config(entry)
+      if provider
+        loaded << provider
+      else
+        provider_id = entry['id'].to_s
+        unreadable_ids << provider_id if provider_id.present?
+      end
+    end
+
+    [loaded, unreadable_ids]
+  end
+
+  def raw_provider_ready?(entry)
+    return false unless entry.is_a?(Hash)
+
+    enabled = ActiveModel::Type::Boolean.new.cast(entry.fetch('enabled', true)) == true
+    enabled &&
+      entry['encrypted_api_key'].present? &&
+      entry['default_model'].to_s.strip.present? &&
+      entry['base_url'].to_s.strip.present?
   end
 
   def build_provider_config(entry)

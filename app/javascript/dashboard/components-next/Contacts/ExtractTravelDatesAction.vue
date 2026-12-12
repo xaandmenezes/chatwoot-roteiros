@@ -1,7 +1,11 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import {
+  isAbortError,
+  useAbortableRequest,
+} from 'dashboard/composables/useAbortableRequest';
 import { useStore } from 'dashboard/composables/store';
 import { useLocale } from 'shared/composables/useLocale';
 import {
@@ -41,15 +45,22 @@ const result = ref(null);
 const noticeType = ref('');
 const noticeMessage = ref('');
 let activeRequestToken = 0;
+const { run: runAbortableRequest, abort: abortActiveRequest } =
+  useAbortableRequest();
 
 const resetState = () => {
   activeRequestToken += 1;
+  abortActiveRequest();
   isExtracting.value = false;
   isApplying.value = false;
   result.value = null;
   noticeType.value = '';
   noticeMessage.value = '';
 };
+
+onBeforeUnmount(() => {
+  abortActiveRequest();
+});
 
 watch(
   () => [props.conversationId, props.contact?.id],
@@ -70,6 +81,9 @@ const interests = computed(() => {
 
 const isSuggestion = computed(() => result.value?.status === 'suggestion');
 const hasConflict = computed(() => Boolean(result.value?.conflict));
+const isIncoherentConflict = computed(() =>
+  Boolean(result.value?.incoherent_with_existing)
+);
 
 const confidenceLabels = computed(() => ({
   high: t('PSR_TRAVEL_DATES.CONFIDENCE.high'),
@@ -126,8 +140,10 @@ const handleExtract = async () => {
   result.value = null;
 
   try {
-    const response = await psrTravelDatesAPI.extract(props.conversationId);
-    if (token !== activeRequestToken) return;
+    const response = await runAbortableRequest(signal =>
+      psrTravelDatesAPI.extract(props.conversationId, { signal })
+    );
+    if (!response || token !== activeRequestToken) return;
 
     const data = response.data || {};
     result.value = data;
@@ -146,7 +162,7 @@ const handleExtract = async () => {
       noticeMessage.value = t('PSR_TRAVEL_DATES.NOT_FOUND');
     }
   } catch (error) {
-    if (token !== activeRequestToken) return;
+    if (isAbortError(error) || token !== activeRequestToken) return;
     const errorCode = error?.response?.data?.error;
     if (error?.response?.status === 422 && errorCode === 'not_configured') {
       noticeType.value = 'not_configured';
@@ -179,16 +195,16 @@ const handleApply = async () => {
     ...(extracted[TRAVEL_END_DATE_KEY]
       ? { [TRAVEL_END_DATE_KEY]: extracted[TRAVEL_END_DATE_KEY] }
       : {}),
+    ...(isIncoherentConflict.value ? { clear_conflicting: true } : {}),
     evidence: result.value?.evidence,
     interests: interests.value,
   };
 
   try {
-    const response = await psrTravelDatesAPI.apply(
-      props.conversationId,
-      payload
+    const response = await runAbortableRequest(signal =>
+      psrTravelDatesAPI.apply(props.conversationId, payload, { signal })
     );
-    if (token !== activeRequestToken) return;
+    if (!response || token !== activeRequestToken) return;
 
     const data = response.data || {};
     syncContactCustomAttributes(data.custom_attributes);
@@ -199,8 +215,8 @@ const handleApply = async () => {
     noticeType.value = 'applied';
     noticeMessage.value = t('PSR_TRAVEL_DATES.APPLIED_NOTICE');
     useAlert(t('PSR_TRAVEL_DATES.APPLIED_TOAST'));
-  } catch {
-    if (token !== activeRequestToken) return;
+  } catch (error) {
+    if (isAbortError(error) || token !== activeRequestToken) return;
     noticeType.value = 'error';
     noticeMessage.value = t('PSR_TRAVEL_DATES.APPLY_ERROR');
   } finally {
@@ -256,8 +272,15 @@ const handleDismiss = () => {
         </span>
       </div>
 
-      <p v-if="hasConflict" class="m-0 text-[11px] text-n-amber-11">
-        {{ t('PSR_TRAVEL_DATES.CONFLICT_HINT') }}
+      <p
+        v-if="hasConflict || isIncoherentConflict"
+        class="m-0 text-[11px] text-n-amber-11"
+      >
+        {{
+          isIncoherentConflict
+            ? t('PSR_TRAVEL_DATES.INCOHERENT_CONFLICT_HINT')
+            : t('PSR_TRAVEL_DATES.CONFLICT_HINT')
+        }}
       </p>
 
       <dl class="m-0 flex flex-col gap-1">

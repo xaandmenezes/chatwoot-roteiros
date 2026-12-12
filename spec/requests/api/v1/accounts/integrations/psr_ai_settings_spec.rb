@@ -51,7 +51,37 @@ RSpec.describe 'PSR AI settings API', type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['providers'].first).to include('id' => provider_id, 'name' => 'OpenAI PSR', 'has_api_key' => true)
+      expect(response.parsed_body['unreadable_provider_ids']).to eq([])
       expect(response.body).not_to include('sk-super-secret')
+    end
+
+    it 'exposes psr_ai feature flags on account show JSON via fast check' do
+      Psr::Ai::Settings.new(account).save(
+        providers: [
+          {
+            id: provider_id,
+            name: 'OpenAI PSR',
+            provider_type: 'openai',
+            base_url: 'https://api.openai.com/v1',
+            default_model: 'gpt-4.1-mini',
+            api_key: 'sk-super-secret',
+            enabled: true
+          }
+        ],
+        routing: {
+          composer: { provider_id: provider_id, model: '' },
+          travel_dates: { provider_id: provider_id, model: '' },
+          copilot: { provider_id: '' }
+        }
+      )
+
+      get "/api/v1/accounts/#{account.id}", headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include(
+        'psr_ai_composer_enabled' => true,
+        'psr_ai_travel_dates_enabled' => true,
+        'psr_ai_copilot_enabled' => false
+      )
     end
 
     it 'returns 422 when base URL fails SSRF or scheme validation' do

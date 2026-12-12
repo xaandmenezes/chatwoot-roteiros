@@ -29,6 +29,33 @@ RSpec.describe Psr::Ai::EndpointValidator do
       expect { described_class.validate!('https://metadata.internal/v1') }.to raise_error(described_class::InvalidEndpointError)
     end
 
+    it 'blocks reserved IPv4, IPv6, and private IPv4-mapped IPv6 ranges via explicit IPAddr checks' do
+      blocked_ips = %w[
+        0.0.0.0 10.0.0.1 100.64.0.1 172.16.0.1 192.168.1.1 192.0.2.1 198.18.0.1 224.0.0.1 240.0.0.1
+        :: ::1 fc00::1 fe80::1 ff02::1 2001:db8::1 ::ffff:127.0.0.1 ::ffff:169.254.169.254 ::ffff:10.0.0.1
+      ]
+
+      blocked_ips.each do |ip_str|
+        allow(SsrfFilter::DEFAULT_RESOLVER).to receive(:call).with('blocked.example.com').and_return([IPAddr.new(ip_str)])
+        expect { described_class.validate!('https://blocked.example.com/v1') }.to raise_error(described_class::InvalidEndpointError)
+      end
+    end
+
+    it 'allows public IPv6 and public IPv4-mapped IPv6 addresses' do
+      allow(SsrfFilter::DEFAULT_RESOLVER).to receive(:call).with('ipv6.example.com').and_return([IPAddr.new('2606:2800:220:1:248:1893:25c8:1946')])
+      allow(SsrfFilter::DEFAULT_RESOLVER).to receive(:call).with('mapped.example.com').and_return([IPAddr.new('::ffff:93.184.216.34')])
+
+      expect(described_class.validate!('https://ipv6.example.com/v1')).to eq('https://ipv6.example.com/v1')
+      expect(described_class.validate!('https://mapped.example.com/v1')).to eq('https://mapped.example.com/v1')
+    end
+
+    it 'translates validation errors using I18n locales' do
+      I18n.with_locale(:pt_BR) do
+        expect { described_class.validate!('http://api.openai.com/v1') }
+          .to raise_error(described_class::InvalidEndpointError, I18n.t('psr_ai.errors.base_url_https_required'))
+      end
+    end
+
     it 'blocks hosts when any resolved address is private or resolution fails' do
       allow(SsrfFilter::DEFAULT_RESOLVER).to receive(:call).with('dual.example.com').and_return([public_ip, loopback_ip])
       allow(SsrfFilter::DEFAULT_RESOLVER).to receive(:call).with('missing.example.com').and_raise(Resolv::ResolvError)

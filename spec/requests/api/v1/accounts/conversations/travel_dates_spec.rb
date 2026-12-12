@@ -124,6 +124,63 @@ RSpec.describe 'Conversation Travel Dates AI API', type: :request do
       expect(response).to have_http_status(:bad_gateway)
       expect(response.parsed_body).to include('error' => 'request_failed')
     end
+
+    it 'returns 422 group_not_supported for WhatsApp group conversations' do
+      group_contact = create(:contact, account: account, identifier: '120363000000000@g.us')
+      group_conv = create(:conversation, account: account, inbox: inbox, contact: group_contact, assignee: agent)
+      group_extract_path = "/api/v1/accounts/#{account.id}/conversations/#{group_conv.display_id}/travel_dates/extract"
+
+      expect(Psr::TravelDates::ExtractorService).not_to receive(:new)
+
+      post group_extract_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to eq('error' => 'group_not_supported')
+    end
+
+    it 'returns conflict suggestion with incoherent_with_existing when partial high-confidence date inverts saved date' do
+      contact.update!(custom_attributes: { 'hotel' => 'Resort Bahia', 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
+      allow(extractor).to receive(:call).and_return(
+        data_de_chegada: nil,
+        fim_da_viagem: '2026-12-20',
+        confidence: 'high',
+        evidence: 'Cliente volta dia 20/12',
+        interests: ['Arraial']
+      )
+
+      post extract_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include(
+        'status' => 'suggestion',
+        'conflict' => true,
+        'incoherent_with_existing' => true,
+        'extracted' => { 'data_de_chegada' => nil, 'fim_da_viagem' => '2026-12-20' },
+        'existing' => { 'data_de_chegada' => '2026-12-24', 'fim_da_viagem' => nil }
+      )
+      expect(contact.reload.custom_attributes['fim_da_viagem']).to be_nil
+    end
+
+    it 'marks medium-confidence partial suggestions as incoherent_with_existing when they invert saved dates' do
+      contact.update!(custom_attributes: { 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
+      allow(extractor).to receive(:call).and_return(
+        data_de_chegada: nil,
+        fim_da_viagem: '2026-12-20',
+        confidence: 'medium',
+        evidence: 'Mencionou volta dia 20/12',
+        interests: []
+      )
+
+      post extract_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include(
+        'status' => 'suggestion',
+        'conflict' => true,
+        'incoherent_with_existing' => true,
+        'confidence' => 'medium'
+      )
+    end
   end
 
   describe 'POST /travel_dates/apply' do
@@ -157,6 +214,48 @@ RSpec.describe 'Conversation Travel Dates AI API', type: :request do
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body).to eq('error' => 'invalid_dates')
+    end
+
+    it 'clears conflicting saved opposite date when clear_conflicting is true' do
+      contact.update!(custom_attributes: { 'hotel' => 'Resort Bahia', 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
+
+      post apply_path,
+           headers: agent.create_new_auth_token,
+           params: { fim_da_viagem: '2026-12-20', clear_conflicting: true },
+           as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['status']).to eq('applied')
+      expect(contact.reload.custom_attributes).to eq(
+        'hotel' => 'Resort Bahia',
+        'fim_da_viagem' => '2026-12-20T12:00:00.000Z'
+      )
+    end
+
+    it 'returns 422 when partial date inverts existing date without clear_conflicting' do
+      contact.update!(custom_attributes: { 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
+
+      post apply_path,
+           headers: agent.create_new_auth_token,
+           params: { fim_da_viagem: '2026-12-20' },
+           as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to eq('error' => 'invalid_dates')
+    end
+
+    it 'returns 422 group_not_supported on apply for WhatsApp group conversations' do
+      group_contact = create(:contact, account: account, identifier: '120363000000000@g.us')
+      group_conv = create(:conversation, account: account, inbox: inbox, contact: group_contact, assignee: agent)
+      group_apply_path = "/api/v1/accounts/#{account.id}/conversations/#{group_conv.display_id}/travel_dates/apply"
+
+      post group_apply_path,
+           headers: agent.create_new_auth_token,
+           params: { data_de_chegada: '2026-12-24' },
+           as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to eq('error' => 'group_not_supported')
     end
   end
 end

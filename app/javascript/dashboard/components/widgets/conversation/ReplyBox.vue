@@ -227,6 +227,7 @@ export default {
       isMetaMessageSendingDisabled: 'globalConfig/isMetaMessageSendingDisabled',
       accountId: 'getCurrentAccountId',
       isFeatureEnabledonAccount: 'accounts/isFeatureEnabledonAccount',
+      storeReplyEditorMode: 'draftMessages/getReplyEditorMode',
     }),
     isMacrosEnabled() {
       return this.isFeatureEnabledonAccount(
@@ -706,6 +707,11 @@ export default {
         mode: updatedReplyType,
       });
       this.switchDraftContext(this.conversationIdByRoute, updatedReplyType);
+    },
+    storeReplyEditorMode(mode) {
+      if (mode && mode !== this.replyType && this.canSendPublicReply) {
+        this.setReplyMode(mode);
+      }
     },
   },
 

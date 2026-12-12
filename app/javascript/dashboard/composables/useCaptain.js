@@ -33,7 +33,11 @@ export function useCaptain() {
   });
 
   const captainTasksEnabled = computed(() => {
-    return isCloudFeatureEnabled(FEATURE_FLAGS.CAPTAIN_TASKS);
+    return (
+      isCloudFeatureEnabled(FEATURE_FLAGS.CAPTAIN_TASKS) ||
+      Boolean(currentAccount.value?.psr_ai_composer_enabled) ||
+      Boolean(currentAccount.value?.psr_ai_copilot_enabled)
+    );
   });
 
   // === Limits (Enterprise) ===

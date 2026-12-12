@@ -141,6 +141,16 @@ RSpec.describe Captain::RewriteService do
 
       expect(result[:message]).to eq('Rewritten text')
     end
+
+    it 'bounds conversation history with TOKEN_LIMIT outside PSR path' do
+      allow(service).to receive(:conversation).and_return(conversation)
+      expect(conversation).to receive(:to_llm_text).with(
+        include_contact_details: true,
+        token_limit: Captain::BaseTaskService::TOKEN_LIMIT
+      ).and_call_original
+
+      service.perform
+    end
   end
 
   describe '#perform with invalid operation' do

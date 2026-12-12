@@ -53,5 +53,15 @@ RSpec.describe Captain::SummaryService do
       expect(result[:usage]['prompt_tokens']).to eq(100)
       expect(result[:usage]['completion_tokens']).to eq(50)
     end
+
+    it 'bounds conversation history with TOKEN_LIMIT outside PSR path' do
+      allow(service).to receive(:conversation).and_return(conversation)
+      expect(conversation).to receive(:to_llm_text).with(
+        include_contact_details: false,
+        token_limit: Captain::BaseTaskService::TOKEN_LIMIT
+      ).and_call_original
+
+      service.perform
+    end
   end
 end

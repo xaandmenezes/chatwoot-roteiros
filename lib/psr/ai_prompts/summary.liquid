@@ -10,7 +10,7 @@ Siga rigorosamente estas regras ao gerar o resumo:
 6. Em **Pendências / Próximos passos**, liste apenas tarefas assumidas pela equipe, confirmações aguardadas do cliente ou dúvidas em aberto, em ordem de prioridade.
 7. Se alguma seção não tiver informações presentes na conversa, omita essa seção e seu título.
 8. Não inclua opiniões pessoais sobre o atendimento ou o cliente.
-9. Escreva o resumo em português do Brasil (pt-BR).
+9. {% assign normalized_language = language | strip | downcase %}Escreva o resumo em {% if normalized_language == '' or normalized_language == 'portuguese' or normalized_language == 'pt-br' or normalized_language == 'pt_br' %}português do Brasil (pt-BR){% else %}{{ language | strip }}{% endif %}.
 
 Use Markdown exatamente com a estrutura abaixo:
 

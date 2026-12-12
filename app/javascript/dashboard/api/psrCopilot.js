@@ -6,14 +6,19 @@ class PsrCopilotAPI extends ApiClient {
     super('conversations', { accountScoped: true });
   }
 
-  getState(conversationId) {
-    return axios.get(`${this.url}/${conversationId}/psr_copilot`);
+  getState(conversationId, { signal } = {}) {
+    return axios.get(`${this.url}/${conversationId}/psr_copilot`, {
+      ...(signal ? { signal } : {}),
+    });
   }
 
-  sendMessage(conversationId, payload) {
+  sendMessage(conversationId, payload, { signal } = {}) {
     return axios.post(
       `${this.url}/${conversationId}/psr_copilot/messages`,
-      payload
+      payload,
+      {
+        ...(signal ? { signal } : {}),
+      }
     );
   }
 
