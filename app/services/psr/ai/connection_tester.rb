@@ -32,9 +32,7 @@ class Psr::Ai::ConnectionTester
     provider_type = validate_provider_type!(payload['provider_type'])
     base_url = validate_base_url!(payload['base_url'], provider_type)
     model = payload['default_model'].to_s.strip
-    if model.blank?
-      raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model'))
-    end
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model')) if model.blank?
 
     api_key = resolve_api_key!(payload, base_url)
     Psr::Ai::ProviderConfig.new(
