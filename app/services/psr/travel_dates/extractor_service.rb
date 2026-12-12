@@ -1,6 +1,6 @@
 class Psr::TravelDates::ExtractorService
-  DEFAULT_LIMIT = 20
-  AUTO_LIMIT = 8
+  DEFAULT_LIMIT = 30
+  AUTO_LIMIT = 12
   MAX_CHARS = 16_000
   TIME_ZONE = 'America/Bahia'.freeze
   FEATURE = 'travel_dates'.freeze
@@ -38,7 +38,6 @@ class Psr::TravelDates::ExtractorService
     response = ai_client.chat(
       system: SYSTEM_PROMPT,
       schema: Psr::TravelDates::ExtractionSchema,
-      temperature: 0.0,
       messages: [{ role: 'user', content: build_user_prompt(entries) }]
     )
 

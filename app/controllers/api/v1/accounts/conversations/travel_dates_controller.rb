@@ -3,6 +3,7 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
   END_KEY = Psr::TravelDates::DateNormalizer::END_KEY
 
   before_action :ensure_dashboard_user
+  before_action :reject_group_conversation
 
   def extract
     extraction = Psr::TravelDates::ExtractorService.new(conversation: @conversation).call
@@ -21,6 +22,7 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
       },
       source: 'manual',
       force: true,
+      clear_conflicting: clear_conflicting_param?,
       evidence: apply_params[:evidence],
       interests: apply_params[:interests]
     )
@@ -38,8 +40,18 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
     head :forbidden unless dashboard_user?
   end
 
+  def reject_group_conversation
+    return unless Psr::MessageEligibility.group_conversation?(@conversation)
+
+    render json: { error: 'group_not_supported' }, status: :unprocessable_entity
+  end
+
   def apply_params
-    @apply_params ||= params.permit(:data_de_chegada, :fim_da_viagem, :evidence, interests: [])
+    @apply_params ||= params.permit(:data_de_chegada, :fim_da_viagem, :evidence, :clear_conflicting, interests: [])
+  end
+
+  def clear_conflicting_param?
+    ActiveModel::Type::Boolean.new.cast(apply_params[:clear_conflicting]) == true
   end
 
   def build_extract_response(extraction)
@@ -51,7 +63,14 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
     return not_found_payload(extraction, extracted, existing) if extracted.values.all?(&:blank?)
     return auto_apply_or_suggest(extraction, extracted, existing) if extraction[:confidence] == 'high'
 
-    suggestion_payload(extraction, extracted, existing, conflict: conflicting_dates?(extracted, existing))
+    incoherent = incoherent_with_existing?(extracted, existing)
+    suggestion_payload(
+      extraction,
+      extracted,
+      existing,
+      conflict: conflicting_dates?(extracted, existing) || incoherent,
+      incoherent_with_existing: incoherent
+    )
   end
 
   def auto_apply_or_suggest(extraction, extracted, existing)
@@ -70,7 +89,8 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
       extracted,
       update_result[:existing] || existing,
       conflict: true,
-      conflicts: update_result[:conflicts]
+      conflicts: update_result[:conflicts],
+      incoherent_with_existing: incoherent_update?(update_result)
     )
   end
 
@@ -89,17 +109,19 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
     }
   end
 
-  def suggestion_payload(extraction, extracted, existing, conflict:, conflicts: nil)
-    {
+  def suggestion_payload(extraction, extracted, existing, **options)
+    payload = {
       status: 'suggestion',
-      conflict: conflict,
-      conflicts: conflicts,
+      conflict: options[:conflict],
+      conflicts: options[:conflicts],
       extracted: extracted,
       existing: existing,
       confidence: extraction[:confidence],
       evidence: extraction[:evidence],
       interests: extraction[:interests]
     }.compact
+    payload[:incoherent_with_existing] = true if options[:incoherent_with_existing]
+    payload
   end
 
   def not_found_payload(extraction, extracted, existing)
@@ -117,5 +139,14 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
     [START_KEY, END_KEY].any? do |key|
       extracted[key].present? && existing[key].present? && extracted[key] != existing[key]
     end
+  end
+
+  def incoherent_update?(update_result)
+    update_result[:status] == :invalid && update_result[:reason] == :incoherent_dates
+  end
+
+  def incoherent_with_existing?(extracted, existing)
+    merged = existing.merge(extracted.compact_blank)
+    !Psr::TravelDates::DateNormalizer.coherent_pair?(merged[START_KEY], merged[END_KEY])
   end
 end

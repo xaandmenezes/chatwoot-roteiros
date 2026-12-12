@@ -6,14 +6,19 @@ class PsrTravelDatesAPI extends ApiClient {
     super('conversations', { accountScoped: true });
   }
 
-  extract(conversationId) {
-    return axios.post(`${this.url}/${conversationId}/travel_dates/extract`);
+  extract(conversationId, { signal } = {}) {
+    return axios.post(
+      `${this.url}/${conversationId}/travel_dates/extract`,
+      {},
+      { signal }
+    );
   }
 
-  apply(conversationId, payload) {
+  apply(conversationId, payload, { signal } = {}) {
     return axios.post(
       `${this.url}/${conversationId}/travel_dates/apply`,
-      payload
+      payload,
+      { signal }
     );
   }
 }

@@ -144,6 +144,35 @@ export default {
     resolvedConversationId() {
       return this.conversationId || this.currentChat?.id || null;
     },
+    currentAccount() {
+      const accountId = Number(
+        this.$route?.params?.accountId ||
+          this.$store?.getters?.getCurrentAccountId
+      );
+      const getAccount = this.$store?.getters?.['accounts/getAccount'];
+      if (typeof getAccount === 'function' && accountId) {
+        const account = getAccount(accountId);
+        if (account && Object.keys(account).length) return account;
+      }
+      return this.$store?.getters?.getCurrentAccount || {};
+    },
+    isGroupConversation() {
+      return String(
+        this.contact?.identifier ||
+          this.currentChat?.meta?.sender?.identifier ||
+          ''
+      ).endsWith('@g.us');
+    },
+    isTravelDatesAiEnabled() {
+      return this.currentAccount?.psr_ai_travel_dates_enabled !== false;
+    },
+    canExtractTravelDates() {
+      return (
+        Boolean(this.resolvedConversationId) &&
+        !this.isGroupConversation &&
+        this.isTravelDatesAiEnabled
+      );
+    },
   },
   watch: {
     'contact.id': {
@@ -285,7 +314,7 @@ export default {
         </div>
 
         <div
-          v-if="showTravelDates || resolvedConversationId"
+          v-if="showTravelDates || canExtractTravelDates"
           class="flex flex-wrap items-center gap-1.5 w-full"
         >
           <ContactTravelDates
@@ -294,7 +323,7 @@ export default {
             variant="panel"
           />
           <ExtractTravelDatesAction
-            v-if="resolvedConversationId"
+            v-if="canExtractTravelDates"
             :conversation-id="resolvedConversationId"
             :contact="contact"
           />

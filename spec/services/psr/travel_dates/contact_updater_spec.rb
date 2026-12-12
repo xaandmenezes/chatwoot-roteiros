@@ -123,7 +123,67 @@ RSpec.describe Psr::TravelDates::ContactUpdater do
       contact.update!(custom_attributes: { 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
       inverted_partial = described_class.new(contact).update(dates: { fim_da_viagem: '2026-12-20' }, source: 'ai')
       expect(inverted_partial[:status]).to eq(:invalid)
+      expect(inverted_partial[:reason]).to eq(:incoherent_dates)
       expect(contact.reload.custom_attributes['fim_da_viagem']).to be_nil
+    end
+
+    it 'clears the conflicting opposite saved date and metadata when force and clear_conflicting are true' do
+      updater = described_class.new(contact)
+      updater.update(dates: { data_de_chegada: '2026-12-24', fim_da_viagem: '2026-12-31' }, source: 'ai')
+
+      result = updater.update(
+        dates: { data_de_chegada: '2027-01-05' },
+        source: 'manual',
+        force: true,
+        clear_conflicting: true,
+        evidence: 'Nova viagem em janeiro'
+      )
+
+      contact.reload
+      meta = contact.additional_attributes[described_class::META_KEY]
+      expect(result[:status]).to eq(:updated)
+      expect(contact.custom_attributes).to eq('hotel' => 'Praia Resort', 'data_de_chegada' => '2027-01-05T12:00:00.000Z')
+      expect(meta['recorded_dates']).to eq('data_de_chegada' => '2027-01-05')
+      expect(meta['field_sources']).to eq('data_de_chegada' => 'manual')
+    end
+
+    it 'clears an existing arrival date when a forced partial departure date precedes it with clear_conflicting' do
+      updater = described_class.new(contact)
+      updater.update(dates: { data_de_chegada: '2026-12-24' }, source: 'manual', force: true)
+
+      result = updater.update(
+        dates: { fim_da_viagem: '2026-12-20' },
+        source: 'manual',
+        force: true,
+        clear_conflicting: true
+      )
+
+      contact.reload
+      meta = contact.additional_attributes[described_class::META_KEY]
+      expect(result[:status]).to eq(:updated)
+      expect(contact.custom_attributes).to eq('hotel' => 'Praia Resort', 'fim_da_viagem' => '2026-12-20T12:00:00.000Z')
+      expect(meta['recorded_dates']).to eq('fim_da_viagem' => '2026-12-20')
+      expect(meta['field_sources']).to eq('fim_da_viagem' => 'manual')
+    end
+
+    it 'still rejects incoherent partial updates when clear_conflicting or force is false' do
+      contact.update!(custom_attributes: { 'hotel' => 'Praia Resort', 'data_de_chegada' => '2026-12-24T12:00:00.000Z' })
+
+      without_clear = described_class.new(contact).update(
+        dates: { fim_da_viagem: '2026-12-20' },
+        source: 'manual',
+        force: true
+      )
+      without_force = described_class.new(contact).update(
+        dates: { fim_da_viagem: '2026-12-20' },
+        source: 'ai',
+        force: false,
+        clear_conflicting: true
+      )
+
+      expect(without_clear).to include(status: :invalid, reason: :incoherent_dates)
+      expect(without_force).to include(status: :invalid, reason: :incoherent_dates)
+      expect(contact.reload.custom_attributes).to eq('hotel' => 'Praia Resort', 'data_de_chegada' => '2026-12-24T12:00:00.000Z')
     end
   end
 end

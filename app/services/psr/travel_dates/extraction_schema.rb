@@ -11,7 +11,6 @@ class Psr::TravelDates::ExtractionSchema < Schematist::Schema
   string :evidence,
          description: 'Brief Portuguese quote or rationale from the conversation supporting the extracted dates and customer interests.'
   array :interests,
-        description: 'Short Portuguese tags for mentioned tours, destinations, group profile, lodging, or special needs.',
-        max_items: 10,
+        description: 'At most 10 short Portuguese tags for mentioned tours, destinations, group profile, lodging, or special needs.',
         of: :string
 end

@@ -9,21 +9,21 @@ class Psr::TravelDates::ContactUpdater
     @contact = contact
   end
 
-  def update(dates: {}, source: 'ai', force: false, evidence: nil, interests: nil)
+  def update(dates: {}, source: 'ai', force: false, clear_conflicting: false, **metadata)
     normalized_source = validate_source!(source)
     incoming, coherent = normalize_incoming(dates)
     return build_response(:invalid, reason: :incoherent_dates) unless coherent
     return build_response(:noop) if incoming.empty?
 
-    @contact.with_lock do
-      apply_locked_update(
-        incoming: incoming,
-        source: normalized_source,
-        force: force,
-        evidence: evidence,
-        interests: interests
-      )
-    end
+    request = {
+      incoming: incoming,
+      source: normalized_source,
+      force: force,
+      clear_conflicting: clear_conflicting,
+      evidence: metadata[:evidence],
+      interests: metadata[:interests]
+    }
+    @contact.with_lock { apply_locked_update(request) }
   end
 
   private
@@ -50,20 +50,18 @@ class Psr::TravelDates::ContactUpdater
     [dates, true]
   end
 
-  def apply_locked_update(incoming:, source:, force:, evidence:, interests:)
+  def apply_locked_update(request)
     state = locked_contact_state
-    conflicts = detect_conflicts(incoming, state[:existing], state[:meta], source: source, force: force)
-    if conflicts.any?
-      return build_response(:conflict, conflicts: conflicts, incoming: incoming, existing: state[:existing], custom_attributes: state[:custom])
-    end
+    conflicts = detect_conflicts(request, state)
+    return conflict_response(conflicts, request[:incoming], state) if conflicts.any?
 
-    changes = incoming.reject { |key, value| state[:existing][key] == value }
-    return build_response(:unchanged, existing: state[:existing], custom_attributes: state[:custom]) if changes.empty?
-    unless resulting_coherent?(state[:existing], changes)
-      return build_response(:invalid, reason: :incoherent_dates, existing: state[:existing], custom_attributes: state[:custom])
-    end
+    changes = request[:incoming].reject { |key, value| state[:existing][key] == value }
+    return state_response(:unchanged, state) if changes.empty?
 
-    persist_changes(state.merge(changes: changes, source: source, evidence: evidence, interests: interests))
+    cleared_keys = resolve_cleared_keys(state[:existing], changes, request)
+    return state_response(:invalid, state, reason: :incoherent_dates) if cleared_keys.nil?
+
+    persist_changes(state.merge(request, changes: changes, cleared_keys: cleared_keys))
   end
 
   def locked_contact_state
@@ -77,13 +75,13 @@ class Psr::TravelDates::ContactUpdater
     }
   end
 
-  def detect_conflicts(incoming, existing, meta, source:, force:)
-    return {} if force
+  def detect_conflicts(request, state)
+    return {} if request[:force]
 
-    incoming.each_with_object({}) do |(key, value), conflicts|
-      current_value = existing[key]
+    request[:incoming].each_with_object({}) do |(key, value), conflicts|
+      current_value = state[:existing][key]
       next if current_value.blank? || current_value == value
-      next if source == 'viari' && effective_source_for(key, current_value, meta) == 'ai'
+      next if request[:source] == 'viari' && effective_source_for(key, current_value, state[:meta]) == 'ai'
 
       conflicts[key] = { existing: current_value, incoming: value }
     end
@@ -96,13 +94,20 @@ class Psr::TravelDates::ContactUpdater
     (meta.dig('field_sources', key) || meta['source']).to_s.presence || 'manual'
   end
 
+  def resolve_cleared_keys(existing, changes, request)
+    return [] if resulting_coherent?(existing, changes)
+    return unless request[:force] && request[:clear_conflicting]
+
+    DATE_KEYS.select { |key| !changes.key?(key) && existing[key].present? }
+  end
+
   def resulting_coherent?(existing, changes)
     merged = existing.merge(changes)
     Psr::TravelDates::DateNormalizer.coherent_pair?(merged[START_KEY], merged[END_KEY])
   end
 
   def persist_changes(options)
-    new_custom = build_custom_attributes(options[:custom], options[:changes])
+    new_custom = build_custom_attributes(options[:custom], options[:changes], options[:cleared_keys])
     new_meta = build_metadata(options)
     new_additional = options[:additional].merge(META_KEY => new_meta)
 
@@ -117,8 +122,9 @@ class Psr::TravelDates::ContactUpdater
     }
   end
 
-  def build_custom_attributes(current_custom, changes)
+  def build_custom_attributes(current_custom, changes, cleared_keys)
     updated = current_custom.dup
+    cleared_keys.each { |key| updated.delete(key) }
     changes.each do |key, iso_date|
       updated[key] = Psr::TravelDates::DateNormalizer.format_chatwoot(iso_date)
     end
@@ -126,48 +132,55 @@ class Psr::TravelDates::ContactUpdater
   end
 
   def build_metadata(options)
-    existing = options[:existing]
-    changes = options[:changes]
     previous_meta = options[:meta]
-    source = options[:source]
-
     {
-      'source' => source,
-      'recorded_dates' => build_recorded_dates(existing, changes, previous_meta),
-      'field_sources' => build_field_sources(existing, changes, previous_meta, source),
+      'source' => options[:source],
+      'recorded_dates' => build_recorded_dates(options),
+      'field_sources' => build_field_sources(options),
       'updated_at' => Time.current.iso8601,
       'evidence' => options[:evidence].to_s.strip.presence || previous_meta['evidence'],
       'interests' => resolve_interests(options[:interests], previous_meta)
     }.compact
   end
 
-  def build_recorded_dates(existing, changes, previous_meta)
-    recorded = (previous_meta['recorded_dates'].is_a?(Hash) ? previous_meta['recorded_dates'].dup : {})
-    DATE_KEYS.each do |key|
-      if changes.key?(key)
-        recorded[key] = changes[key]
-      elsif existing[key].blank?
-        recorded.delete(key)
-      end
-    end
+  def build_recorded_dates(options)
+    previous_recorded = options[:meta]['recorded_dates']
+    recorded = previous_recorded.is_a?(Hash) ? previous_recorded.dup : {}
+    DATE_KEYS.each { |key| update_recorded_key(recorded, key, options) }
     recorded
   end
 
-  def build_field_sources(existing, changes, previous_meta, source)
-    sources = DATE_KEYS.index_with do |key|
-      if changes.key?(key)
-        source
-      elsif existing[key].present?
-        effective_source_for(key, existing[key], previous_meta)
-      end
+  def update_recorded_key(recorded, key, options)
+    if options[:changes].key?(key)
+      recorded[key] = options[:changes][key]
+    elsif options[:cleared_keys].include?(key) || options[:existing][key].blank?
+      recorded.delete(key)
     end
-    sources.compact
+  end
+
+  def build_field_sources(options)
+    DATE_KEYS.index_with { |key| resolve_field_source(key, options) }.compact
+  end
+
+  def resolve_field_source(key, options)
+    return options[:source] if options[:changes].key?(key)
+    return if options[:cleared_keys].include?(key) || options[:existing][key].blank?
+
+    effective_source_for(key, options[:existing][key], options[:meta])
   end
 
   def resolve_interests(interests, previous_meta)
     return previous_meta['interests'] if interests.nil?
 
     Array(interests).filter_map { |item| item.to_s.strip.presence }.uniq(&:downcase)
+  end
+
+  def conflict_response(conflicts, incoming, state)
+    state_response(:conflict, state, conflicts: conflicts, incoming: incoming)
+  end
+
+  def state_response(status, state, **extras)
+    build_response(status, existing: state[:existing], custom_attributes: state[:custom], **extras)
   end
 
   def build_response(status, existing: nil, custom_attributes: nil, **extras)
