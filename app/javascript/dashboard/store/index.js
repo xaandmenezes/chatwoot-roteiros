@@ -65,6 +65,8 @@ import copilotMessages from './captain/copilotMessages';
 import captainScenarios from './captain/scenarios';
 import captainTools from './captain/tools';
 import captainCustomTools from './captain/customTools';
+import commercialKanban from './modules/commercialKanban';
+import salesTasks from './modules/salesTasks';
 
 const plugins = [];
 
@@ -135,6 +137,8 @@ export default createStore({
     captainScenarios,
     captainTools,
     captainCustomTools,
+    commercialKanban,
+    salesTasks,
   },
   plugins,
 });

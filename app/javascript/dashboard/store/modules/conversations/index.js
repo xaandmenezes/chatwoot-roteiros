@@ -228,11 +228,20 @@ export const mutations = {
     );
     if (conversation) {
       conversation.custom_attributes = replace
-        ? { ...customAttributes }
+        ? { ...(customAttributes || {}) }
         : {
             ...conversation.custom_attributes,
             ...customAttributes,
           };
+    }
+  },
+
+  UPDATE_CONVERSATION_FUNNEL_STAGE(_state, { conversationId, stageId }) {
+    const conversation = _state.allConversations.find(
+      c => c.id === conversationId
+    );
+    if (conversation) {
+      conversation.psr_funnel_stage_id = stageId;
     }
   },
 

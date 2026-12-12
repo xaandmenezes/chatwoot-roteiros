@@ -609,6 +609,10 @@ function onToggleAdvanceFiltersModal() {
     return;
   }
 
+  if (!store.getters?.['attributes/getAttributes']?.length) {
+    store.dispatch('attributes/get');
+  }
+
   if (!hasAppliedFilters.value && !hasActiveFolders.value) {
     initializeExistingFilterToModal();
   }
@@ -876,6 +880,9 @@ onMounted(() => {
   store.dispatch('setChatStatusFilter', activeStatus.value);
   store.dispatch('setChatSortFilter', activeSortBy.value);
   if (!applyRouteFilters()) resetAndFetchData();
+  if (!store.getters?.['attributes/getAttributes']?.length) {
+    store.dispatch('attributes/get');
+  }
   if (hasActiveFolders.value) {
     store.dispatch('campaigns/get');
   }

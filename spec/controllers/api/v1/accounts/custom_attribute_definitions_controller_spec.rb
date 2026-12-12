@@ -16,8 +16,12 @@ RSpec.describe 'Custom Attribute Definitions API', type: :request do
     context 'when it is an authenticated user' do
       let!(:custom_attribute_definition) { create(:custom_attribute_definition, account: account) }
 
-      it 'returns all customer attribute definitions related to the account' do
-        create(:custom_attribute_definition, attribute_model: 'contact_attribute', account: account)
+      after do
+        Redis::Alfred.delete("PSR_TEMP_DEF:#{account.id}:v1")
+      end
+
+      it 'returns all customer attribute definitions related to the account including auto-provisioned temperatura_lead' do
+        contact_attribute = create(:custom_attribute_definition, attribute_model: 'contact_attribute', account: account)
 
         get "/api/v1/accounts/#{account.id}/custom_attribute_definitions",
             headers: admin.create_new_auth_token,
@@ -26,8 +30,27 @@ RSpec.describe 'Custom Attribute Definitions API', type: :request do
         expect(response).to have_http_status(:success)
         response_body = response.parsed_body
 
-        expect(response_body.count).to eq(2)
-        expect(response_body.first['attribute_key']).to eq(custom_attribute_definition.attribute_key)
+        expect(response_body.count).to eq(3)
+        expect(response_body.pluck('attribute_key')).to contain_exactly(
+          custom_attribute_definition.attribute_key,
+          contact_attribute.attribute_key,
+          'temperatura_lead'
+        )
+      end
+
+      it 'filters by contact_attribute without failing or auto-provisioning temperatura_lead' do
+        contact_attribute = create(:custom_attribute_definition, attribute_model: 'contact_attribute', account: account)
+
+        get "/api/v1/accounts/#{account.id}/custom_attribute_definitions",
+            params: { attribute_model: 'contact_attribute' },
+            headers: admin.create_new_auth_token,
+            as: :json
+
+        expect(response).to have_http_status(:success)
+        response_body = response.parsed_body
+
+        expect(response_body.count).to eq(1)
+        expect(response_body.first['attribute_key']).to eq(contact_attribute.attribute_key)
       end
     end
   end

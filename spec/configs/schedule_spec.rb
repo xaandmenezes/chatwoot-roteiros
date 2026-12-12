@@ -38,4 +38,24 @@ RSpec.context 'with valid schedule.yml' do
       end
     end
   end
+
+  describe 'psr commercial reminders schedule' do
+    let(:schedule) do
+      Sidekiq::Cron::Support.load_yaml(ERB.new(Rails.root.join('config/schedule.yml').read).result)
+    end
+
+    it 'registers the 1-minute sales task reminder job on scheduled_jobs' do
+      entry = schedule['psr_dispatch_due_sales_task_notifications_job']
+      expect(entry).to include(
+        'cron' => '* * * * *',
+        'class' => 'Psr::DispatchDueSalesTaskNotificationsJob',
+        'queue' => 'scheduled_jobs'
+      )
+    end
+
+    it 'does not register any 7-day post-sale handoff job' do
+      classes = schedule.values.filter_map { |entry| entry['class'] }
+      expect(classes.grep(/post_?sale|handoff|pos_venda/i)).to be_empty
+    end
+  end
 end

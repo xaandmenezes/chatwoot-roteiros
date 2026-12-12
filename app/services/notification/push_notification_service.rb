@@ -22,6 +22,7 @@ class Notification::PushNotificationService
 
   def user_subscribed_to_notification?
     notification_setting = notification_settings.find_by(account_id: notification.account.id)
+    return false if notification_setting.blank?
     return true if notification_setting.public_send("push_#{notification.notification_type}?")
 
     false
@@ -47,8 +48,19 @@ class Notification::PushNotificationService
   def push_url
     if notification.primary_actor.is_a?(InternalChat::Channel)
       "#{ENV.fetch('FRONTEND_URL', '')}/app/accounts/#{notification.account_id}/internal-chat/channels/#{notification.primary_actor_id}"
+    elsif notification.primary_actor.is_a?(Psr::SalesTask)
+      sales_task_push_url
     else
       app_account_conversation_url(account_id: conversation.account_id, id: conversation.display_id)
+    end
+  end
+
+  def sales_task_push_url
+    task = notification.primary_actor
+    if task.conversation.present?
+      app_account_conversation_url(account_id: notification.account_id, id: task.conversation.display_id)
+    else
+      "#{ENV.fetch('FRONTEND_URL', '')}/app/accounts/#{notification.account_id}/tasks"
     end
   end
 

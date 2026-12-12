@@ -49,21 +49,31 @@ const primaryActor = computed(() => props.inboxItem?.primaryActor);
 const isInternalChat = computed(
   () => props.inboxItem?.primaryActorType === 'InternalChat::Channel'
 );
+const isSalesTask = computed(
+  () => props.inboxItem?.primaryActorType === 'Psr::SalesTask'
+);
 const meta = computed(() => primaryActor.value?.meta);
 const assigneeMeta = computed(() => meta.value?.sender);
-const avatarName = computed(() =>
-  isInternalChat.value
-    ? primaryActor.value?.name || t('SIDEBAR.INTERNAL_CHAT')
-    : assigneeMeta.value?.name || ''
-);
-const avatarSrc = computed(() =>
-  isInternalChat.value ? '' : assigneeMeta.value?.thumbnail || ''
-);
+const avatarName = computed(() => {
+  if (isInternalChat.value) {
+    return primaryActor.value?.name || t('SIDEBAR.INTERNAL_CHAT');
+  }
+  if (isSalesTask.value) {
+    return primaryActor.value?.contactName || primaryActor.value?.title || '';
+  }
+  return assigneeMeta.value?.name || '';
+});
+const avatarSrc = computed(() => {
+  if (isInternalChat.value) return '';
+  if (isSalesTask.value) return primaryActor.value?.contactThumbnail || '';
+  return assigneeMeta.value?.thumbnail || '';
+});
 const isUnread = computed(() => !props.inboxItem?.readAt);
 const inbox = computed(() => props.stateInbox);
 
 const inboxIcon = computed(() => {
   if (isInternalChat.value) return 'i-lucide-messages-square';
+  if (isSalesTask.value) return 'i-lucide-alarm-clock';
   const { channelType, medium, voiceEnabled } = inbox.value || {};
   return getInboxIconByType(channelType, medium, 'fill', voiceEnabled);
 });

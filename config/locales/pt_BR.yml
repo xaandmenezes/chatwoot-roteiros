@@ -403,6 +403,7 @@ pt_BR:
       voice_call_missed: 'Chamada perdida · %{inbox_name}'
       internal_chat_mention: '%{sender_name} mencionou você em %{channel_name}'
       internal_chat_new_message: 'Nova mensagem de %{sender_name} em %{channel_name}'
+      sales_task_due: 'Lembrete de tarefa: %{task_title}'
     attachment: 'Anexo'
     no_content: 'Sem conteúdo'
   conversations:
