@@ -68,4 +68,46 @@ describe('InboxCard', () => {
     expect(wrapper.get(SENDER_NAME).text()).toBe(`${name}:`);
     expect(messageText(wrapper)).toBe(`${name}: ${message}`);
   });
+
+  it('renders Psr::SalesTask notifications safely with alarm clock icon and contact avatar', () => {
+    const wrapper = mountCard({
+      notificationType: 'sales_task_due',
+      primaryActorType: 'Psr::SalesTask',
+      pushMessageBody: 'Maria Silva: Ligar para cliente',
+      primaryActor: {
+        id: 12,
+        title: 'Ligar para cliente',
+        contactName: 'Maria Silva',
+        contactThumbnail: 'https://example.com/maria.png',
+        conversationId: 42,
+        inboxId: 3,
+      },
+    });
+
+    const avatar = wrapper.findComponent({ name: 'Avatar' });
+    expect(avatar.props('name')).toBe('Maria Silva');
+    expect(avatar.props('src')).toBe('https://example.com/maria.png');
+
+    const icons = wrapper
+      .findAllComponents({ name: 'Icon' })
+      .map(icon => icon.props('icon'));
+    expect(icons).toContain('i-lucide-bell-ring');
+    expect(icons).toContain('i-lucide-alarm-clock');
+  });
+
+  it('falls back to task title for avatarName when contactName is missing on Psr::SalesTask', () => {
+    const wrapper = mountCard({
+      notificationType: 'sales_task_due',
+      primaryActorType: 'Psr::SalesTask',
+      pushMessageBody: 'Retornar orçamento',
+      primaryActor: {
+        id: 13,
+        title: 'Retornar orçamento',
+      },
+    });
+
+    const avatar = wrapper.findComponent({ name: 'Avatar' });
+    expect(avatar.props('name')).toBe('Retornar orçamento');
+    expect(avatar.props('src')).toBe('');
+  });
 });

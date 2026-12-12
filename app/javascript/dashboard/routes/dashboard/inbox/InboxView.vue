@@ -52,7 +52,10 @@ const notifications = computed(() => {
 
 const activeNotification = computed(() => {
   return notifications.value?.find(
-    n => n.primary_actor?.id === conversationId.value
+    n =>
+      n.primary_actor_type !== 'Psr::SalesTask' &&
+      n.primary_actor_type !== 'InternalChat::Channel' &&
+      n.primary_actor?.id === conversationId.value
   );
 });
 
@@ -69,7 +72,10 @@ const showEmptyState = computed(() => {
 
 const activeNotificationIndex = computed(() => {
   return notifications.value?.findIndex(
-    n => n.primary_actor?.id === conversationId.value
+    n =>
+      n.primary_actor_type !== 'Psr::SalesTask' &&
+      n.primary_actor_type !== 'InternalChat::Channel' &&
+      n.primary_actor?.id === conversationId.value
   );
 });
 
@@ -106,6 +112,39 @@ const openNotification = async notificationItem => {
         name: 'internal_chat_channel',
         params: { channelId },
       });
+    } catch {
+      // error
+    }
+    return;
+  }
+
+  if (primaryActorType === 'Psr::SalesTask') {
+    const taskConversationId =
+      primaryActor?.conversation_id ?? primaryActor?.conversationId;
+    const taskInboxId = primaryActor?.inbox_id ?? primaryActor?.inboxId;
+    const unreadCount = meta.value.unreadCount;
+
+    try {
+      await store.dispatch('notifications/read', {
+        id,
+        primaryActorId,
+        primaryActorType,
+        unreadCount,
+      });
+      store.dispatch('notifications/unReadCount');
+
+      if (taskConversationId) {
+        router.push({
+          name: 'inbox_view_conversation',
+          params: {
+            inboxId: taskInboxId,
+            type: 'conversation',
+            id: taskConversationId,
+          },
+        });
+      } else {
+        router.push({ name: 'sales_tasks_index' });
+      }
     } catch {
       // error
     }

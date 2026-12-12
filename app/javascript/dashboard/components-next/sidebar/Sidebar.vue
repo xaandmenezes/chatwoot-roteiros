@@ -1,5 +1,5 @@
 <script setup>
-import { h, ref, computed, onMounted, watch } from 'vue';
+import { h, ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { provideSidebarContext, useSidebarResize } from './provider';
 import { useAccount } from 'dashboard/composables/useAccount';
 import { useConfig } from 'dashboard/composables/useConfig';
@@ -12,6 +12,8 @@ import { useI18n } from 'vue-i18n';
 import { useSidebarKeyboardShortcuts } from './useSidebarKeyboardShortcuts';
 import { vOnClickOutside } from '@vueuse/components';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
+import { BUS_EVENTS } from 'shared/constants/busEvents';
+import { emitter } from 'shared/helpers/mitt';
 import { useWindowSize, useEventListener } from '@vueuse/core';
 
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -268,6 +270,11 @@ const getSidebarSectionSort = useMapGetter(
   'sidebarSortPreferences/getSectionSort'
 );
 
+const refreshSalesTasks = () => {
+  if (!accountId.value) return;
+  store.dispatch('salesTasks/fetchTasks').catch(() => {});
+};
+
 onMounted(() => {
   store.dispatch('labels/get');
   store.dispatch('inboxes/get');
@@ -277,6 +284,12 @@ onMounted(() => {
   store.dispatch('customViews/get', 'conversation');
   store.dispatch('customViews/get', 'contact');
   store.dispatch('internalChat/fetchChannels').catch(() => {});
+  refreshSalesTasks();
+  emitter.on(BUS_EVENTS.SALES_TASK_DUE_NOTIFICATION, refreshSalesTasks);
+});
+
+onUnmounted(() => {
+  emitter.off(BUS_EVENTS.SALES_TASK_DUE_NOTIFICATION, refreshSalesTasks);
 });
 
 watch([accountId, hasConversationUnreadCounts], fetchConversationUnreadCounts, {
@@ -785,6 +798,23 @@ const menuItems = computed(() => {
             ]
           : []),
       ],
+    },
+    {
+      name: 'CommercialKanban',
+      label: t('SIDEBAR.COMMERCIAL_KANBAN'),
+      icon: 'i-lucide-kanban',
+      to: accountScopedRoute('commercial_kanban_index'),
+      activeOn: ['commercial_kanban_index'],
+    },
+    {
+      name: 'SalesTasks',
+      label: t('SIDEBAR.SALES_TASKS'),
+      icon: 'i-lucide-check-square',
+      to: accountScopedRoute('sales_tasks_index'),
+      activeOn: ['sales_tasks_index'],
+      getterKeys: {
+        count: 'salesTasks/getOverdueCount',
+      },
     },
     {
       name: 'PostSale',

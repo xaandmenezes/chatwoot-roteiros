@@ -194,6 +194,41 @@ const openConversation = async notificationItem => {
     return;
   }
 
+  if (primaryActorType === 'Psr::SalesTask') {
+    const taskConversationId = primaryActor?.conversationId;
+    const taskInboxId = primaryActor?.inboxId;
+
+    if (taskConversationId && route.params.id === String(taskConversationId)) {
+      return;
+    }
+
+    try {
+      await store.dispatch('notifications/read', {
+        id,
+        primaryActorId,
+        primaryActorType,
+        unreadCount: meta.value.unreadCount,
+      });
+      store.dispatch('notifications/unReadCount');
+
+      if (taskConversationId) {
+        router.push({
+          name: 'inbox_view_conversation',
+          params: {
+            inboxId: taskInboxId,
+            type: 'conversation',
+            id: taskConversationId,
+          },
+        });
+      } else {
+        router.push({ name: 'sales_tasks_index' });
+      }
+    } catch {
+      // error
+    }
+    return;
+  }
+
   const inboxId = primaryActor?.inboxId;
   const conversationId = primaryActor?.id;
 
@@ -266,6 +301,8 @@ onMounted(() => {
           :state-inbox="stateInbox(notificationItem.primaryActor?.inboxId)"
           class="inbox-card rounded-none hover:rounded-lg hover:bg-n-alpha-1 dark:hover:bg-n-alpha-3"
           :class="
+            notificationItem.primaryActorType !== 'Psr::SalesTask' &&
+            notificationItem.primaryActorType !== 'InternalChat::Channel' &&
             currentConversationId === notificationItem.primaryActor?.id
               ? 'bg-n-alpha-1 dark:bg-n-alpha-3 !rounded-lg active'
               : ''

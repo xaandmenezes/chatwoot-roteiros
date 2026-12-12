@@ -85,6 +85,7 @@ class Conversation < ApplicationRecord
   validates :custom_attributes, jsonb_attributes_length: true
   validates :uuid, uniqueness: true
   validate :validate_referer_url
+  validate :psr_funnel_stage_belongs_to_account
 
   enum :status, { open: 0, resolved: 1, pending: 2, snoozed: 3 }
   enum :priority, { low: 0, medium: 1, high: 2, urgent: 3 }
@@ -126,12 +127,14 @@ class Conversation < ApplicationRecord
   belongs_to :contact_inbox
   belongs_to :team, optional: true
   belongs_to :campaign, optional: true
+  belongs_to :psr_funnel_stage, class_name: 'Psr::FunnelStage', optional: true, inverse_of: :conversations
 
   has_many :mentions, dependent: :destroy_async
   has_many :messages, dependent: :destroy_async, autosave: true
   has_one :csat_survey_response, dependent: :destroy_async
   has_one :psr_conversation_attribution, class_name: 'Psr::ConversationAttribution', dependent: :destroy
   has_many :psr_stage_transitions, class_name: 'Psr::ConversationStageTransition', dependent: :destroy
+  has_many :psr_sales_tasks, class_name: 'Psr::SalesTask', dependent: :destroy
   has_many :conversation_participants, dependent: :destroy_async
   has_many :notifications, as: :primary_actor, dependent: :destroy_async
   has_many :attachments, through: :messages
@@ -367,7 +370,7 @@ class Conversation < ApplicationRecord
 
   def list_of_keys
     %w[team_id assignee_id assignee_agent_bot_id ai_assignee_type status snoozed_until custom_attributes label_list waiting_since
-       first_reply_created_at priority]
+       first_reply_created_at priority psr_funnel_stage_id]
   end
 
   def allowed_keys?
@@ -463,6 +466,13 @@ class Conversation < ApplicationRecord
     return unless additional_attributes['referer']
 
     self['additional_attributes']['referer'] = nil unless url_valid?(additional_attributes['referer'])
+  end
+
+  def psr_funnel_stage_belongs_to_account
+    return if psr_funnel_stage.blank? || account_id.blank?
+    return if psr_funnel_stage.account_id == account_id
+
+    errors.add(:psr_funnel_stage_id, 'must belong to the same account')
   end
 
   # creating db triggers

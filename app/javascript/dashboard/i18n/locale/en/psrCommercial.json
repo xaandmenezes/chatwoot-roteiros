@@ -1,0 +1,143 @@
+{
+  "LEAD_TEMPERATURE": {
+    "LABEL": "Lead Temperature",
+    "PLACEHOLDER": "Temperature",
+    "SET_TEMPERATURE": "Set temperature",
+    "CLEAR": "Clear temperature",
+    "ALL": "All",
+    "UPDATE_ERROR": "Could not update lead temperature.",
+    "VALUES": {
+      "MORNO": "Warm",
+      "QUENTE": "Hot",
+      "MUITO_QUENTE": "Very Hot"
+    }
+  },
+  "COMMERCIAL_KANBAN": {
+    "TITLE": "Commercial Kanban",
+    "SUBTITLE": "Track and move leads across commercial funnel stages",
+    "STAGE_SELECTOR_LABEL": "Funnel stage",
+    "NO_STAGE": "No stage",
+    "INACTIVE_STAGE_BADGE": "Inactive stage: {name}",
+    "STAGE_UPDATED": "Stage updated",
+    "STAGE_UPDATE_ERROR": "Could not update conversation stage.",
+    "LOAD_ERROR": "Could not load Commercial Kanban.",
+    "REFRESH": "Refresh",
+    "MANAGE_STAGES": "Manage stages",
+    "SEARCH_PLACEHOLDER": "Search by name, phone, or message...",
+    "FILTERS": {
+      "STATUS": "Status",
+      "STATUS_OPEN": "Open",
+      "STATUS_PENDING": "Pending",
+      "STATUS_SNOOZED": "Snoozed",
+      "STATUS_RESOLVED": "Resolved",
+      "STATUS_ALL": "All",
+      "ASSIGNEE": "Assignee",
+      "ALL_ASSIGNEES": "All assignees",
+      "UNASSIGNED": "Unassigned",
+      "INBOX": "Inbox",
+      "ALL_INBOXES": "All inboxes",
+      "TEAM": "Team",
+      "ALL_TEAMS": "All teams",
+      "TEMPERATURE": "Temperature",
+      "CLEAR_FILTERS": "Clear filters"
+    },
+    "CARD": {
+      "OPEN_CONVERSATION": "Open conversation",
+      "MOVE_TO_STAGE": "Move to stage",
+      "NO_MESSAGES": "No messages",
+      "UNASSIGNED": "Unassigned"
+    },
+    "EMPTY_COLUMN": "No leads in this stage",
+    "EMPTY_BOARD": "No conversations match the selected filters.",
+    "TOTAL_LEADS": "{count} lead | {count} leads",
+    "STAGE_MANAGER": {
+      "TITLE": "Manage funnel stages",
+      "CREATE_TITLE": "New stage",
+      "EDIT_TITLE": "Edit stage",
+      "NAME_LABEL": "Stage name",
+      "NAME_PLACEHOLDER": "e.g., Proposal sent",
+      "SLUG_LABEL": "Slug (identifier)",
+      "SLUG_PLACEHOLDER": "e-g-proposal-sent",
+      "ROLE_LABEL": "Funnel role",
+      "COLOR_LABEL": "Color",
+      "ACTIVE_LABEL": "Active stage on board",
+      "ROLES": {
+        "LEAD": "Lead",
+        "OPEN_QUOTE": "Negotiation / Open quote",
+        "CONVERTED": "Converted",
+        "LOST": "Lost",
+        "OTHER": "Other"
+      },
+      "SAVE": "Save stage",
+      "CREATE": "Create stage",
+      "CANCEL": "Cancel",
+      "EDIT": "Edit",
+      "DELETE": "Delete",
+      "MOVE_UP": "Move up",
+      "MOVE_DOWN": "Move down",
+      "INACTIVE_BADGE": "Inactive",
+      "DELETE_CONFIRM_TITLE": "Delete stage \"{name}\"?",
+      "DELETE_CONFIRM_DESCRIPTION": "Deleting this stage will remove its historical transition records and move current conversations to No stage. To preserve history, deactivate the stage instead.",
+      "DELETE_CONFIRM_BUTTON": "Delete permanently",
+      "DEACTIVATE_ALTERNATIVE": "Deactivate stage",
+      "SAVE_ERROR": "Could not save stage.",
+      "DELETE_ERROR": "Could not delete stage.",
+      "REORDER_ERROR": "Could not reorder stages."
+    }
+  },
+  "SALES_TASKS": {
+    "TITLE": "My Tasks",
+    "SUBTITLE": "Scheduled reminders and follow-ups from your conversations",
+    "PANEL_TITLE": "Tasks & Reminders",
+    "NEW_TASK": "New task",
+    "EDIT_TASK": "Edit task",
+    "TITLE_LABEL": "Title",
+    "TITLE_PLACEHOLDER": "e.g., Send updated itinerary",
+    "DESCRIPTION_LABEL": "Description (optional)",
+    "DESCRIPTION_PLACEHOLDER": "Details or next steps...",
+    "DUE_AT_LABEL": "Due date & time",
+    "PRESETS": {
+      "IN_1_HOUR": "In 1h",
+      "TODAY_17H": "Today 5pm",
+      "TOMORROW_9H": "Tomorrow 9am",
+      "IN_3_DAYS": "In 3 days"
+    },
+    "BUCKETS": {
+      "OVERDUE": "Overdue",
+      "TODAY": "Today",
+      "UPCOMING": "Upcoming",
+      "COMPLETED": "Completed"
+    },
+    "TABS": {
+      "ACTIVE": "Pending",
+      "COMPLETED": "Completed"
+    },
+    "ACTIONS": {
+      "CREATE": "Add task",
+      "SAVE": "Save",
+      "CANCEL": "Cancel",
+      "COMPLETE": "Complete",
+      "REOPEN": "Reopen",
+      "EDIT": "Edit",
+      "DELETE": "Delete",
+      "OPEN_CONVERSATION": "Open conversation",
+      "REFRESH": "Refresh"
+    },
+    "BADGES": {
+      "OVERDUE": "Overdue",
+      "COMPLETED": "Completed",
+      "SCOPE_ALL": "All team",
+      "SCOPE_MINE": "Mine"
+    },
+    "EMPTY_ALL": "No pending tasks right now.",
+    "EMPTY_COMPLETED": "No completed tasks yet.",
+    "EMPTY_CONVERSATION": "No reminders for this conversation.",
+    "EMPTY_BUCKET": "No tasks in this section.",
+    "ERRORS": {
+      "LOAD": "Could not load tasks.",
+      "CREATE": "Could not create task.",
+      "UPDATE": "Could not update task.",
+      "DELETE": "Could not delete task."
+    }
+  }
+}

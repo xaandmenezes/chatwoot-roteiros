@@ -111,3 +111,9 @@ remove_orphan_conversations_job:
   cron: '0 */12 * * *'
   class: 'Internal::RemoveOrphanConversationsJob'
   queue: housekeeping
+
+# Dispatch due in-app notifications for PSR salesperson tasks/reminders (R3).
+psr_dispatch_due_sales_task_notifications_job:
+  cron: '* * * * *'
+  class: 'Psr::DispatchDueSalesTaskNotificationsJob'
+  queue: scheduled_jobs

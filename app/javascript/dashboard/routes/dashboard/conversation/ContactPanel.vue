@@ -27,6 +27,7 @@ import LinearIssuesList from 'dashboard/components/widgets/conversation/linear/I
 import LinearSetupCTA from 'dashboard/components/widgets/conversation/linear/LinearSetupCTA.vue';
 import StripeCustomer from 'dashboard/components/widgets/conversation/StripeCustomer.vue';
 import ScheduledMessagesPanel from 'dashboard/components/widgets/conversation/ScheduledMessages/ScheduledMessagesPanel.vue';
+import SalesTasksPanel from 'dashboard/components/widgets/conversation/SalesTasks/SalesTasksPanel.vue';
 
 const props = defineProps({
   conversationId: {
@@ -105,6 +106,20 @@ const scheduledMessagesPendingCount = computed(
       conversationId.value
     ) || 0
 );
+const salesTasksCounts = computed(
+  () =>
+    store.getters['salesTasks/getConversationCounts']?.(conversationId.value) ||
+    {}
+);
+const salesTasksOverdueCount = computed(
+  () => salesTasksCounts.value.overdue || 0
+);
+const salesTasksPendingCount = computed(
+  () =>
+    (salesTasksCounts.value.overdue || 0) +
+    (salesTasksCounts.value.today || 0) +
+    (salesTasksCounts.value.upcoming || 0)
+);
 const currentConversationMetaData = computed(() =>
   conversationMetadataGetter.value(conversationId.value)
 );
@@ -140,6 +155,30 @@ watch(contactId, (newContactId, prevContactId) => {
     getContactDetails();
   }
 });
+
+watch(
+  conversationId,
+  newConversationId => {
+    if (newConversationId) {
+      store
+        .dispatch('salesTasks/fetchConversationTasks', {
+          conversationId: newConversationId,
+        })
+        .catch(() => {});
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  conversationSidebarItemsOrder,
+  items => {
+    if (!dragging.value) {
+      conversationSidebarItems.value = items;
+    }
+  },
+  { immediate: true }
+);
 
 const onDragEnd = () => {
   dragging.value = false;
@@ -237,6 +276,32 @@ onMounted(() => {
                 :conversation-id="conversationId"
                 :inbox-id="inboxId"
               />
+            </AccordionItem>
+          </div>
+          <div v-else-if="element.name === 'sales_tasks'">
+            <AccordionItem
+              :title="$t('CONVERSATION_SIDEBAR.ACCORDION.SALES_TASKS')"
+              :is-open="isContactSidebarItemOpen('is_sales_tasks_open')"
+              compact
+              @toggle="
+                value => toggleSidebarUIState('is_sales_tasks_open', value)
+              "
+            >
+              <template #button>
+                <span
+                  v-if="salesTasksOverdueCount"
+                  class="me-2 inline-flex items-center justify-center rounded-full bg-n-ruby-3 px-1.5 py-0.5 text-[11px] font-semibold text-n-ruby-11"
+                >
+                  {{ salesTasksOverdueCount }}
+                </span>
+                <span
+                  v-else-if="salesTasksPendingCount"
+                  class="me-2 inline-flex items-center justify-center rounded-full bg-n-brand/15 px-1.5 py-0.5 text-[11px] font-semibold text-n-blue-11"
+                >
+                  {{ salesTasksPendingCount }}
+                </span>
+              </template>
+              <SalesTasksPanel :conversation-id="conversationId" />
             </AccordionItem>
           </div>
           <div
