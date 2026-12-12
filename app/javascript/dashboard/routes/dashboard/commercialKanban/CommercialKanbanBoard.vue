@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
             type="text"
             data-testid="kanban-search-input"
             :placeholder="t('COMMERCIAL_KANBAN.SEARCH_PLACEHOLDER')"
-            class="!m-0 !h-8 !py-0 w-full pl-8 pr-3 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
+            class="!m-0 !h-8 !py-0 !pl-8 !pr-3 w-full rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12 focus:outline-none focus:border-n-brand"
             @input="handleSearchInput($event.target.value)"
             @keyup.enter="flushSearch"
           />
@@ -388,7 +388,7 @@ onBeforeUnmount(() => {
             :value="filters.status || 'open'"
             data-testid="status-filter-select"
             :aria-label="t('COMMERCIAL_KANBAN.FILTERS.STATUS')"
-            class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
+            class="!m-0 !h-8 !w-auto !py-0 !pl-2.5 !pr-7 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
             @change="applyFilter({ status: $event.target.value })"
           >
             <option
@@ -404,7 +404,7 @@ onBeforeUnmount(() => {
             :value="filters.teamId || ''"
             data-testid="team-filter-select"
             :aria-label="t('COMMERCIAL_KANBAN.FILTERS.TEAM')"
-            class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
+            class="!m-0 !h-8 !w-auto !py-0 !pl-2.5 !pr-7 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
             @change="applyFilter({ teamId: $event.target.value })"
           >
             <option value="">
@@ -423,7 +423,7 @@ onBeforeUnmount(() => {
             :value="filters.assigneeId || ''"
             data-testid="assignee-filter-select"
             :aria-label="t('COMMERCIAL_KANBAN.FILTERS.ASSIGNEE')"
-            class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
+            class="!m-0 !h-8 !w-auto !py-0 !pl-2.5 !pr-7 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
             @change="applyFilter({ assigneeId: $event.target.value })"
           >
             <option value="">
@@ -446,7 +446,7 @@ onBeforeUnmount(() => {
             :value="filters.inboxId || ''"
             data-testid="inbox-filter-select"
             :aria-label="t('COMMERCIAL_KANBAN.FILTERS.INBOX')"
-            class="!m-0 !h-8 !py-0 px-2.5 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
+            class="!m-0 !h-8 !w-auto !py-0 !pl-2.5 !pr-7 rounded-lg border border-n-weak bg-n-solid-2 text-xs text-n-slate-12"
             @change="applyFilter({ inboxId: $event.target.value })"
           >
             <option value="">
