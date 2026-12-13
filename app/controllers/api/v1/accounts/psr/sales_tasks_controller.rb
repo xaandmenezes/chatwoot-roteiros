@@ -162,10 +162,12 @@ class Api::V1::Accounts::Psr::SalesTasksController < Api::V1::Accounts::BaseCont
   def serialize_contact(contact)
     return nil if contact.blank?
 
+    can_view = Contacts::PiiVisibility.current_user_can_view_phone?
     {
       id: contact.id,
-      name: contact.name,
-      phone_number: contact.phone_number,
+      name: can_view ? contact.name : Contacts::PiiRedactor.safe_name(contact.name, contact_id: contact.id, phone_number: contact.phone_number),
+      phone_number: can_view ? contact.phone_number : nil,
+      phone_hidden: !can_view && contact.phone_number.present?,
       thumbnail: contact.avatar_url
     }
   end

@@ -101,7 +101,8 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
     candidates = customer_candidates(status, result)
     return relay([status, result]) unless candidates.is_a?(Array)
 
-    render json: { ok: true, data: { clientes: candidates.map { |c| c.slice('id', 'nome', 'telefone') } } }
+    fields = restricted_phone? ? %w[id nome hotelHospedado dataChegada dataPartida] : %w[id nome telefone hotelHospedado dataChegada dataPartida]
+    render json: { ok: true, data: { clientes: candidates.map { |c| c.slice(*fields) } } }
   end
 
   def customer_candidates(status, result)
@@ -127,6 +128,8 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
   end
 
   def launch_native
+    return head :forbidden unless native_launch_allowed?
+
     data = native_launch_data
     return head :conflict if @binding.customer_id.blank? && data['destino'] != 'cliente_criar'
 
@@ -143,6 +146,7 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
       prefill = contact_prefill
       data['prefill'] = prefill if prefill.present?
     end
+    data['ocultarTelefone'] = true if restricted_phone?
     data
   end
 
@@ -153,13 +157,17 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
   end
 
   def render_context
+    acoes = Array(@capabilities['acoes'])
+    acoes -= ['abrir_nativo'] unless native_launch_allowed?
     render json: {
       ok: true,
       data: {
         clienteId: @binding.customer_id, accountId: Current.account.id,
         userId: Current.user.id, agentName: Current.user.name,
         viariActorId: @viari_actor, viariActor: @capabilities['ator'],
-        acoes: @capabilities['acoes'], auditEvents: Viari::CommercialEventSync.audit_for(@conversation)
+        acoes: acoes, hideContactPhone: restricted_phone?,
+        canOpenNative: native_launch_allowed?,
+        auditEvents: Viari::CommercialEventSync.audit_for(@conversation)
       }
     }
   end
@@ -173,12 +181,25 @@ class Api::V1::Accounts::Conversations::ViariController < Api::V1::Accounts::Con
     }.merge(Psr::TravelDates::ViariSync.prefill_dates(contact)).compact
   end
 
+  def restricted_phone?
+    !Contacts::PiiVisibility.current_user_can_view_phone? ||
+      @capabilities&.dig('permissoes', 'verTelefoneCliente') == false
+  end
+
+  def native_launch_allowed?
+    return false if @capabilities&.dig('permissoes', 'abrirNativo') == false
+    return true unless restricted_phone?
+
+    @capabilities&.dig('permissoes', 'suportaOcultarTelefoneNativo') == true
+  end
+
   def event_sync
     @event_sync ||= Viari::CommercialEventSync.new(@conversation, user: Current.user, viari_actor: @viari_actor)
   end
 
   def relay(result)
     status, body = result
+    body = Contacts::PiiRedactor.redact_viari_payload(body, contact_phone: @conversation.contact&.phone_number) if restricted_phone?
     render json: body, status: status
   end
 

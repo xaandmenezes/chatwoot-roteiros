@@ -50,6 +50,7 @@ json.accounts do
     json.accepts_conversations account_user.accepts_conversations
     json.accepts_calls account_user.accepts_calls
     json.api_and_webhooks account_user.account.feature_enabled?('api_and_webhooks')
+    json.can_view_contact_phone Contacts::PiiVisibility.can_view_phone?(user: resource, account: account)
     json.partial! 'api/v1/models/account_user', account_user: account_user if ChatwootApp.enterprise?
   end
 end

@@ -98,6 +98,19 @@ export default {
         FEATURE_FLAGS.COMPANIES
       );
     },
+    canViewContactPhone() {
+      const accountId = Number(
+        this.$route?.params?.accountId ||
+          this.$store?.getters?.getCurrentAccountId
+      );
+      const account =
+        this.$store?.getters?.['accounts/getAccount']?.(accountId) || {};
+      const authAccount = this.$store?.getters?.getCurrentAccount || {};
+      return (
+        account.can_view_contact_phone !== false &&
+        authAccount.can_view_contact_phone !== false
+      );
+    },
     parsePhoneNumber() {
       return parsePhoneNumber(this.phoneNumber);
     },
@@ -234,7 +247,9 @@ export default {
         id: this.contact.id,
         name: this.name,
         email: this.email,
-        phone_number: this.setPhoneNumber,
+        ...(this.canViewContactPhone
+          ? { phone_number: this.setPhoneNumber }
+          : {}),
         additional_attributes: {
           ...this.contact.additional_attributes,
           description: this.description,
@@ -380,7 +395,7 @@ export default {
       </label>
     </div>
     <div>
-      <div class="w-full">
+      <div v-if="canViewContactPhone" class="w-full">
         <label
           :class="{
             error: isPhoneNumberNotValid,
@@ -405,6 +420,12 @@ export default {
         >
           {{ $t('CONTACT_FORM.FORM.PHONE_NUMBER.HELP') }}
         </div>
+      </div>
+      <div
+        v-else
+        class="w-full mb-3 p-2.5 rounded-md text-xs border border-n-weak bg-n-alpha-1 text-n-slate-11"
+      >
+        {{ $t('CONTACT_FORM.FORM.PHONE_NUMBER.PROTECTED_NOTICE') }}
       </div>
     </div>
     <div v-if="hasCompaniesFeature" class="w-full mb-4">

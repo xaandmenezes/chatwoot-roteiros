@@ -22,8 +22,17 @@ module ViariCommandDispatch
 
   def command_payload(action)
     data = params.fetch(:dados, ActionController::Parameters.new).permit(*Viari::CommandContracts::COMMANDS.fetch(action)).to_h
+    apply_phone_privacy!(action, data) if restricted_phone?
     data['cancelamentoParcial']['chaveOperacao'] = idempotency_key if action == 'reserva_editar' && data['cancelamentoParcial'].is_a?(Hash)
     data
+  end
+
+  def apply_phone_privacy!(action, data)
+    return data.delete('telefone') if action == 'cliente_editar'
+    return unless action == 'cliente_criar'
+
+    phone = @conversation.contact&.phone_number.to_s.strip
+    phone.present? ? data['telefone'] = phone : data.delete('telefone')
   end
 
   def claim_command_key(action, data)

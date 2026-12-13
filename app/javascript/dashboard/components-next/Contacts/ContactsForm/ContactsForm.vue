@@ -31,7 +31,8 @@ const props = defineProps({
 const emit = defineEmits(['update']);
 
 const { t } = useI18n();
-const { currentAccount, isCloudFeatureEnabled } = useAccount();
+const { currentAccount, canViewContactPhone, isCloudFeatureEnabled } =
+  useAccount();
 
 const FORM_CONFIG = {
   FIRST_NAME: { field: 'firstName' },
@@ -102,8 +103,11 @@ const emitContactUpdate = async () => {
   const isFormValid = await v$.value.$validate();
   if (!isFormValid) return;
 
-  const { firstName, lastName, ...stateWithoutNames } = state;
-  emit('update', stateWithoutNames);
+  const { firstName, lastName, phoneNumber, ...stateWithoutNames } = state;
+  const payload = canViewContactPhone.value
+    ? { ...stateWithoutNames, phoneNumber }
+    : stateWithoutNames;
+  emit('update', payload);
 };
 
 const prepareStateBasedOnProps = () => {
@@ -165,12 +169,14 @@ const countryOptions = computed(() =>
 );
 
 const editDetailsForm = computed(() =>
-  Object.keys(FORM_CONFIG).map(key => ({
-    key,
-    placeholder: t(
-      `CONTACTS_LAYOUT.CARD.EDIT_DETAILS_FORM.FORM.${key}.PLACEHOLDER`
-    ),
-  }))
+  Object.keys(FORM_CONFIG)
+    .filter(key => canViewContactPhone.value || key !== 'PHONE_NUMBER')
+    .map(key => ({
+      key,
+      placeholder: t(
+        `CONTACTS_LAYOUT.CARD.EDIT_DETAILS_FORM.FORM.${key}.PLACEHOLDER`
+      ),
+    }))
 );
 
 const socialProfilesForm = computed(() =>

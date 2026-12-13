@@ -29,6 +29,14 @@ export function useAccount() {
     return Number(route.params.accountId);
   });
   const currentAccount = computed(() => getAccountFn.value(accountId.value));
+  const authCurrentAccount = useMapGetter('getCurrentAccount');
+  const canViewContactPhone = computed(() => {
+    if (currentAccount.value?.can_view_contact_phone === false) return false;
+    if (authCurrentAccount.value?.can_view_contact_phone === false) {
+      return false;
+    }
+    return true;
+  });
 
   /**
    * Generates an account-scoped URL.
@@ -66,6 +74,7 @@ export function useAccount() {
     accountId,
     route,
     currentAccount,
+    canViewContactPhone,
     accountScopedUrl,
     accountScopedRoute,
     isCloudFeatureEnabled,

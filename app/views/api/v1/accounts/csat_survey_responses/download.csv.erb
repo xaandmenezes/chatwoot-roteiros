@@ -12,6 +12,7 @@
   headers << I18n.t('reports.csat.headers.review_notes') if ChatwootApp.enterprise?
 -%>
 <%= CSVSafe.generate_line(headers) -%>
+<% can_view_phone = Contacts::PiiVisibility.current_user_can_view_phone? %>
 <% @csat_survey_responses.each do |csat_response| %>
 <% assigned_agent = csat_response.assigned_agent %>
 <% contact = csat_response.contact %>
@@ -21,9 +22,9 @@
     assigned_agent ? "#{assigned_agent.name} (#{assigned_agent.email})" : nil,
     csat_response.rating,
     csat_response.feedback_message.presence,
-    contact&.name.presence,
+    contact ? (can_view_phone ? contact.name.presence : Contacts::PiiRedactor.safe_name(contact.name, contact_id: contact.id, phone_number: contact.phone_number).presence) : nil,
     contact&.email.presence,
-    contact&.phone_number.presence,
+    can_view_phone ? contact&.phone_number.presence : nil,
     conversation ? app_account_conversation_url(account_id: Current.account.id, id: conversation.display_id) : nil,
     csat_response.created_at
   ]

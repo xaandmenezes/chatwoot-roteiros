@@ -1,4 +1,5 @@
 json.viari_enabled Viari::Configuration.for(resource)&.actor_for(Current.user).present? if Current.user.is_a?(User)
+json.can_view_contact_phone Contacts::PiiVisibility.can_view_phone?(user: Current.user, account: resource) if Current.user.is_a?(User)
 if Current.user.is_a?(User)
   psr_ai_settings = Psr::Ai::Settings.new(resource)
   json.psr_ai_composer_enabled psr_ai_settings.feature_configured_fast?('composer')
