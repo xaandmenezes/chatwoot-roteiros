@@ -79,8 +79,14 @@ const BASE_RESPONSE = {
       fallback_provider_id: '',
       fallback_model: '',
     },
+    recap: {
+      provider_id: '',
+      model: '',
+      fallback_provider_id: '',
+      fallback_model: '',
+    },
   },
-  features: ['composer', 'travel_dates', 'copilot'],
+  features: ['composer', 'travel_dates', 'copilot', 'recap'],
   provider_types: ['openai_compatible', 'openai', 'gemini', 'anthropic'],
   default_base_urls: {
     openai_compatible: '',
@@ -90,6 +96,8 @@ const BASE_RESPONSE = {
   },
   automation: {
     auto_travel_dates_enabled: false,
+    auto_recap_enabled: false,
+    recap_daily_account_limit: 150,
   },
 };
 
@@ -358,12 +366,18 @@ describe('PsrAiSettings', () => {
     const [, sentPayload] = axiosMock.patch.mock.calls[0];
     expect(sentPayload.automation).toEqual({
       auto_travel_dates_enabled: true,
+      auto_recap_enabled: false,
+      recap_daily_account_limit: 150,
     });
 
     axiosMock.get.mockResolvedValue({
       data: {
         ...BASE_RESPONSE,
-        automation: { auto_travel_dates_enabled: true },
+        automation: {
+          auto_travel_dates_enabled: true,
+          auto_recap_enabled: false,
+          recap_daily_account_limit: 150,
+        },
       },
     });
     const enWrapper = mountSettings('en');
@@ -384,6 +398,94 @@ describe('PsrAiSettings', () => {
     const [, secondPayload] = axiosMock.patch.mock.calls[1];
     expect(secondPayload.automation).toEqual({
       auto_travel_dates_enabled: false,
+      auto_recap_enabled: false,
+      recap_daily_account_limit: 150,
     });
+  });
+
+  it('configures recap routing, auto_recap_enabled toggle, and recap_daily_account_limit in pt_BR and en', async () => {
+    const responseWithoutAutomation = { ...BASE_RESPONSE };
+    delete responseWithoutAutomation.automation;
+
+    axiosMock.get.mockResolvedValue({ data: responseWithoutAutomation });
+    axiosMock.patch.mockImplementation(async (_url, payload) => ({
+      data: {
+        ...BASE_RESPONSE,
+        routing: payload.routing,
+        automation: payload.automation,
+      },
+    }));
+
+    const ptWrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    const composerCard = ptWrapper.get('[data-testid="routing-composer"]');
+    expect(composerCard.text()).not.toContain('resumir conversa');
+
+    const recapCard = ptWrapper.get('[data-testid="routing-recap"]');
+    expect(recapCard.text()).toContain('Recap da conversa');
+    expect(recapCard.text()).toContain('Recap automático de conversas');
+    expect(recapCard.text()).toContain(
+      'Limite diário de Recaps automáticos (conta)'
+    );
+
+    const recapToggle = recapCard.get('[data-testid="auto-recap-toggle"]');
+    expect(recapToggle.attributes('aria-checked')).toBe('false');
+
+    const limitInput = recapCard.get('[data-testid="recap-daily-limit-input"]');
+    expect(limitInput.element.value).toBe('150');
+    expect(limitInput.attributes('min')).toBe('1');
+    expect(limitInput.attributes('max')).toBe('5000');
+
+    await recapCard
+      .get('[data-testid="routing-recap-primary"]')
+      .setValue('11111111-1111-4111-8111-111111111111');
+    await recapToggle.trigger('click');
+    await limitInput.setValue('250');
+
+    await ptWrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    const [, sentPayload] = axiosMock.patch.mock.calls[0];
+    expect(sentPayload.routing.recap.provider_id).toBe(
+      '11111111-1111-4111-8111-111111111111'
+    );
+    expect(sentPayload.automation).toEqual({
+      auto_travel_dates_enabled: false,
+      auto_recap_enabled: true,
+      recap_daily_account_limit: 250,
+    });
+
+    axiosMock.get.mockResolvedValue({
+      data: {
+        ...BASE_RESPONSE,
+        automation: {
+          auto_travel_dates_enabled: false,
+          auto_recap_enabled: true,
+          recap_daily_account_limit: 300,
+        },
+      },
+    });
+    const enWrapper = mountSettings('en');
+    await flushPromises();
+
+    expect(
+      enWrapper.get('[data-testid="routing-composer"]').text()
+    ).not.toContain('conversation summaries');
+
+    const enRecapCard = enWrapper.get('[data-testid="routing-recap"]');
+    expect(enRecapCard.text()).toContain('Conversation recap');
+    expect(enRecapCard.text()).toContain('Automatic conversation recap');
+    expect(enRecapCard.text()).toContain(
+      'Daily automatic recap limit (account)'
+    );
+    expect(
+      enRecapCard
+        .get('[data-testid="auto-recap-toggle"]')
+        .attributes('aria-checked')
+    ).toBe('true');
+    expect(
+      enRecapCard.get('[data-testid="recap-daily-limit-input"]').element.value
+    ).toBe('300');
   });
 });

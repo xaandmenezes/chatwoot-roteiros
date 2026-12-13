@@ -28,6 +28,7 @@ import LinearSetupCTA from 'dashboard/components/widgets/conversation/linear/Lin
 import StripeCustomer from 'dashboard/components/widgets/conversation/StripeCustomer.vue';
 import ScheduledMessagesPanel from 'dashboard/components/widgets/conversation/ScheduledMessages/ScheduledMessagesPanel.vue';
 import SalesTasksPanel from 'dashboard/components/widgets/conversation/SalesTasks/SalesTasksPanel.vue';
+import PsrConversationRecapCard from 'dashboard/components-next/Conversation/PsrConversationRecapCard.vue';
 
 const props = defineProps({
   conversationId: {
@@ -214,6 +215,10 @@ onMounted(() => {
       :contact="contact"
       :channel-type="channelType"
       :conversation-id="conversationId"
+    />
+    <PsrConversationRecapCard
+      :conversation-id="conversationId"
+      :contact="contact"
     />
     <div class="px-2 pb-8 list-group">
       <Draggable
