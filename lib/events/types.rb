@@ -86,4 +86,7 @@ module Events::Types
   SCHEDULED_MESSAGE_DELETED = 'scheduled_message.deleted'
   RECURRING_SCHEDULED_MESSAGE_CREATED = 'recurring_scheduled_message.created'
   RECURRING_SCHEDULED_MESSAGE_UPDATED = 'recurring_scheduled_message.updated'
+
+  # psr recap events
+  PSR_RECAP_UPDATED = 'psr_recap.updated'
 end

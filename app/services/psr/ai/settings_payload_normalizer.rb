@@ -156,9 +156,38 @@ class Psr::Ai::SettingsPayloadNormalizer
 
   def normalize_automation(raw)
     automation = @existing_automation.dup
-    return automation unless raw.is_a?(Hash) && raw.key?('auto_travel_dates_enabled')
+    return automation unless raw.is_a?(Hash)
 
-    automation['auto_travel_dates_enabled'] = ActiveModel::Type::Boolean.new.cast(raw['auto_travel_dates_enabled']) == true
+    cast_boolean_automation!(automation, raw, 'auto_travel_dates_enabled')
+    cast_boolean_automation!(automation, raw, 'auto_recap_enabled')
+    if raw.key?('recap_daily_account_limit')
+      automation['recap_daily_account_limit'] = validate_recap_daily_limit!(raw['recap_daily_account_limit'])
+    end
     automation
+  end
+
+  def cast_boolean_automation!(automation, raw, key)
+    return unless raw.key?(key)
+
+    automation[key] = ActiveModel::Type::Boolean.new.cast(raw[key]) == true
+  end
+
+  def validate_recap_daily_limit!(raw_value)
+    parsed = parse_strict_integer(raw_value)
+    min = Psr::Ai::Settings::MIN_RECAP_DAILY_ACCOUNT_LIMIT
+    max = Psr::Ai::Settings::MAX_RECAP_DAILY_ACCOUNT_LIMIT
+    return parsed if parsed&.between?(min, max)
+
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.invalid_recap_daily_account_limit', min: min, max: max)
+  end
+
+  def parse_strict_integer(value)
+    return value if value.is_a?(Integer)
+    return unless value.is_a?(String)
+
+    trimmed = value.strip
+    return unless /\A-?\d+\z/.match?(trimmed)
+
+    Integer(trimmed, 10, exception: false)
   end
 end
