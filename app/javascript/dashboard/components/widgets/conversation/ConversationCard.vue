@@ -20,6 +20,7 @@ const props = defineProps({
   currentContact: { type: Object, required: true },
   assignee: { type: Object, default: () => ({}) },
   inbox: { type: Object, default: () => ({}) },
+  funnelStage: { type: Object, default: null },
   selected: { type: Boolean, default: false },
   isActiveChat: { type: Boolean, default: false },
   showAssignee: { type: Boolean, default: false },
@@ -72,14 +73,16 @@ const leadTemperature = computed(() =>
   normalizeLeadTemperature(props.chat?.custom_attributes?.temperatura_lead)
 );
 
+const resolvedFunnelStage = computed(
+  () => props.funnelStage || props.chat?.psr_funnel_stage || null
+);
+
 const hasLabels = computed(() => {
   return props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0;
 });
 
-const showLabelsSection = computed(() => {
-  return (
-    hasLabels.value || hasSlaPolicyId.value || Boolean(leadTemperature.value)
-  );
+const showCommercialMetaSection = computed(() => {
+  return Boolean(leadTemperature.value || resolvedFunnelStage.value);
 });
 
 const messagePreviewClass = computed(() => {
@@ -256,9 +259,21 @@ watch(
           class="ltr:ml-auto rtl:mr-auto mt-1"
         />
       </div>
+      <ConversationLabels
+        v-if="hasLabels || hasSlaPolicyId"
+        :key="chat.id"
+        :conversation-labels="chat.labels"
+        :contact-labels="chat.contact_labels"
+        class="mt-0.5 mx-2 mb-0"
+      >
+        <template v-if="hasSlaPolicyId" #before>
+          <SLACardLabel :chat="chat" class="ltr:mr-1 rtl:ml-1" />
+        </template>
+      </ConversationLabels>
       <div
-        v-if="showLabelsSection"
-        class="flex items-center flex-wrap gap-1.5 mt-0.5 mx-2 mb-0 min-w-0"
+        v-if="showCommercialMetaSection"
+        data-testid="conversation-card-commercial-meta"
+        class="flex items-center flex-wrap gap-1.5 mt-1 mx-2 mb-0 min-w-0"
       >
         <LeadTemperatureBadge
           v-if="leadTemperature"
@@ -266,17 +281,19 @@ watch(
           compact
           class="shrink-0"
         />
-        <ConversationLabels
-          v-if="hasLabels || hasSlaPolicyId"
-          :key="chat.id"
-          :conversation-labels="chat.labels"
-          :contact-labels="chat.contact_labels"
-          class="min-w-0 flex-1"
+        <span
+          v-if="resolvedFunnelStage"
+          data-testid="conversation-card-funnel-stage"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-n-weak bg-n-solid-2 text-[10px] font-medium leading-3 text-n-slate-12 max-w-[140px] shrink-0"
         >
-          <template v-if="hasSlaPolicyId" #before>
-            <SLACardLabel :chat="chat" class="ltr:mr-1 rtl:ml-1" />
-          </template>
-        </ConversationLabels>
+          <span
+            class="size-1.5 rounded-full shrink-0"
+            :style="{
+              backgroundColor: resolvedFunnelStage.color || '#3B82F6',
+            }"
+          />
+          <span class="truncate">{{ resolvedFunnelStage.name }}</span>
+        </span>
       </div>
     </div>
   </div>

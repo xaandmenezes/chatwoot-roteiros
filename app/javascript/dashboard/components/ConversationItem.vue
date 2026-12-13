@@ -58,6 +58,11 @@ const accountId = useMapGetter('getCurrentAccountId');
 
 const chatMetadata = computed(() => props.source.meta || {});
 const assignee = computed(() => chatMetadata.value.assignee || {});
+const funnelStage = computed(() => {
+  const stageId = props.source?.psr_funnel_stage_id;
+  if (!stageId) return null;
+  return store.getters['commercialKanban/getStageById']?.(stageId) || null;
+});
 const senderId = computed(() => chatMetadata.value.sender?.id);
 
 const currentContact = computed(() =>
@@ -186,6 +191,7 @@ const onDeleteConversation = () => {
     :current-contact="currentContact"
     :assignee="assignee"
     :inbox="inbox"
+    :funnel-stage="funnelStage"
     :selected="isConversationSelected(source.id)"
     :is-active-chat="isActiveChat"
     :show-assignee="showAssigneeForExpandedCard"
@@ -204,6 +210,7 @@ const onDeleteConversation = () => {
     :current-contact="currentContact"
     :assignee="assignee"
     :inbox="inbox"
+    :funnel-stage="funnelStage"
     :selected="isConversationSelected(source.id)"
     :is-active-chat="isActiveChat"
     :show-assignee="showAssignee"
