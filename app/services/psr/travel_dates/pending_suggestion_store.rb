@@ -11,10 +11,10 @@ class Psr::TravelDates::PendingSuggestionStore
 
   def self.save!(conversation, extraction:, update_result:)
     payload = build_payload(conversation, extraction: extraction, update_result: update_result)
-    conversation.with_lock do
-      attrs = (conversation.additional_attributes || {}).deep_dup
+    with_locked_conversation(conversation) do |locked|
+      attrs = (locked.additional_attributes || {}).deep_dup
       attrs[ATTR_KEY] = payload
-      conversation.update!(additional_attributes: attrs)
+      locked.update!(additional_attributes: attrs)
     end
     payload
   end
@@ -22,15 +22,22 @@ class Psr::TravelDates::PendingSuggestionStore
   def self.clear!(conversation)
     return false unless conversation
 
-    conversation.with_lock do
-      attrs = conversation.additional_attributes
-      return false unless attrs.is_a?(Hash) && attrs.key?(ATTR_KEY)
+    cleared = false
+    with_locked_conversation(conversation) do |locked|
+      attrs = locked.additional_attributes
+      next unless attrs.is_a?(Hash) && attrs.key?(ATTR_KEY)
 
       updated = attrs.deep_dup
       updated.delete(ATTR_KEY)
-      conversation.update!(additional_attributes: updated)
-      true
+      locked.update!(additional_attributes: updated)
+      cleared = true
     end
+    cleared
+  end
+
+  def self.with_locked_conversation(conversation)
+    locked = Conversation.find(conversation.id)
+    locked.with_lock { yield locked }
   end
 
   def self.build_payload(conversation, extraction:, update_result:)
@@ -74,5 +81,5 @@ class Psr::TravelDates::PendingSuggestionStore
     }
   end
 
-  private_class_method :build_payload, :incoherent_update?, :serialize_conflicts, :serialize_existing
+  private_class_method :with_locked_conversation, :build_payload, :incoherent_update?, :serialize_conflicts, :serialize_existing
 end
