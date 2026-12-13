@@ -605,4 +605,39 @@ describe('ActionCableConnector - Copilot Tests', () => {
       );
     });
   });
+
+  describe('psr_recap.updated', () => {
+    it('registers the psr_recap.updated event handler', () => {
+      expect(actionCable.events['psr_recap.updated']).toBe(
+        actionCable.onPsrRecapUpdated
+      );
+    });
+
+    it('dispatches psrRecap/upsert for the active account and ignores foreign accounts', () => {
+      const recapData = {
+        account_id: 1,
+        conversation_id: 71,
+        summary_text: 'Cliente busca passeio para Arraial em janeiro.',
+        status: 'idle',
+        generated_at: '2026-12-13T22:10:00Z',
+        last_message_id: 9821,
+        last_error: null,
+      };
+
+      actionCable.onReceived({
+        event: 'psr_recap.updated',
+        data: { ...recapData, account_id: 99 },
+      });
+      expect(mockDispatch).not.toHaveBeenCalledWith(
+        'psrRecap/upsert',
+        expect.anything()
+      );
+
+      actionCable.onReceived({
+        event: 'psr_recap.updated',
+        data: recapData,
+      });
+      expect(mockDispatch).toHaveBeenCalledWith('psrRecap/upsert', recapData);
+    });
+  });
 });

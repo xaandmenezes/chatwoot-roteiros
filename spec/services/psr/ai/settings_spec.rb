@@ -324,30 +324,79 @@ RSpec.describe Psr::Ai::Settings do
   end
 
   describe '#auto_travel_dates_enabled? and automation persistence' do
-    it 'falls back to ENV when automation key is absent and respects explicit false over ENV true' do
-      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
+    it 'falls back to ENV defaults when automation keys are absent' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil, PSR_AI_AUTO_RECAP_ENABLED: nil) do
         expect(settings.auto_travel_dates_enabled?).to be(false)
-        expect(settings.public_settings['automation']).to eq('auto_travel_dates_enabled' => false)
-      end
-
-      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
-        expect(settings.auto_travel_dates_enabled?).to be(true)
-
-        saved = settings.save(providers: [], routing: {}, automation: { auto_travel_dates_enabled: false })
-        expect(saved['automation']).to eq('auto_travel_dates_enabled' => false)
-        expect(settings.auto_travel_dates_enabled?).to be(false)
+        expect(settings.auto_recap_enabled?).to be(false)
+        expect(settings.recap_daily_account_limit).to eq(150)
+        expect(settings.public_settings['automation']).to eq(
+          'auto_travel_dates_enabled' => false,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 150
+        )
       end
     end
 
-    it 'persists explicit true and preserves stored automation when omitted from later saves' do
-      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
-        saved = settings.save(providers: [], routing: {}, automation: { auto_travel_dates_enabled: true })
-        expect(saved['automation']).to eq('auto_travel_dates_enabled' => true)
+    it 'respects explicit stored false over ENV true fallbacks' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true', PSR_AI_AUTO_RECAP_ENABLED: 'true') do
         expect(settings.auto_travel_dates_enabled?).to be(true)
+        expect(settings.auto_recap_enabled?).to be(true)
+
+        saved = settings.save(
+          providers: [],
+          routing: {},
+          automation: { auto_travel_dates_enabled: false, auto_recap_enabled: false }
+        )
+        expect(saved['automation']).to eq(
+          'auto_travel_dates_enabled' => false,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 150
+        )
+        expect(settings.auto_travel_dates_enabled?).to be(false)
+        expect(settings.auto_recap_enabled?).to be(false)
+      end
+    end
+
+    it 'persists explicit automation values and preserves omitted automation keys across saves' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil, PSR_AI_AUTO_RECAP_ENABLED: nil) do
+        saved = settings.save(
+          providers: [],
+          routing: {},
+          automation: { auto_travel_dates_enabled: true, auto_recap_enabled: true, recap_daily_account_limit: 300 }
+        )
+        expect(saved['automation']).to eq(
+          'auto_travel_dates_enabled' => true,
+          'auto_recap_enabled' => true,
+          'recap_daily_account_limit' => 300
+        )
+
+        partial_saved = settings.save(providers: [], routing: {}, automation: { auto_recap_enabled: false })
+        expect(partial_saved['automation']).to eq(
+          'auto_travel_dates_enabled' => true,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 300
+        )
 
         legacy_saved = settings.save(providers: [], routing: {})
-        expect(legacy_saved['automation']).to eq('auto_travel_dates_enabled' => true)
-        expect(settings.auto_travel_dates_enabled?).to be(true)
+        expect(legacy_saved['automation']).to eq(
+          'auto_travel_dates_enabled' => true,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 300
+        )
+      end
+    end
+
+    it 'validates recap_daily_account_limit bounds with localized error messages' do
+      [0, -1, 5001, 'abc', '', 12.5, nil].each do |invalid_limit|
+        expect do
+          settings.save(providers: [], routing: {}, automation: { recap_daily_account_limit: invalid_limit })
+        end.to raise_error(described_class::ValidationError, /between 1 and 5000/)
+      end
+
+      I18n.with_locale(:pt_BR) do
+        expect do
+          settings.save(providers: [], routing: {}, automation: { recap_daily_account_limit: 9999 })
+        end.to raise_error(described_class::ValidationError, /entre 1 e 5000/)
       end
     end
   end

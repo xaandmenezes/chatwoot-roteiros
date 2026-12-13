@@ -160,6 +160,13 @@ class ActionCableListener < BaseListener
     broadcast(account, [user.pubsub_token], CONVERSATION_MENTIONED, conversation.push_event_data, conversation: conversation)
   end
 
+  def psr_recap_updated(event)
+    conv, recap = event.data.values_at(:conversation, :recap)
+    return unless conv && recap
+
+    broadcast(conv.account, inbox_user_tokens(conv), PSR_RECAP_UPDATED, Psr::Recap::PayloadBuilder.broadcast(conv, recap), conversation: conv)
+  end
+
   private
 
   def account_token(account)

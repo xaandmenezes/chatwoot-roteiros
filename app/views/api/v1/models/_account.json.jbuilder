@@ -5,6 +5,8 @@ if Current.user.is_a?(User)
   json.psr_ai_composer_enabled psr_ai_settings.feature_configured_fast?('composer')
   json.psr_ai_travel_dates_enabled psr_ai_settings.feature_configured_fast?('travel_dates')
   json.psr_ai_copilot_enabled psr_ai_settings.feature_configured_fast?('copilot')
+  json.psr_ai_recap_enabled psr_ai_settings.feature_configured_fast?('recap')
+  json.psr_ai_auto_recap_enabled psr_ai_settings.auto_recap_enabled?
 end
 json.settings resource.settings
 json.reporting_timezone ActiveSupport::TimeZone[resource.reporting_timezone].tzinfo.name if resource.reporting_timezone.present?

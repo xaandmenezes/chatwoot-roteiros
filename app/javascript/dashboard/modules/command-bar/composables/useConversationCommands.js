@@ -72,14 +72,6 @@ const AI_REPLY_OPTIONS = [
   },
 ];
 
-const AI_SUMMARY_OPTIONS = [
-  {
-    key: 'summarize',
-    title: 'INTEGRATION_SETTINGS.OPEN_AI.OPTIONS.SUMMARIZE',
-    icon: 'i-lucide-text',
-  },
-];
-
 const AI_DRAFT_OPTIONS = [
   {
     key: 'confident',
@@ -275,10 +267,10 @@ export function useConversationCommands() {
   const aiAssistCommands = computed(() => {
     let options = AI_DRAFT_OPTIONS;
     if (!draftMessage.value) {
-      options =
-        replyMode.value === REPLY_EDITOR_MODES.REPLY
-          ? AI_REPLY_OPTIONS
-          : AI_SUMMARY_OPTIONS;
+      if (replyMode.value !== REPLY_EDITOR_MODES.REPLY) {
+        return [];
+      }
+      options = AI_REPLY_OPTIONS;
     }
     return page(
       'ai_assist',

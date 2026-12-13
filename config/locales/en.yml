@@ -1420,3 +1420,4 @@ en:
       fallback_same_as_primary: 'Fallback provider and model must differ from primary'
       referenced_provider_not_found: 'Referenced provider does not exist'
       model_name_too_long: 'Model name is too long'
+      invalid_recap_daily_account_limit: 'Daily recap limit must be an integer between %{min} and %{max}'

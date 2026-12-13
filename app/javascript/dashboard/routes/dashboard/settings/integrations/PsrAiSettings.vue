@@ -9,7 +9,10 @@ import Switch from 'dashboard/components-next/switch/Switch.vue';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 
-const FEATURE_KEYS = ['composer', 'travel_dates', 'copilot'];
+const FEATURE_KEYS = ['composer', 'travel_dates', 'copilot', 'recap'];
+const DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT = 150;
+const MIN_RECAP_DAILY_ACCOUNT_LIMIT = 1;
+const MAX_RECAP_DAILY_ACCOUNT_LIMIT = 5000;
 const DEFAULT_PROVIDER_TYPES = [
   'openai_compatible',
   'openai',
@@ -54,9 +57,17 @@ const routing = reactive({
     fallback_provider_id: '',
     fallback_model: '',
   },
+  recap: {
+    provider_id: '',
+    model: '',
+    fallback_provider_id: '',
+    fallback_model: '',
+  },
 });
 const automation = reactive({
   auto_travel_dates_enabled: false,
+  auto_recap_enabled: false,
+  recap_daily_account_limit: DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT,
 });
 
 const initialLoading = ref(true);
@@ -97,6 +108,10 @@ const featureCopy = computed(() => ({
   copilot: {
     title: t('PSR_AI.FEATURES.copilot.TITLE'),
     description: t('PSR_AI.FEATURES.copilot.DESCRIPTION'),
+  },
+  recap: {
+    title: t('PSR_AI.FEATURES.recap.TITLE'),
+    description: t('PSR_AI.FEATURES.recap.DESCRIPTION'),
   },
 }));
 
@@ -142,6 +157,14 @@ const applyLoadedSettings = data => {
   automation.auto_travel_dates_enabled = Boolean(
     data.automation?.auto_travel_dates_enabled
   );
+  automation.auto_recap_enabled = Boolean(data.automation?.auto_recap_enabled);
+  const rawDailyLimit = Number(data.automation?.recap_daily_account_limit);
+  automation.recap_daily_account_limit =
+    Number.isInteger(rawDailyLimit) &&
+    rawDailyLimit >= MIN_RECAP_DAILY_ACCOUNT_LIMIT &&
+    rawDailyLimit <= MAX_RECAP_DAILY_ACCOUNT_LIMIT
+      ? rawDailyLimit
+      : DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT;
 };
 
 const loadSettings = async () => {
@@ -324,6 +347,8 @@ const saveSettings = async () => {
     ),
     automation: {
       auto_travel_dates_enabled: Boolean(automation.auto_travel_dates_enabled),
+      auto_recap_enabled: Boolean(automation.auto_recap_enabled),
+      recap_daily_account_limit: Number(automation.recap_daily_account_limit),
     },
   };
 
@@ -738,6 +763,55 @@ onMounted(loadSettings);
                   class="mt-0.5 shrink-0"
                 />
               </div>
+            </div>
+
+            <div
+              v-else-if="feature === 'recap'"
+              data-testid="recap-automation-section"
+              class="flex flex-col gap-3 border-t border-n-weak pt-3"
+            >
+              <span
+                class="text-[11px] font-semibold uppercase tracking-wide text-n-slate-10"
+              >
+                {{ t('PSR_AI.AUTOMATION.TITLE') }}
+              </span>
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex flex-col gap-0.5">
+                  <span
+                    id="auto-recap-label"
+                    class="text-xs font-semibold text-n-slate-12"
+                  >
+                    {{ t('PSR_AI.AUTOMATION.AUTO_RECAP_TITLE') }}
+                  </span>
+                  <p class="m-0 text-xs text-n-slate-11">
+                    {{ t('PSR_AI.AUTOMATION.AUTO_RECAP_DESCRIPTION') }}
+                  </p>
+                </div>
+                <Switch
+                  v-model="automation.auto_recap_enabled"
+                  data-testid="auto-recap-toggle"
+                  aria-labelledby="auto-recap-label"
+                  class="mt-0.5 shrink-0"
+                />
+              </div>
+              <label class="flex flex-col gap-1 sm:max-w-xs">
+                <span class="text-xs font-medium text-n-slate-12">
+                  {{ t('PSR_AI.AUTOMATION.RECAP_DAILY_LIMIT_TITLE') }}
+                </span>
+                <input
+                  v-model.number="automation.recap_daily_account_limit"
+                  type="number"
+                  :min="MIN_RECAP_DAILY_ACCOUNT_LIMIT"
+                  :max="MAX_RECAP_DAILY_ACCOUNT_LIMIT"
+                  step="1"
+                  required
+                  data-testid="recap-daily-limit-input"
+                  class="h-9 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
+                />
+                <span class="text-xs text-n-slate-11">
+                  {{ t('PSR_AI.AUTOMATION.RECAP_DAILY_LIMIT_DESCRIPTION') }}
+                </span>
+              </label>
             </div>
           </div>
         </section>

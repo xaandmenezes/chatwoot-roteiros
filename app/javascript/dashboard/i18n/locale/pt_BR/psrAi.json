@@ -53,7 +53,7 @@
     "FEATURES": {
       "composer": {
         "TITLE": "Compositor com IA",
-        "DESCRIPTION": "Sugerir resposta, resumir conversa, reescrever textos e refinamentos."
+        "DESCRIPTION": "Sugerir resposta, reescrever textos, ajustar tom e refinamentos."
       },
       "travel_dates": {
         "TITLE": "Datas de viagem e interesses",
@@ -62,12 +62,20 @@
       "copilot": {
         "TITLE": "Copilot lateral PSR",
         "DESCRIPTION": "Assistente na barra lateral com contexto da conversa, áudios Whisper e Viari."
+      },
+      "recap": {
+        "TITLE": "Recap da conversa",
+        "DESCRIPTION": "Resumo automático e sob demanda exibido de forma compacta na barra lateral da conversa."
       }
     },
     "AUTOMATION": {
       "TITLE": "Automações",
       "AUTO_TRAVEL_DATES_TITLE": "Extração automática de datas de viagem",
-      "AUTO_TRAVEL_DATES_DESCRIPTION": "Extrai automaticamente data de chegada e fim da viagem quando a mensagem do cliente passa pelo filtro heurístico de custo zero. Datas preenchidas manualmente ou vindas do Viari são sempre preservadas e exibidas como sugestão de remarcação em 1 clique em caso de conflito."
+      "AUTO_TRAVEL_DATES_DESCRIPTION": "Extrai automaticamente data de chegada e fim da viagem quando a mensagem do cliente passa pelo filtro heurístico de custo zero. Datas preenchidas manualmente ou vindas do Viari são sempre preservadas e exibidas como sugestão de remarcação em 1 clique em caso de conflito.",
+      "AUTO_RECAP_TITLE": "Recap automático de conversas",
+      "AUTO_RECAP_DESCRIPTION": "Gera e atualiza incrementalmente o Recap em conversas ativas que passam pelos filtros de custo zero (profundidade mínima, cooldown e limites diários).",
+      "RECAP_DAILY_LIMIT_TITLE": "Limite diário de Recaps automáticos (conta)",
+      "RECAP_DAILY_LIMIT_DESCRIPTION": "Quantidade máxima de gerações automáticas de Recap por dia nesta conta (1 a 5000). Atualizações manuais não consomem esse limite."
     }
   }
 }

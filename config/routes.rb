@@ -313,6 +313,9 @@ Rails.application.routes.draw do
                 delete 'threads/:thread_id', action: :destroy_thread
                 post :private_note, action: :create_private_note
               end
+              resource :psr_recap, only: [:show], controller: :psr_recap do
+                post :refresh
+              end
             end
             member do
               post :mute

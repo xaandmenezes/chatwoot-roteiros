@@ -1,0 +1,119 @@
+require 'rails_helper'
+
+RSpec.describe Psr::Recap::GeneratorService do
+  let(:account) { create(:account) }
+  let(:inbox) { create(:channel_api, account: account).inbox }
+  let(:contact) do
+    create(
+      :contact,
+      account: account,
+      name: '+55 73 99999-8888',
+      phone_number: '+5573999998888',
+      email: 'cliente.secreto@example.com',
+      custom_attributes: {
+        'data_de_chegada' => '2026-12-24T12:00:00.000Z',
+        'fim_da_viagem' => '2026-12-31T12:00:00.000Z'
+      }
+    )
+  end
+  let(:agent) { create(:user, account: account, role: :agent) }
+  let(:stage) { Psr::FunnelStage.create!(account: account, name: 'Orçamento', slug: 'orcamento', role: 'open_quote', position: 1) }
+  let(:conversation) do
+    create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      contact: contact,
+      psr_funnel_stage: stage,
+      custom_attributes: { 'temperatura_lead' => 'quente' }
+    )
+  end
+  let(:ai_client) { instance_double(Psr::Ai::Client, configured?: true) }
+
+  describe '#call' do
+    it 'generates a full recap without leaking contact phone or email to the LLM prompt' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Queremos passeio privativo para Trancoso em casal.')
+      last_msg = create(:message, account: account, inbox: inbox, conversation: conversation, sender: agent,
+                                  message_type: :outgoing, content: 'Orçamento enviado para 26/12, aguardando confirmação.')
+
+      captured_prompt = nil
+      allow(ai_client).to receive(:chat) do |args|
+        captured_prompt = args
+        {
+          content: "```json\n{\"changed\":true,\"summary\":\"Casal busca passeio privativo para Trancoso (24/12 a 31/12).\"}\n```",
+          provider_id: 'prov-1',
+          model: 'gpt-4.1-mini',
+          usage: { input_tokens: 120, output_tokens: 45 }
+        }
+      end
+
+      result = described_class.new(conversation: conversation, mode: :full, client: ai_client).call
+
+      expect(captured_prompt[:system]).to include('NUNCA inclua números de telefone')
+      expect(captured_prompt[:messages].first[:content]).to include('Orçamento', 'quente', '2026-12-24', '2026-12-31')
+      expect(captured_prompt[:messages].first[:content]).not_to include('99999-8888', '5573999998888', 'cliente.secreto@example.com')
+      expect(result).to include(
+        changed: true,
+        summary: 'Casal busca passeio privativo para Trancoso (24/12 a 31/12).',
+        latest_message_id: last_msg.id,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini'
+      )
+    end
+
+    it 'passes only messages after last_message_id and the previous summary in incremental mode' do
+      old_msg = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                 message_type: :incoming, content: 'Mensagem antiga que já foi resumida.')
+      new_msg = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                 message_type: :incoming, content: 'Fechamos Trancoso e incluímos Caraíva no roteiro.')
+      recap = Psr::ConversationRecap.create!(
+        conversation: conversation,
+        summary_text: 'Casal interessado em Trancoso.',
+        last_message_id: old_msg.id
+      )
+
+      captured_user_prompt = nil
+      allow(ai_client).to receive(:chat) do |args|
+        captured_user_prompt = args[:messages].first[:content]
+        {
+          content: { 'changed' => true, 'summary' => 'Casal fechou Trancoso e incluiu Caraíva no roteiro.' },
+          provider_id: 'prov-1',
+          model: 'gpt-4.1-mini',
+          usage: {}
+        }
+      end
+
+      result = described_class.new(conversation: conversation, recap: recap, mode: :incremental, client: ai_client).call
+
+      expect(captured_user_prompt).to include('Recap anterior:', 'Casal interessado em Trancoso.', 'Caraíva')
+      expect(captured_user_prompt).not_to include('Mensagem antiga que já foi resumida.')
+      expect(result[:changed]).to be(true)
+      expect(result[:mode]).to eq(:incremental)
+      expect(result[:latest_message_id]).to eq(new_msg.id)
+    end
+
+    it 'truncates overly long summaries safely to 500 characters' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Quero orçamento detalhado de vários passeios.')
+      allow(ai_client).to receive(:chat).and_return(
+        content: { 'changed' => true, 'summary' => 'A' * 700 },
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      result = described_class.new(conversation: conversation, mode: :full, client: ai_client).call
+      expect(result[:summary].length).to eq(500)
+    end
+
+    it 'raises NotConfiguredError when no AI provider is configured for recap' do
+      unconfigured_client = instance_double(Psr::Ai::Client, configured?: false)
+
+      expect do
+        described_class.new(conversation: conversation, client: unconfigured_client).call
+      end.to raise_error(Psr::Ai::Client::NotConfiguredError)
+    end
+  end
+end

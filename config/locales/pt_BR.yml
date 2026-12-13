@@ -1248,3 +1248,4 @@ pt_BR:
       fallback_same_as_primary: 'O provedor ou modelo de fallback deve ser diferente do principal'
       referenced_provider_not_found: 'O provedor referenciado não existe'
       model_name_too_long: 'O nome do modelo é muito longo'
+      invalid_recap_daily_account_limit: 'O limite diário de recaps deve ser um número inteiro entre %{min} e %{max}'

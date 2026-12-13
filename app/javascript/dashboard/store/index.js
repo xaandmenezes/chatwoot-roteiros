@@ -66,6 +66,7 @@ import captainScenarios from './captain/scenarios';
 import captainTools from './captain/tools';
 import captainCustomTools from './captain/customTools';
 import commercialKanban from './modules/commercialKanban';
+import psrRecap from './modules/psrRecap';
 import salesTasks from './modules/salesTasks';
 
 const plugins = [];
@@ -138,6 +139,7 @@ export default createStore({
     captainTools,
     captainCustomTools,
     commercialKanban,
+    psrRecap,
     salesTasks,
   },
   plugins,

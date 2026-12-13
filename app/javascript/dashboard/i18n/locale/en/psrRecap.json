@@ -1,0 +1,20 @@
+{
+  "PSR_RECAP": {
+    "TITLE": "Recap",
+    "UPDATING": "Updating…",
+    "GENERATING": "Generating conversation summary…",
+    "EMPTY_HINT": "On-demand summary for this conversation.",
+    "GENERATE_BUTTON": "Generate summary",
+    "ERROR": "Could not generate the summary right now.",
+    "RETRY_BUTTON": "Try again",
+    "REFRESH_ARIA_LABEL": "Refresh recap",
+    "COLLAPSE_ARIA_LABEL": "Collapse recap",
+    "EXPAND_ARIA_LABEL": "Expand recap",
+    "TIME": {
+      "JUST_NOW": "just now",
+      "MINUTES_AGO": "{count}m ago",
+      "HOURS_AGO": "{count}h ago",
+      "DAYS_AGO": "{count}d ago"
+    }
+  }
+}

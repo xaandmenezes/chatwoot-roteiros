@@ -1,8 +1,11 @@
 <script>
-import { ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useKeyboardEvents } from 'dashboard/composables/useKeyboardEvents';
 import { useCaptain } from 'dashboard/composables/useCaptain';
 import { useTrack } from 'dashboard/composables';
+import { useMapGetter } from 'dashboard/composables/store';
+import { useConfig } from 'dashboard/composables/useConfig';
+import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import { vOnClickOutside } from '@vueuse/components';
 import { REPLY_EDITOR_MODES, CHAR_LENGTH_WARNING } from './constants';
 import { CAPTAIN_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
@@ -79,8 +82,39 @@ export default {
     };
 
     const { captainTasksEnabled } = useCaptain();
+    const { isEnterprise } = useConfig();
+    const currentAccountId = useMapGetter('getCurrentAccountId');
+    const getAccount = useMapGetter('accounts/getAccount');
+    const isFeatureEnabledonAccount = useMapGetter(
+      'accounts/isFeatureEnabledonAccount'
+    );
+
+    const isCopilotAvailable = computed(() =>
+      Boolean(
+        getAccount.value?.(currentAccountId.value)?.psr_ai_copilot_enabled ||
+          (isEnterprise &&
+            isFeatureEnabledonAccount.value?.(
+              currentAccountId.value,
+              FEATURE_FLAGS.CAPTAIN
+            ))
+      )
+    );
+
+    const showCopilotButton = computed(
+      () =>
+        props.mode !== REPLY_EDITOR_MODES.NOTE ||
+        props.hasContent ||
+        isCopilotAvailable.value
+    );
+
     const showCopilotMenu = ref(false);
     const copilotToggleRef = ref(null);
+
+    watch(showCopilotButton, isAvailable => {
+      if (!isAvailable) {
+        showCopilotMenu.value = false;
+      }
+    });
 
     const handleCopilotAction = (actionKey, data) => {
       emit('executeCopilotAction', actionKey, data || props.editorContent);
@@ -120,6 +154,7 @@ export default {
       handleNoteClick,
       REPLY_EDITOR_MODES,
       captainTasksEnabled,
+      showCopilotButton,
       handleCopilotAction,
       showCopilotMenu,
       copilotToggleRef,
@@ -168,7 +203,7 @@ export default {
       </div>
     </div>
     <div v-if="captainTasksEnabled" class="flex items-center gap-2">
-      <div class="relative">
+      <div v-if="showCopilotButton" class="relative">
         <NextButton
           ref="copilotToggleRef"
           ghost
