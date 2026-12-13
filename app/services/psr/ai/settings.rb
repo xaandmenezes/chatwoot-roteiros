@@ -16,6 +16,7 @@ class Psr::Ai::Settings
       'providers' => loaded.map(&:public_attributes),
       'unreadable_provider_ids' => unreadable_ids,
       'routing' => public_routing,
+      'automation' => public_automation,
       'features' => FEATURES,
       'provider_types' => Psr::Ai::ProviderConfig::PROVIDER_TYPES,
       'default_base_urls' => Psr::Ai::ProviderConfig::DEFAULT_BASE_URLS
@@ -61,11 +62,19 @@ class Psr::Ai::Settings
     candidate_ids.any? { |id| raw_provider_ready?(providers_by_id[id]) }
   end
 
+  def auto_travel_dates_enabled?
+    automation = raw_automation
+    return ActiveModel::Type::Boolean.new.cast(automation['auto_travel_dates_enabled']) == true if automation.key?('auto_travel_dates_enabled')
+
+    ENV[Psr::TravelDates::AutoTriggerService::ENABLED_ENV_KEY] == 'true'
+  end
+
   def save(input)
     normalized = Psr::Ai::SettingsPayloadNormalizer.new(
       encryptor: @encryptor,
       existing_providers: providers,
-      features: FEATURES
+      features: FEATURES,
+      existing_automation: raw_automation
     ).normalize(input)
 
     @account.with_lock do
@@ -88,6 +97,17 @@ class Psr::Ai::Settings
   def raw_routing
     routing = stored_data['routing']
     routing.is_a?(Hash) ? routing : {}
+  end
+
+  def raw_automation
+    automation = stored_data['automation']
+    automation.is_a?(Hash) ? automation : {}
+  end
+
+  def public_automation
+    {
+      'auto_travel_dates_enabled' => auto_travel_dates_enabled?
+    }
   end
 
   def public_routing

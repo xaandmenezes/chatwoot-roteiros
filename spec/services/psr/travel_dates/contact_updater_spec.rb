@@ -185,5 +185,68 @@ RSpec.describe Psr::TravelDates::ContactUpdater do
       expect(without_force).to include(status: :invalid, reason: :incoherent_dates)
       expect(contact.reload.custom_attributes).to eq('hotel' => 'Praia Resort', 'data_de_chegada' => '2026-12-24T12:00:00.000Z')
     end
+
+    it 'allows AI to overwrite AI-only dates when override_ai is true' do
+      updater = described_class.new(contact)
+      updater.update(dates: { data_de_chegada: '2027-01-10', fim_da_viagem: '2027-01-15' }, source: 'ai')
+
+      result = updater.update(
+        dates: { data_de_chegada: '2027-02-10', fim_da_viagem: '2027-02-15' },
+        source: 'ai',
+        force: false,
+        override_ai: true,
+        evidence: 'Remarcado para fevereiro'
+      )
+
+      contact.reload
+      expect(result[:status]).to eq(:updated)
+      expect(contact.custom_attributes['data_de_chegada']).to eq('2027-02-10T12:00:00.000Z')
+      expect(contact.custom_attributes['fim_da_viagem']).to eq('2027-02-15T12:00:00.000Z')
+    end
+
+    it 'still returns conflict when override_ai is true over manual or viari dates' do
+      updater = described_class.new(contact)
+      updater.update(dates: { data_de_chegada: '2027-01-10', fim_da_viagem: '2027-01-15' }, source: 'viari', force: true)
+
+      result = updater.update(
+        dates: { data_de_chegada: '2027-02-10', fim_da_viagem: '2027-02-15' },
+        source: 'ai',
+        force: false,
+        override_ai: true
+      )
+
+      expect(result[:status]).to eq(:conflict)
+      expect(result[:conflicts]).to have_key('data_de_chegada')
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq('2027-01-10T12:00:00.000Z')
+    end
+
+    it 'allows AI with override_ai and clear_conflicting to clear only AI-sourced opposite dates' do
+      updater = described_class.new(contact)
+      updater.update(dates: { data_de_chegada: '2027-01-10', fim_da_viagem: '2027-01-15' }, source: 'ai')
+
+      ai_cleared = updater.update(
+        dates: { data_de_chegada: '2027-02-01' },
+        source: 'ai',
+        force: false,
+        override_ai: true,
+        clear_conflicting: true
+      )
+
+      expect(ai_cleared[:status]).to eq(:updated)
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq('2027-02-01T12:00:00.000Z')
+      expect(contact.custom_attributes['fim_da_viagem']).to be_nil
+
+      updater.update(dates: { fim_da_viagem: '2027-02-10' }, source: 'manual', force: true)
+      blocked_manual = updater.update(
+        dates: { data_de_chegada: '2027-03-01' },
+        source: 'ai',
+        force: false,
+        override_ai: true,
+        clear_conflicting: true
+      )
+
+      expect(blocked_manual).to include(status: :invalid, reason: :incoherent_dates)
+      expect(contact.reload.custom_attributes['fim_da_viagem']).to eq('2027-02-10T12:00:00.000Z')
+    end
   end
 end

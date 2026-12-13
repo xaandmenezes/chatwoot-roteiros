@@ -105,6 +105,38 @@ RSpec.describe 'PSR AI settings API', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body['error']).to be_present
     end
+
+    it 'persists automation.auto_travel_dates_enabled and preserves it when omitted from PATCH' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
+        get path, headers: admin.create_new_auth_token
+        expect(response.parsed_body['automation']).to eq('auto_travel_dates_enabled' => false)
+
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: { providers: [], routing: {}, automation: { auto_travel_dates_enabled: true } },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq('auto_travel_dates_enabled' => true)
+
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: { providers: [], routing: {} },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq('auto_travel_dates_enabled' => true)
+      end
+    end
+
+    it 'persists explicit false automation setting even when ENV fallback is true' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: { providers: [], routing: {}, automation: { auto_travel_dates_enabled: false } },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq('auto_travel_dates_enabled' => false)
+      end
+    end
   end
 
   describe 'POST /test_connection' do
