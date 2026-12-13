@@ -1,7 +1,9 @@
+can_view_phone = Contacts::PiiVisibility.current_user_can_view_phone?(account: @conversation.account || Current.account)
 json.meta do
   json.labels @conversation.cached_label_list_array
   json.additional_attributes @conversation.additional_attributes
-  json.contact @conversation.contact.push_event_data
+  contact_data = @conversation.contact.push_event_data
+  json.contact can_view_phone ? contact_data : Contacts::PiiRedactor.redact_contact_hash(contact_data)
   json.assignee @conversation.assignee.push_event_data if @conversation.assignee.present?
   json.agent_last_seen_at @conversation.agent_last_seen_at
   json.assignee_last_seen_at @conversation.assignee_last_seen_at

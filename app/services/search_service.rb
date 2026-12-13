@@ -31,11 +31,11 @@ class SearchService
   end
 
   def filter_conversations
+    sql = Contacts::PiiRedactor.conversation_search_sql(can_view_phone: Contacts::PiiVisibility.can_view_phone?(user: current_user,
+                                                                                                                account: current_account))
     conversations_query = conversation_base_query
                           .joins('INNER JOIN contacts ON conversations.contact_id = contacts.id')
-                          .where("cast(conversations.display_id as text) ILIKE :search OR contacts.name ILIKE :search OR contacts.email
-                            ILIKE :search OR contacts.phone_number ILIKE :search OR contacts.identifier ILIKE :search
-                            OR conversations.additional_attributes->>'mail_subject' ILIKE :search", search: "%#{search_query}%")
+                          .where(sql, search: "%#{search_query}%")
 
     if current_account.feature_enabled?('advanced_search')
       conversations_query = apply_time_filter(conversations_query,
@@ -177,11 +177,9 @@ class SearchService
   end
 
   def filter_contacts
-    contacts_query = current_account.contacts.where(
-      "name ILIKE :search OR email ILIKE :search OR phone_number
-      ILIKE :search OR identifier ILIKE :search", search: "%#{search_query}%"
-    )
-
+    sql = Contacts::PiiRedactor.contact_search_sql(can_view_phone: Contacts::PiiVisibility.can_view_phone?(user: current_user,
+                                                                                                           account: current_account))
+    contacts_query = current_account.contacts.where(sql, search: "%#{search_query}%")
     contacts_query = apply_time_filter(contacts_query, 'last_activity_at') if current_account.feature_enabled?('advanced_search')
 
     @contacts = contacts_query.resolved_contacts(

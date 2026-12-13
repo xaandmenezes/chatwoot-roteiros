@@ -47,6 +47,7 @@ export default {
       description = '',
       name: title = '',
       allow_auto_assign: allowAutoAssign = true,
+      hide_contact_phone: hideContactPhone = false,
       icon = '',
       icon_color: iconColor = '',
     } = formData;
@@ -55,6 +56,7 @@ export default {
       description,
       title,
       allowAutoAssign,
+      hideContactPhone,
       icon,
       iconColor,
     });
@@ -84,6 +86,7 @@ export default {
         description: this.state.description,
         name: this.state.title,
         allow_auto_assign: this.state.allowAutoAssign,
+        hide_contact_phone: this.state.hideContactPhone,
         icon: this.state.icon,
         icon_color: this.state.iconColor,
       });
@@ -164,6 +167,21 @@ export default {
         <label for="conversation_creation">
           {{ $t('TEAMS_SETTINGS.FORM.AUTO_ASSIGN.LABEL') }}
         </label>
+      </div>
+      <div class="w-full flex flex-col gap-1">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input
+            v-model="state.hideContactPhone"
+            type="checkbox"
+            :value="true"
+          />
+          <span>
+            {{ $t('TEAMS_SETTINGS.FORM.HIDE_CONTACT_PHONE.LABEL') }}
+          </span>
+        </label>
+        <p class="m-0 ps-6 text-xs text-n-slate-11">
+          {{ $t('TEAMS_SETTINGS.FORM.HIDE_CONTACT_PHONE.HINT') }}
+        </p>
       </div>
       <div class="flex flex-row justify-end gap-2 py-2 px-0 w-full">
         <div class="w-full">

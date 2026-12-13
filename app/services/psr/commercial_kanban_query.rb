@@ -76,8 +76,13 @@ class Psr::CommercialKanbanQuery
     return scope if term.blank?
 
     pattern = "%#{ActiveRecord::Base.sanitize_sql_like(term)}%"
+    contact_clause = if can_view_contact_phone?
+                       'contacts.name ILIKE :pattern OR contacts.phone_number ILIKE :pattern'
+                     else
+                       Contacts::PiiRedactor.safe_name_search_sql(param_name: 'pattern')
+                     end
     scope.left_outer_joins(:contact).where(
-      'contacts.name ILIKE :pattern OR contacts.phone_number ILIKE :pattern OR EXISTS (' \
+      "#{contact_clause} OR EXISTS (" \
       'SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id ' \
       'AND messages.account_id = conversations.account_id ' \
       'AND messages.message_type != :activity_type AND messages.content ILIKE :pattern)',
@@ -138,7 +143,19 @@ class Psr::CommercialKanbanQuery
   def serialize_contact(contact)
     return nil if contact.blank?
 
-    { id: contact.id, name: contact.name, phone_number: contact.phone_number, email: contact.email, thumbnail: contact.avatar_url }
+    can_view = can_view_contact_phone?
+    {
+      id: contact.id,
+      name: can_view ? contact.name : Contacts::PiiRedactor.safe_name(contact.name, contact_id: contact.id, phone_number: contact.phone_number),
+      phone_number: can_view ? contact.phone_number : nil,
+      phone_hidden: !can_view && contact.phone_number.present?,
+      email: contact.email,
+      thumbnail: contact.avatar_url
+    }
+  end
+
+  def can_view_contact_phone?
+    Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account)
   end
 
   def serialize_assignee(assignee)

@@ -166,6 +166,16 @@ export default {
     isTravelDatesAiEnabled() {
       return this.currentAccount?.psr_ai_travel_dates_enabled !== false;
     },
+    canViewContactPhone() {
+      if (this.currentAccount?.can_view_contact_phone === false) return false;
+      if (
+        this.$store?.getters?.getCurrentAccount?.can_view_contact_phone ===
+        false
+      ) {
+        return false;
+      }
+      return true;
+    },
     canExtractTravelDates() {
       return (
         Boolean(this.resolvedConversationId) &&
@@ -344,6 +354,7 @@ export default {
             @update="value => onFieldUpdate('email', value)"
           />
           <ContactInfoRow
+            v-if="canViewContactPhone"
             :href="contact.phone_number ? `tel:${contact.phone_number}` : ''"
             :value="contact.phone_number"
             icon="call"
@@ -352,6 +363,13 @@ export default {
             show-copy
             editable
             @update="value => onFieldUpdate('phone_number', value)"
+          />
+          <ContactInfoRow
+            v-else
+            :value="$t('CONTACT_PANEL.PHONE_PROTECTED')"
+            icon="call"
+            emoji="📞"
+            :title="$t('CONTACT_PANEL.PHONE_NUMBER')"
           />
           <ContactInfoRow
             v-if="formattedWhatsappUsername"
@@ -415,6 +433,7 @@ export default {
         </ComposeConversation>
         <ViewAllConversations />
         <VoiceCallButton
+          v-if="canViewContactPhone"
           :phone="contact.phone_number"
           :contact-id="contact.id"
           :conversation-id="currentChat?.id"

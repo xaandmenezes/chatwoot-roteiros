@@ -3,6 +3,7 @@ import { computed, useSlots, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { vOnClickOutside } from '@vueuse/components';
+import { useAccount } from 'dashboard/composables/useAccount';
 
 import Button from 'dashboard/components-next/button/Button.vue';
 import Breadcrumb from 'dashboard/components-next/breadcrumb/Breadcrumb.vue';
@@ -23,6 +24,7 @@ const props = defineProps({
 const emit = defineEmits(['goToContactsList', 'toggleBlock']);
 
 const { t } = useI18n();
+const { canViewContactPhone } = useAccount();
 const slots = useSlots();
 const route = useRoute();
 
@@ -101,6 +103,7 @@ const closeMobileSidebar = () => {
                 @click="toggleBlock"
               />
               <VoiceCallButton
+                v-if="canViewContactPhone"
                 :phone="selectedContact?.phoneNumber"
                 :contact-id="contactId"
                 :label="$t('CONTACT_PANEL.CALL')"

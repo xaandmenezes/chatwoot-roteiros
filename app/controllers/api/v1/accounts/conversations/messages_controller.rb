@@ -118,7 +118,10 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
 
   def render_message_action_result(result)
     case result
-    when :confirmed then render json: message.agent_view_data(message.push_event_data)
+    when :confirmed
+      payload = message.agent_view_data(message.push_event_data)
+      payload = Contacts::PiiRedactor.redact_message_hash(payload) unless Contacts::PiiVisibility.current_user_can_view_phone?
+      render json: payload
     when :pending then render json: { status: 'pending' }, status: :accepted
     else render json: { error_code: result }, status: MESSAGE_ACTION_ERRORS.fetch(result)
     end

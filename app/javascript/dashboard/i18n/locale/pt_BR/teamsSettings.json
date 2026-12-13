@@ -118,6 +118,10 @@
       "AUTO_ASSIGN": {
         "LABEL": "Permitir atribuição automática para este time."
       },
+      "HIDE_CONTACT_PHONE": {
+        "LABEL": "Ocultar telefone dos contatos para membros deste time.",
+        "HINT": "Membros que não são administradores não poderão visualizar, buscar ou exportar telefones de clientes (incluindo Kanban, Funis, Copilot e painel Viari)."
+      },
       "SUBMIT_CREATE": "Criar novo time"
     }
   }

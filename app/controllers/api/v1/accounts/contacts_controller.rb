@@ -26,11 +26,8 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   def search
     render json: { error: 'Specify search string with parameter q' }, status: :unprocessable_entity if params[:q].blank? && return
 
-    contacts = Current.account.contacts.where(
-      'name ILIKE :search OR email ILIKE :search OR phone_number ILIKE :search OR contacts.identifier LIKE :search',
-      search: "%#{params[:q].strip}%"
-    )
-    @contacts = fetch_contacts_with_has_more(contacts)
+    sql = Contacts::PiiRedactor.contact_search_sql(can_view_phone: Contacts::PiiVisibility.current_user_can_view_phone?, identifier_op: 'LIKE')
+    @contacts = fetch_contacts_with_has_more(Current.account.contacts.where(sql, search: "%#{params[:q].strip}%"))
   end
 
   def import
@@ -133,6 +130,7 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
 
   def set_current_page
     @current_page = params[:page] || 1
+    params.delete(:sort) if !Contacts::PiiVisibility.current_user_can_view_phone? && params[:sort].to_s.delete_prefix('-') == 'phone_number'
   end
 
   def fetch_contacts(contacts)
@@ -197,9 +195,9 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   end
 
   def contact_update_params
-    permitted_params.except(:custom_attributes, :avatar_url)
-                    .merge({ custom_attributes: contact_custom_attributes })
-                    .merge({ additional_attributes: contact_additional_attributes })
+    base = permitted_params.except(:custom_attributes, :avatar_url)
+    base = base.except(:phone_number, :identifier) unless Contacts::PiiVisibility.current_user_can_view_phone?
+    base.merge({ custom_attributes: contact_custom_attributes, additional_attributes: contact_additional_attributes })
   end
 
   def set_include_contact_inboxes
