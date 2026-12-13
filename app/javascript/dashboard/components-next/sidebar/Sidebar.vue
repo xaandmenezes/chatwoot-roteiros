@@ -572,6 +572,34 @@ const menuItems = computed(() => {
       ],
     },
     {
+      name: 'Funnels',
+      label: t('SIDEBAR.FUNNELS'),
+      icon: 'i-lucide-kanban',
+      children: [
+        {
+          name: 'CommercialKanban',
+          label: t('SIDEBAR.COMMERCIAL_KANBAN'),
+          icon: 'i-lucide-kanban',
+          to: accountScopedRoute('commercial_kanban_index'),
+          activeOn: ['commercial_kanban_index'],
+        },
+        {
+          name: 'FollowUp',
+          label: t('VIARI.FOLLOW_UP_SIDEBAR'),
+          icon: 'i-lucide-clock',
+          to: accountScopedRoute('viari_follow_up_index'),
+          activeOn: ['viari_follow_up_index'],
+        },
+        {
+          name: 'PostSale',
+          label: t('VIARI.POST_SALE_SIDEBAR'),
+          icon: 'i-lucide-calendar-check',
+          to: accountScopedRoute('viari_post_sale_index'),
+          activeOn: ['viari_post_sale_index'],
+        },
+      ],
+    },
+    {
       name: 'Captain',
       icon: 'i-woot-captain',
       label: t('SIDEBAR.CAPTAIN'),
@@ -800,13 +828,6 @@ const menuItems = computed(() => {
       ],
     },
     {
-      name: 'CommercialKanban',
-      label: t('SIDEBAR.COMMERCIAL_KANBAN'),
-      icon: 'i-lucide-kanban',
-      to: accountScopedRoute('commercial_kanban_index'),
-      activeOn: ['commercial_kanban_index'],
-    },
-    {
       name: 'SalesTasks',
       label: t('SIDEBAR.SALES_TASKS'),
       icon: 'i-lucide-check-square',
@@ -815,18 +836,6 @@ const menuItems = computed(() => {
       getterKeys: {
         count: 'salesTasks/getOverdueCount',
       },
-    },
-    {
-      name: 'PostSale',
-      label: t('VIARI.POST_SALE_SIDEBAR'),
-      icon: 'i-lucide-calendar-check',
-      to: accountScopedRoute('viari_post_sale_index'),
-    },
-    {
-      name: 'FollowUp',
-      label: t('VIARI.FOLLOW_UP_SIDEBAR'),
-      icon: 'i-lucide-clock',
-      to: accountScopedRoute('viari_follow_up_index'),
     },
     {
       name: 'Campaigns',
