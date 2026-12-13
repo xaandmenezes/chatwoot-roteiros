@@ -17,11 +17,11 @@ class Psr::Recap::EligibilityService
   ATTACHMENT_PLACEHOLDER = '[Attachment]'.freeze
   ACCENTED_CHARS = Psr::TravelDates::HeuristicFilter::ACCENTED_CHARS
   PLAIN_CHARS = Psr::TravelDates::HeuristicFilter::PLAIN_CHARS
-  MICRO_FILLERS = Set.new([
+  MICRO_FILLERS = [
     'ok', 'okay', 'sim', 'nao', 'blz', 'beleza', 'obrigado', 'obrigada', 'valeu', 'brigado', 'brigada',
     'show', 'top', 'legal', 'perfeito', 'certo', 'entendi', 'combinado', 'oi', 'ola', 'bom dia',
     'boa tarde', 'boa noite', 'tudo bem', 'ta', 'ta bom', 'tabom', 'pode ser', 'beijo', 'beijos', 'abraco', 'abracos'
-  ]).freeze
+  ].to_set.freeze
 
   def self.substantive_message?(message)
     eligible_public_message?(message) && substantive_text?(Psr::Ai::MessageContent.text_for(message))
@@ -47,7 +47,7 @@ class Psr::Recap::EligibilityService
     return true if audio_transcript_text?(text)
 
     normalized = text.to_s.downcase.tr(ACCENTED_CHARS, PLAIN_CHARS).gsub(/[^a-z0-9\s]/, ' ').squeeze(' ').strip
-    normalized.length >= MIN_SUBSTANTIVE_TEXT_LENGTH && !MICRO_FILLERS.include?(normalized)
+    normalized.length >= MIN_SUBSTANTIVE_TEXT_LENGTH && MICRO_FILLERS.exclude?(normalized)
   end
 
   def initialize(conversation, settings: nil, ignore_updating: false)

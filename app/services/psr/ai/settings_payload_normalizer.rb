@@ -160,10 +160,14 @@ class Psr::Ai::SettingsPayloadNormalizer
 
     cast_boolean_automation!(automation, raw, 'auto_travel_dates_enabled')
     cast_boolean_automation!(automation, raw, 'auto_recap_enabled')
-    if raw.key?('recap_daily_account_limit')
-      automation['recap_daily_account_limit'] = validate_recap_daily_limit!(raw['recap_daily_account_limit'])
-    end
+    assign_recap_daily_limit!(automation, raw)
     automation
+  end
+
+  def assign_recap_daily_limit!(automation, raw)
+    return unless raw.key?('recap_daily_account_limit')
+
+    automation['recap_daily_account_limit'] = validate_recap_daily_limit!(raw['recap_daily_account_limit'])
   end
 
   def cast_boolean_automation!(automation, raw, key)

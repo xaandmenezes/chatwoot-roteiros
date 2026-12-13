@@ -106,7 +106,7 @@ RSpec.describe Psr::Recap::EligibilityService do
 
     it 'rejects actively updating recaps and recovers stale updating locks after 2 minutes' do
       seed_bilateral_depth
-      recap = Psr::ConversationRecap.create!(conversation: conversation, status: 'updating')
+      Psr::ConversationRecap.create!(conversation: conversation, status: 'updating')
 
       expect(described_class.new(conversation.reload, settings: settings).evaluate).to eq(
         eligible: false,

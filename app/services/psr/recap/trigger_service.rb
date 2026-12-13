@@ -25,7 +25,7 @@ class Psr::Recap::TriggerService
     Redis::Alfred.expire(key, DAILY_ACCOUNT_TTL)
     return true if count <= limit
 
-    decrement_counter(key)
+    decrement_redis_counter(key)
     false
   rescue *REDIS_ERRORS => e
     Rails.logger.warn("[PSR::Recap] Could not claim daily quota for account #{account.id} (#{e.class})")
@@ -33,7 +33,7 @@ class Psr::Recap::TriggerService
   end
 
   def self.refund_account_daily_quota!(account, date: Date.current)
-    decrement_counter(daily_account_key(account.id, date))
+    decrement_redis_counter(daily_account_key(account.id, date))
   rescue *REDIS_ERRORS => e
     Rails.logger.warn("[PSR::Recap] Could not refund daily quota for account #{account.id} (#{e.class})")
     nil
@@ -107,7 +107,7 @@ class Psr::Recap::TriggerService
     Psr::Ai::Settings.new(conversation.account).feature_configured_fast?(Psr::Recap::GeneratorService::FEATURE)
   end
 
-  def self.decrement_counter(key)
+  def self.decrement_redis_counter(key)
     Redis::Alfred.with do |conn|
       updated = conn.decr(key)
       conn.set(key, 0, ex: DAILY_ACCOUNT_TTL) if updated.negative?
@@ -116,5 +116,5 @@ class Psr::Recap::TriggerService
   end
 
   private_class_method :enqueue_with_inflight_lock, :already_updating_result, :acquire_inflight!,
-                       :mark_updating!, :rollback_failed_enqueue, :recap_configured?, :decrement_counter
+                       :mark_updating!, :rollback_failed_enqueue, :recap_configured?, :decrement_redis_counter
 end
