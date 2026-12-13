@@ -41,21 +41,34 @@ const store = useStore();
 
 const isExtracting = ref(false);
 const isApplying = ref(false);
+const isDismissing = ref(false);
 const result = ref(null);
 const noticeType = ref('');
 const noticeMessage = ref('');
+const dismissedPendingKey = ref(null);
 let activeRequestToken = 0;
 const { run: runAbortableRequest, abort: abortActiveRequest } =
   useAbortableRequest();
+
+const pendingSuggestionKey = suggestion => {
+  if (!suggestion || typeof suggestion !== 'object') return null;
+  return JSON.stringify({
+    created_at: suggestion.created_at || null,
+    extracted: suggestion.extracted || null,
+    evidence: suggestion.evidence || null,
+  });
+};
 
 const resetState = () => {
   activeRequestToken += 1;
   abortActiveRequest();
   isExtracting.value = false;
   isApplying.value = false;
+  isDismissing.value = false;
   result.value = null;
   noticeType.value = '';
   noticeMessage.value = '';
+  dismissedPendingKey.value = null;
 };
 
 onBeforeUnmount(() => {
@@ -74,16 +87,79 @@ const formatDateValue = value => {
   return parsed ? formatTravelDate(parsed, resolvedLocale.value) : '';
 };
 
+const storeConversation = computed(() => {
+  const numericId = Number(props.conversationId);
+  const byId = store?.getters?.getConversationById?.(numericId);
+  if (byId) return byId;
+
+  const selectedChat = store?.getters?.getSelectedChat;
+  if (selectedChat && Number(selectedChat.id) === numericId) {
+    return selectedChat;
+  }
+  return null;
+});
+
+const persistedPendingSuggestion = computed(() => {
+  const pending =
+    storeConversation.value?.additional_attributes
+      ?.psr_travel_dates_pending_suggestion;
+  if (
+    !pending ||
+    typeof pending !== 'object' ||
+    pending.status !== 'suggestion'
+  ) {
+    return null;
+  }
+  const key = pendingSuggestionKey(pending);
+  if (dismissedPendingKey.value && dismissedPendingKey.value === key) {
+    return null;
+  }
+  return pending;
+});
+
+const isPersistedPending = computed(
+  () => result.value === null && Boolean(persistedPendingSuggestion.value)
+);
+
+const activeSuggestion = computed(() => {
+  if (result.value) {
+    return result.value.status === 'suggestion' ? result.value : null;
+  }
+  return persistedPendingSuggestion.value;
+});
+
 const interests = computed(() => {
-  const raw = result.value?.interests;
+  const raw = (activeSuggestion.value || result.value)?.interests;
   return Array.isArray(raw) ? raw.filter(Boolean) : [];
 });
 
-const isSuggestion = computed(() => result.value?.status === 'suggestion');
-const hasConflict = computed(() => Boolean(result.value?.conflict));
-const isIncoherentConflict = computed(() =>
-  Boolean(result.value?.incoherent_with_existing)
+const isSuggestion = computed(() => Boolean(activeSuggestion.value));
+const isAutoReschedule = computed(
+  () => activeSuggestion.value?.source === 'auto_reschedule'
 );
+const hasConflict = computed(() => Boolean(activeSuggestion.value?.conflict));
+const isIncoherentConflict = computed(() =>
+  Boolean(activeSuggestion.value?.incoherent_with_existing)
+);
+const evidenceText = computed(() => activeSuggestion.value?.evidence || '');
+
+const suggestionTitle = computed(() => {
+  if (isAutoReschedule.value) {
+    return t('PSR_TRAVEL_DATES.AUTO_RESCHEDULE_TITLE');
+  }
+  return hasConflict.value
+    ? t('PSR_TRAVEL_DATES.CONFLICT_TITLE')
+    : t('PSR_TRAVEL_DATES.SUGGESTION_TITLE');
+});
+
+const dismissButtonLabel = computed(() => {
+  if (isDismissing.value) {
+    return t('PSR_TRAVEL_DATES.DISMISSING');
+  }
+  return isPersistedPending.value
+    ? t('PSR_TRAVEL_DATES.DISMISS_PENDING_BUTTON')
+    : t('PSR_TRAVEL_DATES.DISMISS_BUTTON');
+});
 
 const confidenceLabels = computed(() => ({
   high: t('PSR_TRAVEL_DATES.CONFIDENCE.high'),
@@ -92,14 +168,14 @@ const confidenceLabels = computed(() => ({
 }));
 
 const confidenceLabel = computed(() => {
-  const level = result.value?.confidence;
+  const level = activeSuggestion.value?.confidence;
   return confidenceLabels.value[level] || '';
 });
 
 const suggestedRows = computed(() => {
   if (!isSuggestion.value) return [];
-  const extracted = result.value?.extracted || {};
-  const existing = result.value?.existing || {};
+  const extracted = activeSuggestion.value?.extracted || {};
+  const existing = activeSuggestion.value?.existing || {};
   const fields = [
     {
       key: TRAVEL_START_DATE_KEY,
@@ -129,8 +205,28 @@ const syncContactCustomAttributes = customAttributes => {
   });
 };
 
+const clearPendingSuggestionInStore = () => {
+  const conversation = storeConversation.value;
+  const currentPending =
+    conversation?.additional_attributes?.psr_travel_dates_pending_suggestion;
+  if (currentPending) {
+    dismissedPendingKey.value = pendingSuggestionKey(currentPending);
+  }
+  if (!conversation || !currentPending || !store?.dispatch) return;
+
+  const nextAdditionalAttributes = {
+    ...(conversation.additional_attributes || {}),
+  };
+  delete nextAdditionalAttributes.psr_travel_dates_pending_suggestion;
+
+  store.dispatch('updateConversation', {
+    ...conversation,
+    additional_attributes: nextAdditionalAttributes,
+  });
+};
+
 const handleExtract = async () => {
-  if (isExtracting.value || isApplying.value) return;
+  if (isExtracting.value || isApplying.value || isDismissing.value) return;
 
   const token = activeRequestToken + 1;
   activeRequestToken = token;
@@ -150,6 +246,7 @@ const handleExtract = async () => {
 
     if (data.status === 'applied') {
       syncContactCustomAttributes(data.custom_attributes);
+      clearPendingSuggestionInStore();
       noticeType.value = 'applied';
       noticeMessage.value = data.unchanged
         ? t('PSR_TRAVEL_DATES.APPLIED_UNCHANGED')
@@ -179,7 +276,8 @@ const handleExtract = async () => {
 };
 
 const handleApply = async () => {
-  if (!isSuggestion.value || isApplying.value) return;
+  const suggestion = activeSuggestion.value;
+  if (!suggestion || isApplying.value || isDismissing.value) return;
 
   const token = activeRequestToken + 1;
   activeRequestToken = token;
@@ -187,7 +285,7 @@ const handleApply = async () => {
   noticeType.value = '';
   noticeMessage.value = '';
 
-  const extracted = result.value?.extracted || {};
+  const extracted = suggestion.extracted || {};
   const payload = {
     ...(extracted[TRAVEL_START_DATE_KEY]
       ? { [TRAVEL_START_DATE_KEY]: extracted[TRAVEL_START_DATE_KEY] }
@@ -196,7 +294,7 @@ const handleApply = async () => {
       ? { [TRAVEL_END_DATE_KEY]: extracted[TRAVEL_END_DATE_KEY] }
       : {}),
     ...(isIncoherentConflict.value ? { clear_conflicting: true } : {}),
-    evidence: result.value?.evidence,
+    evidence: suggestion.evidence,
     interests: interests.value,
   };
 
@@ -208,8 +306,9 @@ const handleApply = async () => {
 
     const data = response.data || {};
     syncContactCustomAttributes(data.custom_attributes);
+    clearPendingSuggestionInStore();
     result.value = {
-      ...result.value,
+      ...suggestion,
       status: 'applied',
     };
     noticeType.value = 'applied';
@@ -226,10 +325,47 @@ const handleApply = async () => {
   }
 };
 
-const handleDismiss = () => {
-  result.value = null;
+const handleDismiss = async () => {
+  if (isApplying.value || isDismissing.value) return;
+
+  if (!isPersistedPending.value) {
+    result.value = null;
+    noticeType.value = '';
+    noticeMessage.value = '';
+    return;
+  }
+
+  const token = activeRequestToken + 1;
+  activeRequestToken = token;
+  isDismissing.value = true;
   noticeType.value = '';
   noticeMessage.value = '';
+
+  try {
+    const response = await runAbortableRequest(signal =>
+      psrTravelDatesAPI.dismissPending(props.conversationId, { signal })
+    );
+    if (!response || token !== activeRequestToken) return;
+
+    clearPendingSuggestionInStore();
+    result.value = null;
+  } catch (error) {
+    if (isAbortError(error) || token !== activeRequestToken) return;
+    noticeType.value = 'error';
+    noticeMessage.value = t('PSR_TRAVEL_DATES.DISMISS_ERROR');
+  } finally {
+    if (token === activeRequestToken) {
+      isDismissing.value = false;
+    }
+  }
+};
+
+const handleCloseNotice = () => {
+  noticeType.value = '';
+  noticeMessage.value = '';
+  if (result.value && !isSuggestion.value) {
+    result.value = null;
+  }
 };
 </script>
 
@@ -242,7 +378,7 @@ const handleDismiss = () => {
       icon="i-lucide-sparkles"
       data-testid="extract-travel-dates-btn"
       :is-loading="isExtracting"
-      :disabled="isExtracting || isApplying"
+      :disabled="isExtracting || isApplying || isDismissing"
       :label="
         isExtracting
           ? t('PSR_TRAVEL_DATES.EXTRACTING')
@@ -254,22 +390,33 @@ const handleDismiss = () => {
     <div
       v-if="isSuggestion"
       data-testid="travel-dates-suggestion-card"
-      class="flex flex-col gap-2 w-full rounded-lg border border-n-weak bg-n-solid-2 p-2.5 text-xs text-n-slate-12"
+      class="flex flex-col gap-2 w-full rounded-lg border p-2.5 text-xs text-n-slate-12"
+      :class="
+        isAutoReschedule
+          ? 'border-n-amber-6 bg-n-amber-2'
+          : 'border-n-weak bg-n-solid-2'
+      "
     >
       <div class="flex items-start justify-between gap-2">
         <span class="font-medium text-n-slate-12">
-          {{
-            hasConflict
-              ? t('PSR_TRAVEL_DATES.CONFLICT_TITLE')
-              : t('PSR_TRAVEL_DATES.SUGGESTION_TITLE')
-          }}
+          {{ suggestionTitle }}
         </span>
-        <span
-          v-if="confidenceLabel"
-          class="shrink-0 rounded bg-n-alpha-2 px-1.5 py-0.5 text-[11px] text-n-slate-11"
-        >
-          {{ confidenceLabel }}
-        </span>
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          <span
+            v-if="isAutoReschedule"
+            data-testid="travel-dates-auto-badge"
+            class="inline-flex items-center gap-1 rounded bg-n-amber-3 px-1.5 py-0.5 text-[11px] font-medium text-n-amber-11"
+          >
+            <span class="i-lucide-calendar-sync size-3" aria-hidden="true" />
+            {{ t('PSR_TRAVEL_DATES.AUTO_RESCHEDULE_BADGE') }}
+          </span>
+          <span
+            v-if="confidenceLabel"
+            class="shrink-0 rounded bg-n-alpha-2 px-1.5 py-0.5 text-[11px] text-n-slate-11"
+          >
+            {{ confidenceLabel }}
+          </span>
+        </div>
       </div>
 
       <p
@@ -311,11 +458,11 @@ const handleDismiss = () => {
       </dl>
 
       <p
-        v-if="result?.evidence"
+        v-if="evidenceText"
         data-testid="travel-dates-evidence"
         class="m-0 text-[11px] text-n-slate-11 break-words"
       >
-        {{ result.evidence }}
+        {{ evidenceText }}
       </p>
 
       <div
@@ -344,7 +491,7 @@ const handleDismiss = () => {
           blue
           data-testid="apply-travel-dates-btn"
           :is-loading="isApplying"
-          :disabled="isApplying"
+          :disabled="isApplying || isDismissing"
           :label="
             isApplying
               ? t('PSR_TRAVEL_DATES.APPLYING')
@@ -357,8 +504,9 @@ const handleDismiss = () => {
           xs
           slate
           data-testid="dismiss-travel-dates-btn"
-          :disabled="isApplying"
-          :label="t('PSR_TRAVEL_DATES.DISMISS_BUTTON')"
+          :is-loading="isDismissing"
+          :disabled="isApplying || isDismissing"
+          :label="dismissButtonLabel"
           @click="handleDismiss"
         />
       </div>
@@ -380,7 +528,7 @@ const handleDismiss = () => {
           icon="i-lucide-x"
           :aria-label="t('PSR_TRAVEL_DATES.CLOSE_NOTICE')"
           class="shrink-0 -me-1 -mt-0.5"
-          @click="handleDismiss"
+          @click="handleCloseNotice"
         />
       </div>
 

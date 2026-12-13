@@ -63,6 +63,11 @@
         "TITLE": "Copilot lateral PSR",
         "DESCRIPTION": "Assistente na barra lateral com contexto da conversa, áudios Whisper e Viari."
       }
+    },
+    "AUTOMATION": {
+      "TITLE": "Automações",
+      "AUTO_TRAVEL_DATES_TITLE": "Extração automática de datas de viagem",
+      "AUTO_TRAVEL_DATES_DESCRIPTION": "Extrai automaticamente data de chegada e fim da viagem quando a mensagem do cliente passa pelo filtro heurístico de custo zero. Datas preenchidas manualmente ou vindas do Viari são sempre preservadas e exibidas como sugestão de remarcação em 1 clique em caso de conflito."
     }
   }
 }

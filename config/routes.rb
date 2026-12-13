@@ -306,6 +306,7 @@ Rails.application.routes.draw do
               resource :travel_dates, only: [] do
                 post :extract
                 post :apply
+                delete :pending
               end
               resource :psr_copilot, only: [:show], controller: :psr_copilot do
                 post :messages, action: :create_message

@@ -322,4 +322,33 @@ RSpec.describe Psr::Ai::Settings do
       expect(encryptor).not_to have_received(:decrypt)
     end
   end
+
+  describe '#auto_travel_dates_enabled? and automation persistence' do
+    it 'falls back to ENV when automation key is absent and respects explicit false over ENV true' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
+        expect(settings.auto_travel_dates_enabled?).to be(false)
+        expect(settings.public_settings['automation']).to eq('auto_travel_dates_enabled' => false)
+      end
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        expect(settings.auto_travel_dates_enabled?).to be(true)
+
+        saved = settings.save(providers: [], routing: {}, automation: { auto_travel_dates_enabled: false })
+        expect(saved['automation']).to eq('auto_travel_dates_enabled' => false)
+        expect(settings.auto_travel_dates_enabled?).to be(false)
+      end
+    end
+
+    it 'persists explicit true and preserves stored automation when omitted from later saves' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
+        saved = settings.save(providers: [], routing: {}, automation: { auto_travel_dates_enabled: true })
+        expect(saved['automation']).to eq('auto_travel_dates_enabled' => true)
+        expect(settings.auto_travel_dates_enabled?).to be(true)
+
+        legacy_saved = settings.save(providers: [], routing: {})
+        expect(legacy_saved['automation']).to eq('auto_travel_dates_enabled' => true)
+        expect(settings.auto_travel_dates_enabled?).to be(true)
+      end
+    end
+  end
 end

@@ -9,7 +9,7 @@ class Psr::TravelDates::ContactUpdater
     @contact = contact
   end
 
-  def update(dates: {}, source: 'ai', force: false, clear_conflicting: false, **metadata)
+  def update(dates: {}, source: 'ai', force: false, clear_conflicting: false, **options)
     normalized_source = validate_source!(source)
     incoming, coherent = normalize_incoming(dates)
     return build_response(:invalid, reason: :incoherent_dates) unless coherent
@@ -20,8 +20,9 @@ class Psr::TravelDates::ContactUpdater
       source: normalized_source,
       force: force,
       clear_conflicting: clear_conflicting,
-      evidence: metadata[:evidence],
-      interests: metadata[:interests]
+      override_ai: options[:override_ai] == true,
+      evidence: options[:evidence],
+      interests: options[:interests]
     }
     @contact.with_lock { apply_locked_update(request) }
   end
@@ -53,12 +54,12 @@ class Psr::TravelDates::ContactUpdater
   def apply_locked_update(request)
     state = locked_contact_state
     conflicts = detect_conflicts(request, state)
-    return conflict_response(conflicts, request[:incoming], state) if conflicts.any?
+    return state_response(:conflict, state, conflicts: conflicts, incoming: request[:incoming]) if conflicts.any?
 
     changes = request[:incoming].reject { |key, value| state[:existing][key] == value }
     return state_response(:unchanged, state) if changes.empty?
 
-    cleared_keys = resolve_cleared_keys(state[:existing], changes, request)
+    cleared_keys = resolve_cleared_keys(state, changes, request)
     return state_response(:invalid, state, reason: :incoherent_dates) if cleared_keys.nil?
 
     persist_changes(state.merge(request, changes: changes, cleared_keys: cleared_keys))
@@ -81,10 +82,16 @@ class Psr::TravelDates::ContactUpdater
     request[:incoming].each_with_object({}) do |(key, value), conflicts|
       current_value = state[:existing][key]
       next if current_value.blank? || current_value == value
-      next if request[:source] == 'viari' && effective_source_for(key, current_value, state[:meta]) == 'ai'
+      next if can_override_existing?(request, key, current_value, state[:meta])
 
       conflicts[key] = { existing: current_value, incoming: value }
     end
+  end
+
+  def can_override_existing?(request, key, current_value, meta)
+    return false unless effective_source_for(key, current_value, meta) == 'ai'
+
+    request[:source] == 'viari' || (request[:source] == 'ai' && request[:override_ai])
   end
 
   def effective_source_for(key, current_value, meta)
@@ -94,11 +101,20 @@ class Psr::TravelDates::ContactUpdater
     (meta.dig('field_sources', key) || meta['source']).to_s.presence || 'manual'
   end
 
-  def resolve_cleared_keys(existing, changes, request)
+  def resolve_cleared_keys(state, changes, request)
+    existing = state[:existing]
     return [] if resulting_coherent?(existing, changes)
-    return unless request[:force] && request[:clear_conflicting]
+    return unless request[:clear_conflicting]
 
-    DATE_KEYS.select { |key| !changes.key?(key) && existing[key].present? }
+    candidates = DATE_KEYS.select { |key| !changes.key?(key) && existing[key].present? }
+    candidates if can_clear_conflicting?(request, candidates, existing, state[:meta])
+  end
+
+  def can_clear_conflicting?(request, candidates, existing, meta)
+    return true if request[:force]
+    return false unless request[:source] == 'ai' && request[:override_ai]
+
+    candidates.all? { |key| effective_source_for(key, existing[key], meta) == 'ai' }
   end
 
   def resulting_coherent?(existing, changes)
@@ -173,10 +189,6 @@ class Psr::TravelDates::ContactUpdater
     return previous_meta['interests'] if interests.nil?
 
     Array(interests).filter_map { |item| item.to_s.strip.presence }.uniq(&:downcase)
-  end
-
-  def conflict_response(conflicts, incoming, state)
-    state_response(:conflict, state, conflicts: conflicts, incoming: incoming)
   end
 
   def state_response(status, state, **extras)

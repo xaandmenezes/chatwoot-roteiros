@@ -4,17 +4,21 @@ class Psr::Ai::SettingsPayloadNormalizer
   MAX_MODEL_LENGTH = 150
   UUID_PATTERN = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i
 
-  def initialize(encryptor:, existing_providers:, features:)
+  def initialize(encryptor:, existing_providers:, features:, existing_automation: {})
     @encryptor = encryptor
     @existing_by_id = existing_providers.index_by(&:id)
     @features = features
+    @existing_automation = existing_automation.is_a?(Hash) ? existing_automation.deep_stringify_keys : {}
   end
 
   def normalize(input)
     payload = input.to_h.deep_stringify_keys
     providers = normalize_providers(payload['providers'])
     routing = normalize_routing(payload['routing'], providers)
-    { 'providers' => providers, 'routing' => routing }
+    result = { 'providers' => providers, 'routing' => routing }
+    automation = normalize_automation(payload['automation'])
+    result['automation'] = automation if automation.present?
+    result
   end
 
   private
@@ -148,5 +152,13 @@ class Psr::Ai::SettingsPayloadNormalizer
     raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.model_name_too_long') if model.length > MAX_MODEL_LENGTH
 
     model
+  end
+
+  def normalize_automation(raw)
+    automation = @existing_automation.dup
+    return automation unless raw.is_a?(Hash) && raw.key?('auto_travel_dates_enabled')
+
+    automation['auto_travel_dates_enabled'] = ActiveModel::Type::Boolean.new.cast(raw['auto_travel_dates_enabled']) == true
+    automation
   end
 end

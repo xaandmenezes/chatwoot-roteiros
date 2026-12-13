@@ -8,6 +8,7 @@ RSpec.describe 'Conversation Travel Dates AI API', type: :request do
   let(:conversation) { create(:conversation, account: account, inbox: inbox, contact: contact, assignee: agent) }
   let(:extract_path) { "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/travel_dates/extract" }
   let(:apply_path) { "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/travel_dates/apply" }
+  let(:pending_path) { "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/travel_dates/pending" }
   let(:extractor) { instance_double(Psr::TravelDates::ExtractorService) }
 
   before do
@@ -181,6 +182,23 @@ RSpec.describe 'Conversation Travel Dates AI API', type: :request do
         'confidence' => 'medium'
       )
     end
+
+    it 'clears any persisted pending suggestion when extract auto-applies dates' do
+      conversation.update!(additional_attributes: { Psr::TravelDates::PendingSuggestionStore::ATTR_KEY => { 'status' => 'suggestion' } })
+      allow(extractor).to receive(:call).and_return(
+        data_de_chegada: '2026-12-24',
+        fim_da_viagem: '2026-12-31',
+        confidence: 'high',
+        evidence: 'Chegada 24/12',
+        interests: []
+      )
+
+      post extract_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['status']).to eq('applied')
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
   end
 
   describe 'POST /travel_dates/apply' do
@@ -254,6 +272,55 @@ RSpec.describe 'Conversation Travel Dates AI API', type: :request do
            params: { data_de_chegada: '2026-12-24' },
            as: :json
 
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to eq('error' => 'group_not_supported')
+    end
+
+    it 'clears any persisted pending suggestion when apply succeeds' do
+      conversation.update!(additional_attributes: { Psr::TravelDates::PendingSuggestionStore::ATTR_KEY => { 'status' => 'suggestion' } })
+
+      post apply_path,
+           headers: agent.create_new_auth_token,
+           params: { data_de_chegada: '2026-12-24', fim_da_viagem: '2026-12-31' },
+           as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
+  end
+
+  describe 'DELETE /travel_dates/pending' do
+    it 'clears the persisted pending suggestion and returns dismissed status' do
+      conversation.update!(
+        additional_attributes: {
+          'note' => 'keep',
+          Psr::TravelDates::PendingSuggestionStore::ATTR_KEY => { 'status' => 'suggestion' }
+        }
+      )
+
+      delete pending_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq('status' => 'dismissed')
+      expect(conversation.reload.additional_attributes).to eq('note' => 'keep')
+    end
+
+    it 'returns dismissed idempotently when no pending suggestion exists' do
+      delete pending_path, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq('status' => 'dismissed')
+    end
+
+    it 'forbids API access tokens and rejects WhatsApp groups' do
+      delete pending_path, headers: { 'api_access_token' => agent.access_token.token }
+      expect(response).to have_http_status(:forbidden)
+
+      group_contact = create(:contact, account: account, identifier: '120363000000000@g.us')
+      group_conv = create(:conversation, account: account, inbox: inbox, contact: group_contact, assignee: agent)
+      group_pending_path = "/api/v1/accounts/#{account.id}/conversations/#{group_conv.display_id}/travel_dates/pending"
+
+      delete group_pending_path, headers: agent.create_new_auth_token
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body).to eq('error' => 'group_not_supported')
     end

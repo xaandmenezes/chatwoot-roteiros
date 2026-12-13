@@ -28,10 +28,16 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
     )
 
     if %i[updated unchanged].include?(result[:status])
+      Psr::TravelDates::PendingSuggestionStore.clear!(@conversation)
       render json: { status: 'applied', applied: result[:applied], custom_attributes: result[:custom_attributes] }
     else
       render json: { error: 'invalid_dates' }, status: :unprocessable_entity
     end
+  end
+
+  def pending
+    Psr::TravelDates::PendingSuggestionStore.clear!(@conversation)
+    render json: { status: 'dismissed' }
   end
 
   private
@@ -82,8 +88,15 @@ class Api::V1::Accounts::Conversations::TravelDatesController < Api::V1::Account
       interests: extraction[:interests]
     )
 
-    return applied_payload(extraction, extracted, existing, update_result) if %i[updated unchanged].include?(update_result[:status])
+    if %i[updated unchanged].include?(update_result[:status])
+      Psr::TravelDates::PendingSuggestionStore.clear!(@conversation)
+      return applied_payload(extraction, extracted, existing, update_result)
+    end
 
+    conflict_suggestion_payload(extraction, extracted, existing, update_result)
+  end
+
+  def conflict_suggestion_payload(extraction, extracted, existing, update_result)
     suggestion_payload(
       extraction,
       extracted,
