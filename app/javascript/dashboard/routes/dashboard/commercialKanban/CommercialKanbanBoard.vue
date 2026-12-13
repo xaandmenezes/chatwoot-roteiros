@@ -25,6 +25,13 @@ let searchDebounceTimer = null;
 const accountId = computed(
   () => store.getters.getCurrentAccountId || route.params.accountId
 );
+const currentUserId = computed(
+  () =>
+    store.getters.getCurrentUserID || store.getters.getCurrentUser?.id || null
+);
+const defaultAssigneeId = computed(() =>
+  currentUserId.value ? String(currentUserId.value) : ''
+);
 
 const stages = computed(
   () => store.getters['commercialKanban/getStages'] || []
@@ -141,7 +148,7 @@ const hasActiveFilters = computed(
   () =>
     (filters.value.status && filters.value.status !== 'open') ||
     Boolean(filters.value.temperature) ||
-    Boolean(filters.value.assigneeId) ||
+    (filters.value.assigneeId || '') !== defaultAssigneeId.value ||
     Boolean(filters.value.inboxId) ||
     Boolean(filters.value.teamId) ||
     Boolean(filters.value.q)
@@ -184,7 +191,9 @@ const clearAllFilters = async () => {
   }
   searchInput.value = '';
   await store.dispatch('commercialKanban/resetFilters');
-  await loadBoard();
+  await loadBoard(
+    defaultAssigneeId.value ? { assigneeId: defaultAssigneeId.value } : {}
+  );
 };
 
 const getInactiveStageForConversation = conv => {
@@ -253,7 +262,11 @@ const handleStagesUpdated = () => {
 
 onMounted(() => {
   searchInput.value = filters.value.q || '';
-  loadBoard();
+  if (!filters.value.assigneeId && defaultAssigneeId.value) {
+    loadBoard({ assigneeId: defaultAssigneeId.value });
+  } else {
+    loadBoard();
+  }
 });
 
 watch(accountId, (nextAccountId, prevAccountId) => {

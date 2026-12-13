@@ -883,6 +883,9 @@ onMounted(() => {
   if (!store.getters?.['attributes/getAttributes']?.length) {
     store.dispatch('attributes/get');
   }
+  if (!store.getters?.['commercialKanban/getStagesLoaded']) {
+    store.dispatch('commercialKanban/fetchStages');
+  }
   if (hasActiveFolders.value) {
     store.dispatch('campaigns/get');
   }
