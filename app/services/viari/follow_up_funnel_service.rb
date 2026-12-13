@@ -29,7 +29,7 @@ class Viari::FollowUpFunnelService
     {
       'conversationId' => conversation.display_id,
       'status' => conversation.status.to_s,
-      'contactName' => (can_view ? contact&.name : Contacts::PiiRedactor.safe_name(contact&.name, contact_id: contact&.id, phone_number: contact&.phone_number)).presence || 'Sem nome',
+      'contactName' => safe_contact_name(contact, can_view),
       'contactPhone' => can_view ? contact&.phone_number : nil,
       'phoneHidden' => !can_view && contact&.phone_number.present?,
       'labels' => conversation.cached_label_list_array,
@@ -115,11 +115,16 @@ class Viari::FollowUpFunnelService
   def contact_fields(contact)
     can_view = can_view_contact_phone?
     {
-      'contactName' => (can_view ? contact&.name : Contacts::PiiRedactor.safe_name(contact&.name, contact_id: contact&.id, phone_number: contact&.phone_number)).presence || 'Sem nome',
+      'contactName' => safe_contact_name(contact, can_view),
       'contactPhone' => can_view ? contact&.phone_number : nil,
       'phoneHidden' => !can_view && contact&.phone_number.present?,
       'contactEmail' => contact&.email
     }
+  end
+
+  def safe_contact_name(contact, can_view)
+    name = can_view ? contact&.name : Contacts::PiiRedactor.safe_name(contact&.name, contact_id: contact&.id, phone_number: contact&.phone_number)
+    name.presence || 'Sem nome'
   end
 
   def can_view_contact_phone?

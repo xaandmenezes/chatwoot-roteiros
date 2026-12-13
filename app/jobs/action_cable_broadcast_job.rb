@@ -66,16 +66,19 @@ class ActionCableBroadcastJob < ApplicationJob
   def broadcast_to_account_members(members, event_name, broadcast_data)
     return if members.blank?
 
-    account_id = broadcast_data.is_a?(Hash) ? (broadcast_data[:account_id] || broadcast_data['account_id']) : nil
-    restricted = Contacts::PiiVisibility.restricted_pubsub_tokens(tokens: members, account_id: account_id)
+    restricted = restricted_tokens_for(members, broadcast_data)
     return broadcast_to_members(members, event_name, broadcast_data) if restricted.empty?
 
     restricted_members, unrestricted_members = members.partition { |token| restricted.include?(token) }
     broadcast_to_members(unrestricted_members, event_name, broadcast_data) if unrestricted_members.any?
-    return if restricted_members.empty?
+    broadcast_to_members(restricted_members, event_name, Contacts::PiiRedactor.redact_event_payload(event_name, broadcast_data))
+  end
 
-    redacted = Contacts::PiiRedactor.redact_event_payload(event_name, broadcast_data)
-    broadcast_to_members(restricted_members, event_name, redacted)
+  def restricted_tokens_for(members, broadcast_data)
+    return Set.new unless broadcast_data.is_a?(Hash)
+
+    account_id = broadcast_data[:account_id] || broadcast_data['account_id']
+    Contacts::PiiVisibility.restricted_pubsub_tokens(tokens: members, account_id: account_id)
   end
 
   def broadcast_to_members(members, event_name, broadcast_data)

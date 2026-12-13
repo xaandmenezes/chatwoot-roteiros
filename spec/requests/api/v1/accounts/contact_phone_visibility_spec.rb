@@ -29,7 +29,7 @@ RSpec.describe 'Contact phone visibility by team', type: :request do
   end
 
   describe 'Contacts API' do
-    it 'hides phone, identifier, source_id, and phone-like name for PJ team while keeping them visible for post-sale' do
+    it 'hides phone, identifier, source_id, and phone-like name for PJ team' do
       get "/api/v1/accounts/#{account.id}/contacts/#{contact.id}", headers: pj_agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       body = response.parsed_body.fetch('payload')
@@ -38,7 +38,9 @@ RSpec.describe 'Contact phone visibility by team', type: :request do
       expect(body['identifier']).to be_nil
       expect(body['name']).to eq("Contato ##{contact.id}")
       expect(body['contact_inboxes'].first['source_id']).to be_nil
+    end
 
+    it 'keeps phone and identifier visible for post-sale team' do
       get "/api/v1/accounts/#{account.id}/contacts/#{contact.id}", headers: post_sale_agent.create_new_auth_token, as: :json
       expect(response).to have_http_status(:ok)
       pv_body = response.parsed_body.fetch('payload')

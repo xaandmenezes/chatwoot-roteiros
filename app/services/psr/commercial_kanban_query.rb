@@ -76,26 +76,19 @@ class Psr::CommercialKanbanQuery
     return scope if term.blank?
 
     pattern = "%#{ActiveRecord::Base.sanitize_sql_like(term)}%"
-    if can_view_contact_phone?
-      scope.left_outer_joins(:contact).where(
-        'contacts.name ILIKE :pattern OR contacts.phone_number ILIKE :pattern OR EXISTS (' \
-        'SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id ' \
-        'AND messages.account_id = conversations.account_id ' \
-        'AND messages.message_type != :activity_type AND messages.content ILIKE :pattern)',
-        pattern: pattern,
-        activity_type: Message.message_types[:activity]
-      )
-    else
-      scope.left_outer_joins(:contact).where(
-        "(contacts.name ILIKE :pattern AND (contacts.phone_number IS NULL OR contacts.phone_number = '' OR " \
-        "regexp_replace(COALESCE(contacts.name, ''), '\\D', '', 'g') != regexp_replace(contacts.phone_number, '\\D', '', 'g'))) OR EXISTS (" \
-        'SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id ' \
-        'AND messages.account_id = conversations.account_id ' \
-        'AND messages.message_type != :activity_type AND messages.content ILIKE :pattern)',
-        pattern: pattern,
-        activity_type: Message.message_types[:activity]
-      )
-    end
+    contact_clause = if can_view_contact_phone?
+                       'contacts.name ILIKE :pattern OR contacts.phone_number ILIKE :pattern'
+                     else
+                       Contacts::PiiRedactor.safe_name_search_sql(param_name: 'pattern')
+                     end
+    scope.left_outer_joins(:contact).where(
+      "#{contact_clause} OR EXISTS (" \
+      'SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id ' \
+      'AND messages.account_id = conversations.account_id ' \
+      'AND messages.message_type != :activity_type AND messages.content ILIKE :pattern)',
+      pattern: pattern,
+      activity_type: Message.message_types[:activity]
+    )
   end
 
   def latest_messages_by_conversation(convs)

@@ -128,24 +128,32 @@ class Psr::Copilot::ContextBuilder
     return 'Contato: não identificado' unless @contact
 
     can_view_phone = Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account)
-    display_name = if can_view_phone
-                     @contact.name.presence || 'não informado'
-                   else
-                     Contacts::PiiRedactor.safe_name(@contact.name, contact_id: @contact.id, phone_number: @contact.phone_number).presence || 'não informado'
-                   end
-
     lines = [
       'Dados do contato:',
-      "- Nome: #{display_name}",
-      ("- Telefone: #{@contact.phone_number.presence || 'não informado'}" if can_view_phone),
-      ('- Telefone: restrito por política de privacidade (não informar nem inferir telefone do cliente)' unless can_view_phone),
+      "- Nome: #{contact_display_name(can_view_phone)}",
+      contact_phone_line(can_view_phone),
       "- E-mail: #{@contact.email.presence || 'não informado'}",
       "- Data de chegada (data_de_chegada): #{contact_dates[Psr::TravelDates::DateNormalizer::START_KEY] || 'não informada'}",
       "- Fim da viagem (fim_da_viagem): #{contact_dates[Psr::TravelDates::DateNormalizer::END_KEY] || 'não informada'}"
-    ].compact
+    ]
     append_saved_interests(lines)
     append_extra_attributes(lines, can_view_phone: can_view_phone)
     lines.join("\n")
+  end
+
+  def contact_display_name(can_view_phone)
+    raw = if can_view_phone
+            @contact.name
+          else
+            Contacts::PiiRedactor.safe_name(@contact.name, contact_id: @contact.id, phone_number: @contact.phone_number)
+          end
+    raw.presence || 'não informado'
+  end
+
+  def contact_phone_line(can_view_phone)
+    return "- Telefone: #{@contact.phone_number.presence || 'não informado'}" if can_view_phone
+
+    '- Telefone: restrito por política de privacidade (não informar nem inferir telefone do cliente)'
   end
 
   def append_saved_interests(lines)

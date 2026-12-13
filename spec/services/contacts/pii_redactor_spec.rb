@@ -21,8 +21,8 @@ RSpec.describe Contacts::PiiRedactor do
   end
 
   describe '.redact_event_payload' do
-    it 'redacts sender phone, identifier, and contact_inbox.source_id on conversation events' do
-      payload = {
+    let(:conversation_payload) do
+      {
         id: 10,
         channel: 'Channel::Whatsapp',
         contact_inbox: { source_id: '5571999991234' },
@@ -44,15 +44,22 @@ RSpec.describe Contacts::PiiRedactor do
           }
         ]
       }
+    end
 
-      redacted = described_class.redact_event_payload('conversation.updated', payload)
+    it 'redacts sender phone, identifier, name, and attributes on conversation events' do
+      redacted = described_class.redact_event_payload('conversation.updated', conversation_payload)
 
-      expect(redacted.dig(:contact_inbox, :source_id)).to be_nil
       expect(redacted.dig(:meta, :sender, :phone_number)).to be_nil
       expect(redacted.dig(:meta, :sender, :phone_hidden)).to be(true)
       expect(redacted.dig(:meta, :sender, :identifier)).to be_nil
       expect(redacted.dig(:meta, :sender, :name)).to eq('Contato #42')
       expect(redacted.dig(:meta, :sender, :additional_attributes)).to eq({ city: 'Salvador' })
+    end
+
+    it 'redacts contact_inbox source_id and nested message sender on conversation events' do
+      redacted = described_class.redact_event_payload('conversation.updated', conversation_payload)
+
+      expect(redacted.dig(:contact_inbox, :source_id)).to be_nil
       expect(redacted[:messages].first.dig(:sender, :phone_number)).to be_nil
       expect(redacted[:messages].first.dig(:conversation, :contact_inbox, :source_id)).to be_nil
     end
