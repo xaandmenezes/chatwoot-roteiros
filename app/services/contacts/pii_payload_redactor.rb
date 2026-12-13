@@ -63,9 +63,7 @@ module Contacts::PiiPayloadRedactor
   def apply_contact_scalar_redactions!(result, orig_phone, sym:)
     write_key(result, :phone_number, nil, sym: sym)
     write_key(result, :phone_hidden, orig_phone.present?, sym: sym)
-    if key?(result, :identifier)
-      write_key(result, :identifier, Contacts::PiiRedactor.redact_identifier(fetch_key(result, :identifier)), sym: sym)
-    end
+    write_key(result, :identifier, Contacts::PiiRedactor.redact_identifier(fetch_key(result, :identifier)), sym: sym) if key?(result, :identifier)
     return unless key?(result, :name)
 
     safe = Contacts::PiiRedactor.safe_name(fetch_key(result, :name), contact_id: fetch_key(result, :id), phone_number: orig_phone)
