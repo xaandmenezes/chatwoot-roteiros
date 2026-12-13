@@ -20,6 +20,7 @@ const props = defineProps({
   currentContact: { type: Object, required: true },
   assignee: { type: Object, default: () => ({}) },
   inbox: { type: Object, default: () => ({}) },
+  funnelStage: { type: Object, default: null },
   selected: { type: Boolean, default: false },
   isActiveChat: { type: Boolean, default: false },
   showAssignee: { type: Boolean, default: false },
@@ -64,11 +65,14 @@ const lastMessageInChat = computed(() => getLastMessage(props.chat));
 const leadTemperature = computed(() =>
   normalizeLeadTemperature(props.chat?.custom_attributes?.temperatura_lead)
 );
+const resolvedFunnelStage = computed(
+  () => props.funnelStage || props.chat?.psr_funnel_stage || null
+);
 const hasLabels = computed(
   () => props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0
 );
 const showLabelsSection = computed(() =>
-  Boolean(hasLabels.value || leadTemperature.value)
+  Boolean(hasLabels.value || leadTemperature.value || resolvedFunnelStage.value)
 );
 
 const voiceCallData = computed(() => {
@@ -256,6 +260,19 @@ const selectedModel = computed({
           compact
           class="shrink-0"
         />
+        <span
+          v-if="resolvedFunnelStage"
+          data-testid="conversation-card-funnel-stage"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-n-weak bg-n-solid-2 text-[10px] font-medium leading-3 text-n-slate-12 max-w-[140px] shrink-0"
+        >
+          <span
+            class="size-1.5 rounded-full shrink-0"
+            :style="{
+              backgroundColor: resolvedFunnelStage.color || '#3B82F6',
+            }"
+          />
+          <span class="truncate">{{ resolvedFunnelStage.name }}</span>
+        </span>
         <ConversationLabels
           v-if="hasLabels"
           :key="chat.id"

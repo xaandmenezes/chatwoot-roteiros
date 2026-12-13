@@ -138,4 +138,26 @@ describe('ConversationCard', () => {
       wrapper.findComponent({ name: 'LeadTemperatureBadge' }).exists()
     ).toBe(false);
   });
+
+  it('renders funnel stage badge below labels when funnelStage prop is provided', () => {
+    const wrapper = mountComponent(
+      {
+        labels: ['vip'],
+        custom_attributes: { temperatura_lead: 'muito quente' },
+      },
+      {},
+      {
+        funnelStage: { id: 3, name: 'Negociação', color: '#F59E0B' },
+      }
+    );
+
+    const stageBadge = wrapper.find(
+      '[data-testid="conversation-card-funnel-stage"]'
+    );
+    expect(stageBadge.exists()).toBe(true);
+    expect(stageBadge.text()).toContain('Negociação');
+    expect(
+      wrapper.findComponent({ name: 'LeadTemperatureBadge' }).props('value')
+    ).toBe('muito quente');
+  });
 });

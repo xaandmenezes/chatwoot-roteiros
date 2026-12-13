@@ -419,4 +419,90 @@ describe('CommercialKanbanBoard', () => {
     expect(wrapper.find('[data-testid="column-count-2"]').text()).toBe('0');
     expect(wrapper.find('[data-testid="column-count-3"]').text()).toBe('0');
   });
+
+  it('defaults assignee filter to current user on mount and lets user switch to all or another agent', async () => {
+    PsrCommercialKanbanAPI.getBoard.mockResolvedValue({
+      data: {
+        stages: DEFAULT_STAGES,
+        conversations: [makeConversation()],
+        meta: META,
+      },
+    });
+
+    const store = createStore({
+      getters: {
+        getCurrentAccountId: () => 1,
+        getCurrentUserID: () => 5,
+      },
+      mutations: {
+        UPDATE_CONVERSATION_FUNNEL_STAGE: () => {},
+      },
+      modules: {
+        commercialKanban: {
+          ...commercialKanbanModule,
+          state: () => ({
+            stages: [],
+            stagesLoaded: false,
+            stagesUrl: null,
+            conversations: [],
+            meta: { total_matching: 0, agents: [], inboxes: [], teams: [] },
+            filters: {
+              status: 'open',
+              temperature: '',
+              assigneeId: '',
+              inboxId: '',
+              teamId: '',
+              q: '',
+            },
+            uiFlags: {
+              isFetching: false,
+              isFetchingStages: false,
+              isUpdatingStage: false,
+              isSavingStage: false,
+            },
+          }),
+        },
+      },
+    });
+
+    const wrapper = mount(CommercialKanbanBoard, {
+      global: {
+        plugins: [store],
+        stubs: {
+          Draggable: {
+            name: 'Draggable',
+            props: ['modelValue'],
+            template:
+              '<div><slot name="item" v-for="el in modelValue" :key="el.id" :element="el" /></div>',
+          },
+          CommercialKanbanCard: true,
+          CommercialStagesManagerModal: true,
+          Button: true,
+          Icon: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(PsrCommercialKanbanAPI.getBoard).toHaveBeenCalledWith({
+      status: 'open',
+      assignee_id: '5',
+    });
+    expect(
+      wrapper.find('[data-testid="assignee-filter-select"]').element.value
+    ).toBe('5');
+    expect(wrapper.find('[data-testid="clear-filters-btn"]').exists()).toBe(
+      false
+    );
+
+    await wrapper.find('[data-testid="assignee-filter-select"]').setValue('');
+    await flushPromises();
+
+    expect(PsrCommercialKanbanAPI.getBoard).toHaveBeenLastCalledWith({
+      status: 'open',
+    });
+    expect(wrapper.find('[data-testid="clear-filters-btn"]').exists()).toBe(
+      true
+    );
+  });
 });
