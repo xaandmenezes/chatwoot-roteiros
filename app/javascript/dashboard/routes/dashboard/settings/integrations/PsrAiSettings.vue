@@ -5,6 +5,7 @@ import { useStore } from 'vuex';
 import ApiClient from 'dashboard/api/ApiClient';
 import { useAccount } from 'dashboard/composables/useAccount';
 import NextButton from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 
@@ -53,6 +54,9 @@ const routing = reactive({
     fallback_provider_id: '',
     fallback_model: '',
   },
+});
+const automation = reactive({
+  auto_travel_dates_enabled: false,
 });
 
 const initialLoading = ref(true);
@@ -134,6 +138,10 @@ const applyLoadedSettings = data => {
       fallback_model: route.fallback_model || '',
     };
   });
+
+  automation.auto_travel_dates_enabled = Boolean(
+    data.automation?.auto_travel_dates_enabled
+  );
 };
 
 const loadSettings = async () => {
@@ -314,6 +322,9 @@ const saveSettings = async () => {
         },
       ])
     ),
+    automation: {
+      auto_travel_dates_enabled: Boolean(automation.auto_travel_dates_enabled),
+    },
   };
 
   try {
@@ -696,6 +707,37 @@ onMounted(loadSettings);
                   {{ t('PSR_AI.SAME_PROVIDER_FALLBACK_HINT') }}
                 </span>
               </label>
+            </div>
+
+            <div
+              v-if="feature === 'travel_dates'"
+              data-testid="travel-dates-automation-section"
+              class="flex flex-col gap-2 border-t border-n-weak pt-3"
+            >
+              <span
+                class="text-[11px] font-semibold uppercase tracking-wide text-n-slate-10"
+              >
+                {{ t('PSR_AI.AUTOMATION.TITLE') }}
+              </span>
+              <div class="flex items-start justify-between gap-4">
+                <div class="flex flex-col gap-0.5">
+                  <span
+                    id="auto-travel-dates-label"
+                    class="text-xs font-semibold text-n-slate-12"
+                  >
+                    {{ t('PSR_AI.AUTOMATION.AUTO_TRAVEL_DATES_TITLE') }}
+                  </span>
+                  <p class="m-0 text-xs text-n-slate-11">
+                    {{ t('PSR_AI.AUTOMATION.AUTO_TRAVEL_DATES_DESCRIPTION') }}
+                  </p>
+                </div>
+                <Switch
+                  v-model="automation.auto_travel_dates_enabled"
+                  data-testid="auto-travel-dates-toggle"
+                  aria-labelledby="auto-travel-dates-label"
+                  class="mt-0.5 shrink-0"
+                />
+              </div>
             </div>
           </div>
         </section>

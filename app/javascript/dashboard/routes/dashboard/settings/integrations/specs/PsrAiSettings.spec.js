@@ -20,10 +20,12 @@ const createI18nPlugin = (locale = 'pt_BR') =>
       en: {
         ...enPsrAi,
         INTEGRATION_SETTINGS: { HEADER: 'Integrations' },
+        SWITCH: { TOGGLE: 'Toggle' },
       },
       pt_BR: {
         ...ptBrPsrAi,
         INTEGRATION_SETTINGS: { HEADER: 'Integrações' },
+        SWITCH: { TOGGLE: 'Alternar' },
       },
     },
   });
@@ -85,6 +87,9 @@ const BASE_RESPONSE = {
     openai: 'https://api.openai.com/v1',
     gemini: 'https://generativelanguage.googleapis.com/v1beta',
     anthropic: 'https://api.anthropic.com',
+  },
+  automation: {
+    auto_travel_dates_enabled: false,
   },
 };
 
@@ -311,5 +316,74 @@ describe('PsrAiSettings', () => {
         .findAll('[data-testid="provider-model-input"]')[0]
         .attributes('placeholder')
     ).toContain('gpt-4.1-mini');
+  });
+
+  it('loads auto_travel_dates_enabled toggle in travel_dates card, defaults to false, and saves updates in pt_BR and en', async () => {
+    const responseWithoutAutomation = { ...BASE_RESPONSE };
+    delete responseWithoutAutomation.automation;
+
+    axiosMock.get.mockResolvedValue({ data: responseWithoutAutomation });
+    axiosMock.patch.mockImplementation(async (_url, payload) => ({
+      data: {
+        ...BASE_RESPONSE,
+        automation: payload.automation,
+      },
+    }));
+
+    const ptWrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    const travelDatesCard = ptWrapper.get(
+      '[data-testid="routing-travel_dates"]'
+    );
+    expect(travelDatesCard.text()).toContain('Automações');
+    expect(travelDatesCard.text()).toContain(
+      'Extração automática de datas de viagem'
+    );
+    expect(travelDatesCard.text()).toContain('filtro heurístico de custo zero');
+    expect(travelDatesCard.text()).toContain('Viari');
+
+    const toggle = travelDatesCard.get(
+      '[data-testid="auto-travel-dates-toggle"]'
+    );
+    expect(toggle.attributes('aria-checked')).toBe('false');
+
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-checked')).toBe('true');
+
+    await ptWrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(axiosMock.patch).toHaveBeenCalledTimes(1);
+    const [, sentPayload] = axiosMock.patch.mock.calls[0];
+    expect(sentPayload.automation).toEqual({
+      auto_travel_dates_enabled: true,
+    });
+
+    axiosMock.get.mockResolvedValue({
+      data: {
+        ...BASE_RESPONSE,
+        automation: { auto_travel_dates_enabled: true },
+      },
+    });
+    const enWrapper = mountSettings('en');
+    await flushPromises();
+
+    const enCard = enWrapper.get('[data-testid="routing-travel_dates"]');
+    expect(enCard.text()).toContain('Automations');
+    expect(enCard.text()).toContain('Automatic travel dates extraction');
+    expect(enCard.text()).toContain('zero-cost heuristic date filter');
+
+    const enToggle = enCard.get('[data-testid="auto-travel-dates-toggle"]');
+    expect(enToggle.attributes('aria-checked')).toBe('true');
+
+    await enToggle.trigger('click');
+    await enWrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    const [, secondPayload] = axiosMock.patch.mock.calls[1];
+    expect(secondPayload.automation).toEqual({
+      auto_travel_dates_enabled: false,
+    });
   });
 });

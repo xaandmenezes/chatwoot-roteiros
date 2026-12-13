@@ -63,6 +63,11 @@
         "TITLE": "PSR Copilot panel",
         "DESCRIPTION": "Side-panel assistant with conversation, Whisper audio, and Viari context."
       }
+    },
+    "AUTOMATION": {
+      "TITLE": "Automations",
+      "AUTO_TRAVEL_DATES_TITLE": "Automatic travel dates extraction",
+      "AUTO_TRAVEL_DATES_DESCRIPTION": "Automatically extracts arrival and departure dates when customer messages match a zero-cost heuristic date filter. Dates entered manually or synced from Viari are always preserved and shown as a 1-click reschedule suggestion when a conflict occurs."
     }
   }
 }
