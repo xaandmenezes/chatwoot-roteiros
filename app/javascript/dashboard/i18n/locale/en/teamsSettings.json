@@ -118,6 +118,10 @@
       "AUTO_ASSIGN": {
         "LABEL": "Allow auto assign for this team."
       },
+      "HIDE_CONTACT_PHONE": {
+        "LABEL": "Hide contact phone numbers from members of this team.",
+        "HINT": "Non-administrator members will not be able to view, search, filter, or export customer phone numbers (including Kanban, Funnels, Copilot, and Viari panel)."
+      },
       "SUBMIT_CREATE": "Create team"
     }
   }

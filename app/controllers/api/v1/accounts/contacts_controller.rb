@@ -15,6 +15,7 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
 
   before_action :check_authorization
   before_action :set_current_page, only: [:index, :active, :search, :filter]
+  before_action :strip_restricted_phone_sort, only: [:index, :active, :search, :filter]
   before_action :fetch_contact, only: [:show, :update, :destroy, :avatar, :contactable_inboxes, :destroy_custom_attributes]
   before_action :set_include_contact_inboxes, only: [:index, :active, :search, :filter, :show, :update]
 
@@ -26,10 +27,20 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   def search
     render json: { error: 'Specify search string with parameter q' }, status: :unprocessable_entity if params[:q].blank? && return
 
-    contacts = Current.account.contacts.where(
-      'name ILIKE :search OR email ILIKE :search OR phone_number ILIKE :search OR contacts.identifier LIKE :search',
-      search: "%#{params[:q].strip}%"
-    )
+    search_term = "%#{params[:q].strip}%"
+    contacts = if can_view_contact_phone?
+                 Current.account.contacts.where(
+                   'name ILIKE :search OR email ILIKE :search OR phone_number ILIKE :search OR contacts.identifier LIKE :search',
+                   search: search_term
+                 )
+               else
+                 Current.account.contacts.where(
+                   "(name ILIKE :search AND (phone_number IS NULL OR phone_number = '' OR " \
+                   "regexp_replace(COALESCE(name, ''), '\\D', '', 'g') != regexp_replace(phone_number, '\\D', '', 'g'))) " \
+                   'OR email ILIKE :search',
+                   search: search_term
+                 )
+               end
     @contacts = fetch_contacts_with_has_more(contacts)
   end
 
@@ -197,9 +208,21 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   end
 
   def contact_update_params
-    permitted_params.except(:custom_attributes, :avatar_url)
-                    .merge({ custom_attributes: contact_custom_attributes })
-                    .merge({ additional_attributes: contact_additional_attributes })
+    base = permitted_params.except(:custom_attributes, :avatar_url)
+    base = base.except(:phone_number, :identifier) unless can_view_contact_phone?
+    base.merge({ custom_attributes: contact_custom_attributes })
+        .merge({ additional_attributes: contact_additional_attributes })
+  end
+
+  def can_view_contact_phone?
+    Contacts::PiiVisibility.current_user_can_view_phone?
+  end
+
+  def strip_restricted_phone_sort
+    return if can_view_contact_phone?
+    return unless params[:sort].to_s.delete_prefix('-') == 'phone_number'
+
+    params.delete(:sort)
   end
 
   def set_include_contact_inboxes

@@ -2,6 +2,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useOperators } from './operators';
 import { useMapGetter } from 'dashboard/composables/store.js';
+import { useAccount } from 'dashboard/composables/useAccount';
 import {
   buildAttributesFilterTypes,
   CONTACT_ATTRIBUTES,
@@ -52,6 +53,7 @@ export function useContactFilterContext() {
 
   const contactAttributes = useMapGetter('attributes/getContactAttributes');
   const labels = useMapGetter('labels/getLabels');
+  const { canViewContactPhone } = useAccount();
 
   const {
     equalityOperators,
@@ -95,26 +97,30 @@ export function useContactFilterContext() {
       filterOperators: containmentOperators.value,
       attributeModel: 'standard',
     },
-    {
-      attributeKey: CONTACT_ATTRIBUTES.PHONE_NUMBER,
-      value: CONTACT_ATTRIBUTES.PHONE_NUMBER,
-      attributeName: t('CONTACTS_LAYOUT.FILTER.PHONE_NUMBER'),
-      label: t('CONTACTS_LAYOUT.FILTER.PHONE_NUMBER'),
-      inputType: 'plainText',
-      dataType: 'text',
-      filterOperators: containmentOperators.value,
-      attributeModel: 'standard',
-    },
-    {
-      attributeKey: CONTACT_ATTRIBUTES.IDENTIFIER,
-      value: CONTACT_ATTRIBUTES.IDENTIFIER,
-      attributeName: t('CONTACTS_LAYOUT.FILTER.IDENTIFIER'),
-      label: t('CONTACTS_LAYOUT.FILTER.IDENTIFIER'),
-      inputType: 'plainText',
-      dataType: 'number',
-      filterOperators: equalityOperators.value,
-      attributeModel: 'standard',
-    },
+    ...(canViewContactPhone.value
+      ? [
+          {
+            attributeKey: CONTACT_ATTRIBUTES.PHONE_NUMBER,
+            value: CONTACT_ATTRIBUTES.PHONE_NUMBER,
+            attributeName: t('CONTACTS_LAYOUT.FILTER.PHONE_NUMBER'),
+            label: t('CONTACTS_LAYOUT.FILTER.PHONE_NUMBER'),
+            inputType: 'plainText',
+            dataType: 'text',
+            filterOperators: containmentOperators.value,
+            attributeModel: 'standard',
+          },
+          {
+            attributeKey: CONTACT_ATTRIBUTES.IDENTIFIER,
+            value: CONTACT_ATTRIBUTES.IDENTIFIER,
+            attributeName: t('CONTACTS_LAYOUT.FILTER.IDENTIFIER'),
+            label: t('CONTACTS_LAYOUT.FILTER.IDENTIFIER'),
+            inputType: 'plainText',
+            dataType: 'number',
+            filterOperators: equalityOperators.value,
+            attributeModel: 'standard',
+          },
+        ]
+      : []),
     {
       attributeKey: CONTACT_ATTRIBUTES.COUNTRY_CODE,
       value: CONTACT_ATTRIBUTES.COUNTRY_CODE,

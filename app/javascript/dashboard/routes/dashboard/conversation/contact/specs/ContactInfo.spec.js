@@ -16,7 +16,7 @@ vi.mock('shared/composables/useExactTimestamp', () => ({
   useExactTimestamp: () => () => '10/12/2026',
 }));
 
-const mountContactInfo = contact =>
+const mountContactInfo = (contact, accountOverrides = {}) =>
   mount(ContactInfo, {
     props: {
       contact: {
@@ -35,6 +35,8 @@ const mountContactInfo = contact =>
             'contacts/getUIFlags': {},
             getSelectedChat: { id: 42 },
             'accounts/isFeatureEnabledonAccount': () => false,
+            'accounts/getAccount': () => accountOverrides,
+            getCurrentAccount: accountOverrides,
           },
           dispatch: vi.fn(),
         },
@@ -77,5 +79,23 @@ describe('ContactInfo travel dates', () => {
     expect(wrapper.find('[data-testid="contact-travel-dates"]').exists()).toBe(
       false
     );
+  });
+});
+
+describe('ContactInfo phone protection', () => {
+  it('hides voice call button and shows protected phone label when restricted', () => {
+    const wrapper = mountContactInfo(
+      { phone_number: null, phone_hidden: true },
+      { can_view_contact_phone: false }
+    );
+
+    expect(wrapper.findComponent({ name: 'VoiceCallButton' }).exists()).toBe(
+      false
+    );
+    const rows = wrapper.findAllComponents({ name: 'ContactInfoRow' });
+    const phoneRow = rows.find(row => row.props('icon') === 'call');
+    expect(phoneRow.props('value')).toBe('Telefone protegido');
+    expect(phoneRow.props('editable')).toBe(false);
+    expect(phoneRow.props('showCopy')).toBe(false);
   });
 });

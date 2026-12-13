@@ -82,6 +82,10 @@ watch(
   }
 );
 const can = action => context.value?.acoes?.includes(action);
+const hideContactPhone = computed(() =>
+  Boolean(context.value?.hideContactPhone)
+);
+const canOpenNative = computed(() => context.value?.canOpenNative !== false);
 const items = computed(() => activeNegotiation.value?.passeios || []);
 const totals = computed(() => activeNegotiation.value?.financeiro);
 const STAGE_SEPARATOR = '—';
@@ -308,18 +312,24 @@ async function link(customer, signal) {
   await refresh(signal);
 }
 async function quickCreateCustomer(signal) {
+  const fallbackName =
+    hideContactPhone.value && !canOpenNative.value && props.contact?.id
+      ? `Contato #${props.contact.id}`
+      : '';
   const nome = String(
     props.contact.name ||
-      props.contact.phone_number ||
+      (!hideContactPhone.value ? props.contact.phone_number : '') ||
       props.contact.email ||
-      ''
+      fallbackName
   ).trim();
   if (nome.length < 2) {
-    await openNative('cliente_criar', signal);
+    if (canOpenNative.value) await openNative('cliente_criar', signal);
     return;
   }
   const dados = { nome };
-  const telefone = String(props.contact.phone_number || '').trim();
+  const telefone = hideContactPhone.value
+    ? ''
+    : String(props.contact.phone_number || '').trim();
   const email = String(props.contact.email || '').trim();
   if (telefone) dados.telefone = telefone;
   if (email) dados.email = email;
@@ -433,6 +443,9 @@ onMounted(() => run(refresh));
         <p class="m-0 text-xs text-n-slate-11">
           {{ t('VIARI.LINK_REQUIRED') }}
         </p>
+        <p v-if="hideContactPhone" class="m-0 text-[11px] text-n-slate-11">
+          {{ t('VIARI.PHONE_AUTO_LINKED') }}
+        </p>
         <button
           type="button"
           class="flex items-center justify-center gap-1.5 rounded-lg border border-n-weak bg-n-alpha-1 px-3 py-2 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2"
@@ -457,11 +470,21 @@ onMounted(() => run(refresh));
           class="flex flex-col gap-3 rounded-xl border border-n-weak bg-n-solid-2 p-3"
         >
           <header class="flex items-center justify-between gap-2">
-            <strong class="truncate text-sm text-n-slate-12">{{
-              detail.cliente.nome
-            }}</strong>
+            <div class="flex min-w-0 items-center gap-1.5">
+              <strong class="truncate text-sm text-n-slate-12">{{
+                detail.cliente.nome
+              }}</strong>
+              <span
+                v-if="detail.cliente.id || context?.clienteId"
+                class="shrink-0 rounded bg-n-alpha-2 px-1.5 py-0.5 font-mono text-[11px] text-n-slate-11"
+              >
+                {{ t('VIARI.CUSTOMER_ID') }} #{{
+                  detail.cliente.id || context.clienteId
+                }}
+              </span>
+            </div>
             <button
-              v-if="can('cliente_editar')"
+              v-if="can('cliente_editar') && canOpenNative"
               type="button"
               class="rounded-md px-2 py-1 text-xs font-medium text-n-brand hover:bg-n-alpha-2"
               @click="run(signal => openNative('cliente', signal))"
@@ -491,7 +514,7 @@ onMounted(() => run(refresh));
               </option>
             </select>
           </label>
-          <div class="grid grid-cols-2 gap-2">
+          <div v-if="canOpenNative" class="grid grid-cols-2 gap-2">
             <button
               v-if="can('orcamento_criar')"
               type="button"
@@ -751,6 +774,7 @@ onMounted(() => run(refresh));
             </p>
           </template>
           <button
+            v-if="canOpenNative"
             type="button"
             class="text-start text-n-brand"
             @click="
@@ -865,8 +889,16 @@ onMounted(() => run(refresh));
           class="text-start text-n-brand"
           @click="run(signal => link(candidate, signal))"
         >
-          {{ t('VIARI.LINK') }} · {{ candidate.nome }} ·
-          {{ candidate.telefone }}
+          {{
+            [
+              t('VIARI.LINK'),
+              `${t('VIARI.CUSTOMER_ID')} #${candidate.id}`,
+              candidate.nome,
+              candidate.telefone,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }}
         </button>
         <button type="button" @click="linking = false">
           {{ t('VIARI.CLOSE') }}

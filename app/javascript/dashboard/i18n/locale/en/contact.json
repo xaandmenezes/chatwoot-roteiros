@@ -3,6 +3,7 @@
     "NOT_AVAILABLE": "Not Available",
     "EMAIL_ADDRESS": "Email Address",
     "PHONE_NUMBER": "Phone number",
+    "PHONE_PROTECTED": "Protected phone",
     "WHATSAPP_USERNAME": "WhatsApp username",
     "IDENTIFIER": "Identifier",
     "COPY_SUCCESSFUL": "Copied to clipboard successfully",
@@ -119,7 +120,8 @@
         "HELP": "Phone number should be of E.164 format eg: +1415555555 [+][country code][area code][local phone number]. You can select the dial code from the dropdown.",
         "ERROR": "Phone number should be either empty or of E.164 format",
         "DIAL_CODE_ERROR": "Please select a dial code from the list",
-        "DUPLICATE": "This phone number is in use for another contact."
+        "DUPLICATE": "This phone number is in use for another contact.",
+        "PROTECTED_NOTICE": "This contact's phone number is protected by your team policy and is automatically preserved."
       },
       "LOCATION": {
         "PLACEHOLDER": "Enter the location of the contact",

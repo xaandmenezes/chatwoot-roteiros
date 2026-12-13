@@ -54,11 +54,13 @@ class Viari::PostSaleService
     convs_map = @matcher.resolve_conversations(contacts_map.values.uniq)
     synced_count = 0
 
+    can_view = Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account)
     enriched = cards.map do |card|
       contact = contacts_map[card['clienteId']]
       conv = contact ? convs_map[contact.id] : nil
       synced_count += 1 if sync_labels && conv && apply_stage_label(conv, card['etapa'])
-      card.merge('chatwoot' => @matcher.serialize(contact, conv))
+      sanitized_card = can_view ? card : Contacts::PiiRedactor.redact_viari_payload(card, contact_phone: contact&.phone_number)
+      sanitized_card.merge('chatwoot' => @matcher.serialize(contact, conv))
     end
 
     [enriched, synced_count]

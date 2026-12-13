@@ -10,7 +10,8 @@ class Contacts::FilterService < FilterService
 
   def perform(count: true)
     validate_query_operator
-    @contacts = query_builder(@filters['contacts'])
+    allowed_filters = Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account) ? @filters['contacts'] : @filters['contacts'].except('phone_number', 'identifier')
+    @contacts = query_builder(allowed_filters)
 
     {
       contacts: @contacts,

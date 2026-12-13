@@ -40,11 +40,13 @@ json.id conversation.display_id
 last_message = conversation.messages.where(account_id: conversation.account_id)
                            .includes([{ attachments: [{ file_attachment: [:blob] }] }])
                            .reorder(created_at: :desc, id: :desc).first
+can_view_phone = Contacts::PiiVisibility.current_user_can_view_phone?(account: conversation.account || Current.account)
 if last_message.blank?
   json.messages []
 else
   data = last_message.push_event_data
   data = last_message.agent_view_data(data, conversation: conversation, viewer: Current.user) if Current.user.is_a?(User)
+  data = Contacts::PiiRedactor.redact_message_hash(data) unless can_view_phone
   json.messages [data]
 end
 
@@ -72,7 +74,9 @@ json.updated_at conversation.updated_at.to_f
 json.timestamp conversation.last_activity_at.to_i
 json.first_reply_created_at conversation.first_reply_created_at.to_i
 json.unread_count conversation.unread_incoming_messages.count
-json.last_non_activity_message conversation.messages.where(account_id: conversation.account_id).non_activity_messages.first.try(:push_event_data)
+last_non_activity = conversation.messages.where(account_id: conversation.account_id).non_activity_messages.first.try(:push_event_data)
+last_non_activity = Contacts::PiiRedactor.redact_message_hash(last_non_activity) if last_non_activity.present? && !can_view_phone
+json.last_non_activity_message last_non_activity
 json.last_activity_at conversation.last_activity_at.to_i
 json.priority conversation.priority
 json.psr_funnel_stage_id conversation.psr_funnel_stage_id

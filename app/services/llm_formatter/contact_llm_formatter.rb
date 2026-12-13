@@ -21,14 +21,18 @@ class LlmFormatter::ContactLlmFormatter < LlmFormatter::DefaultLlmFormatter
   end
 
   def build_attributes
+    can_view_phone = Contacts::PiiVisibility.current_user_can_view_phone?(account: @record.account)
     attributes = []
-    attributes << "Name: #{@record.name}"
+    attributes << "Name: #{can_view_phone ? @record.name : Contacts::PiiRedactor.safe_name(@record.name, contact_id: @record.id, phone_number: @record.phone_number)}"
     attributes << "Email: #{@record.email}"
-    attributes << "Phone: #{@record.phone_number}"
+    attributes << "Phone: #{@record.phone_number}" if can_view_phone
     attributes << "Location: #{@record.location}"
     attributes << "Country Code: #{@record.country_code}"
+    custom_attrs = can_view_phone ? @record.custom_attributes : Contacts::PiiRedactor.redact_attributes(@record.custom_attributes, phone_number: @record.phone_number)
     @record.account.custom_attribute_definitions.with_attribute_model('contact_attribute').each do |attribute|
-      attributes << "#{attribute.attribute_display_name}: #{@record.custom_attributes[attribute.attribute_key]}"
+      next unless custom_attrs.is_a?(Hash) && custom_attrs.key?(attribute.attribute_key)
+
+      attributes << "#{attribute.attribute_display_name}: #{custom_attrs[attribute.attribute_key]}"
     end
     attributes.join("\n")
   end

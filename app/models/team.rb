@@ -69,7 +69,8 @@ class Team < ApplicationRecord
       id: id,
       name: name,
       icon: icon,
-      icon_color: icon_color
+      icon_color: icon_color,
+      hide_contact_phone: hide_contact_phone
     }
   end
 

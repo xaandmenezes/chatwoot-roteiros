@@ -3,6 +3,7 @@
     "NOT_AVAILABLE": "Indisponível",
     "EMAIL_ADDRESS": "Endereço de e-mail",
     "PHONE_NUMBER": "Número de telefone",
+    "PHONE_PROTECTED": "Telefone protegido",
     "WHATSAPP_USERNAME": "Nome de usuário do WhatsApp",
     "IDENTIFIER": "Identificador",
     "COPY_SUCCESSFUL": "Copiado para área de transferência com sucesso",
@@ -119,7 +120,8 @@
         "HELP": "O número de telefone deve ser do formato E.164, por exemplo: +5511000000000 [+][código do país][código de área][número de telefone local].",
         "ERROR": "O número de telefone deve estar vazio ou no formato E.164",
         "DIAL_CODE_ERROR": "Por favor, selecione um código de discagem da lista",
-        "DUPLICATE": "Este número de telefone está em uso para outro contato."
+        "DUPLICATE": "Este número de telefone está em uso para outro contato.",
+        "PROTECTED_NOTICE": "O número de telefone deste contato é protegido pela política do seu time e permanece preservado automaticamente."
       },
       "LOCATION": {
         "PLACEHOLDER": "Insira a localização do contato",

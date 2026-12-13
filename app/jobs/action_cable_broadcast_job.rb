@@ -17,7 +17,8 @@ class ActionCableBroadcastJob < ApplicationJob
     return if members.blank? && widget_members.blank?
 
     conversation = latest_conversation(event_name, data)
-    broadcast_to_members(members, event_name, conversation ? refreshed_data(conversation, event_name, data) : data)
+    broadcast_data = conversation ? refreshed_data(conversation, event_name, data) : data
+    broadcast_to_account_members(members, event_name, broadcast_data)
     broadcast_to_members(widget_members, event_name, conversation ? refreshed_widget_data(conversation, data) : audiences[:widget_data])
   end
 
@@ -60,6 +61,21 @@ class ActionCableBroadcastJob < ApplicationJob
 
   def refreshed_widget_data(conversation, data)
     conversation.widget_push_event_data.merge(account_id: data[:account_id])
+  end
+
+  def broadcast_to_account_members(members, event_name, broadcast_data)
+    return if members.blank?
+
+    account_id = broadcast_data.is_a?(Hash) ? (broadcast_data[:account_id] || broadcast_data['account_id']) : nil
+    restricted = Contacts::PiiVisibility.restricted_pubsub_tokens(tokens: members, account_id: account_id)
+    return broadcast_to_members(members, event_name, broadcast_data) if restricted.empty?
+
+    restricted_members, unrestricted_members = members.partition { |token| restricted.include?(token) }
+    broadcast_to_members(unrestricted_members, event_name, broadcast_data) if unrestricted_members.any?
+    return if restricted_members.empty?
+
+    redacted = Contacts::PiiRedactor.redact_event_payload(event_name, broadcast_data)
+    broadcast_to_members(restricted_members, event_name, redacted)
   end
 
   def broadcast_to_members(members, event_name, broadcast_data)

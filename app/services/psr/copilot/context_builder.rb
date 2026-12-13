@@ -127,16 +127,24 @@ class Psr::Copilot::ContextBuilder
   def contact_section(contact_dates)
     return 'Contato: não identificado' unless @contact
 
+    can_view_phone = Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account)
+    display_name = if can_view_phone
+                     @contact.name.presence || 'não informado'
+                   else
+                     Contacts::PiiRedactor.safe_name(@contact.name, contact_id: @contact.id, phone_number: @contact.phone_number).presence || 'não informado'
+                   end
+
     lines = [
       'Dados do contato:',
-      "- Nome: #{@contact.name.presence || 'não informado'}",
-      "- Telefone: #{@contact.phone_number.presence || 'não informado'}",
+      "- Nome: #{display_name}",
+      ("- Telefone: #{@contact.phone_number.presence || 'não informado'}" if can_view_phone),
+      ('- Telefone: restrito por política de privacidade (não informar nem inferir telefone do cliente)' unless can_view_phone),
       "- E-mail: #{@contact.email.presence || 'não informado'}",
       "- Data de chegada (data_de_chegada): #{contact_dates[Psr::TravelDates::DateNormalizer::START_KEY] || 'não informada'}",
       "- Fim da viagem (fim_da_viagem): #{contact_dates[Psr::TravelDates::DateNormalizer::END_KEY] || 'não informada'}"
-    ]
+    ].compact
     append_saved_interests(lines)
-    append_extra_attributes(lines)
+    append_extra_attributes(lines, can_view_phone: can_view_phone)
     lines.join("\n")
   end
 
@@ -145,8 +153,9 @@ class Psr::Copilot::ContextBuilder
     lines << "- Interesses registrados: #{interests.join(', ')}" if interests.any?
   end
 
-  def append_extra_attributes(lines)
+  def append_extra_attributes(lines, can_view_phone: true)
     attrs = @contact.custom_attributes.is_a?(Hash) ? @contact.custom_attributes : {}
+    attrs = Contacts::PiiRedactor.redact_attributes(attrs, phone_number: @contact.phone_number) unless can_view_phone
     excluded = [Psr::TravelDates::DateNormalizer::START_KEY, Psr::TravelDates::DateNormalizer::END_KEY]
     attrs.except(*excluded).first(MAX_CUSTOM_ATTRS).each do |key, value|
       next if value.blank?

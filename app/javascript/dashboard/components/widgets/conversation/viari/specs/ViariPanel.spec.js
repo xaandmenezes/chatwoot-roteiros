@@ -607,4 +607,74 @@ describe('Viari conversation summary', () => {
     expect(signal).toBeInstanceOf(AbortSignal);
     wrapper.unmount();
   });
+  it('hides native launch and phone while displaying customer ID for restricted teams', async () => {
+    vi.stubGlobal('crypto', webcrypto);
+    HTMLDialogElement.prototype.showModal = vi.fn();
+    HTMLDialogElement.prototype.close = vi.fn();
+    api.command.mockReset();
+    api.command.mockResolvedValue({ id: 'cli-4821' });
+    let linked = false;
+    api.read.mockImplementation(async (_conversation, action) => {
+      if (action === 'contexto') {
+        return {
+          clienteId: linked ? 'cli-4821' : null,
+          accountId: 1,
+          userId: 5,
+          acoes: ['cliente_criar', 'cliente_vincular', 'cliente_editar'],
+          hideContactPhone: true,
+          canOpenNative: false,
+        };
+      }
+      if (action === 'cliente_buscar') {
+        return { clientes: [{ id: 'cli-4821', nome: 'Ana Souza' }] };
+      }
+      if (action === 'cliente_detalhe') {
+        return { cliente: { id: 'cli-4821', nome: 'Ana Souza' } };
+      }
+      if (action === 'resumo_comercial') {
+        return { negociacoes: [] };
+      }
+      throw new Error(action);
+    });
+    const wrapper = mount(Panel, {
+      global,
+      props: {
+        conversationId: 7,
+        contact: { id: 8, name: 'Ana Souza', phone_number: null },
+      },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain(en.VIARI.PHONE_AUTO_LINKED);
+
+      await wrapper
+        .findAll('button')
+        .find(b => b.text() === en.VIARI.SEARCH)
+        .trigger('click');
+      await flushPromises();
+      expect(wrapper.text()).toContain('ID #cli-4821');
+      expect(wrapper.text()).toContain('Ana Souza');
+
+      linked = true;
+      await wrapper
+        .findAll('button')
+        .find(b => b.text() === en.VIARI.NEW_CUSTOMER)
+        .trigger('click');
+      await flushPromises();
+      expect(api.command).toHaveBeenCalledWith(
+        7,
+        'cliente_criar',
+        { dados: { nome: 'Ana Souza' } },
+        expect.any(String),
+        expect.any(AbortSignal)
+      );
+      expect(wrapper.text()).toContain('ID #cli-4821');
+      expect(
+        wrapper.findAll('button').some(b => b.text() === en.VIARI.EDIT)
+      ).toBe(false);
+    } finally {
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
 });
