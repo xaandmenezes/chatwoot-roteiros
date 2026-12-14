@@ -16,8 +16,12 @@ module ConversationMonitors::MessageTracking
     @monitor_activation_boundary = Time.current
   end
 
+  def monitorable_message?
+    !historical_import? && !private? && (incoming? || outgoing?)
+  end
+
   def request_monitor_evaluation
-    return unless (incoming? || outgoing?) && !private?
+    return unless monitorable_message?
 
     if !monitor_automation_origin? && conversation.account.feature_enabled?('automations') &&
        ConversationMonitors::Configuration.enabled?(conversation.account)
@@ -29,7 +33,7 @@ module ConversationMonitors::MessageTracking
   end
 
   def catch_up_monitor_activation
-    return unless (incoming? || outgoing?) && !private?
+    return unless monitorable_message?
 
     # Creation or catch-up scans can finish before this message commits.
     # Enroll late commits while preserving each resumed monitor's activity window.
@@ -48,6 +52,7 @@ module ConversationMonitors::MessageTracking
   end
 
   def invalidate_monitor_evaluation
+    return if historical_import?
     return if activity? || template?
     return if conversation.nil?
 

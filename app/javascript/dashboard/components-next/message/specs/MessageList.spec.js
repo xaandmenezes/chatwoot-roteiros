@@ -326,7 +326,7 @@ describe('conversation messages', () => {
       expect(versions).toEqual(['v1', 'v2', 'v2', 'v3']);
       expect(axios.get).toHaveBeenCalledExactlyOnceWith(
         '/api/v1/conversations/71/messages',
-        { params: { after: 101, before: 102 } }
+        { params: { before: undefined } }
       );
       expect(axios.post).not.toHaveBeenCalled();
       expect(wrapper.get('#message101').element).toBe(bubble.element);
@@ -877,6 +877,46 @@ describe('conversation messages', () => {
 
     expect(wrapper.find('[data-bubble-name="text"]').text()).toContain(
       'Figurinha'
+    );
+    wrapper.unmount();
+  });
+
+  it('fetches an unloaded quoted historical message using chronological parent cursor instead of synthetic id offsets', async () => {
+    const reply = {
+      id: 302,
+      status: 'sent',
+      message_type: 1,
+      content: 'Respondendo histórico!',
+      content_attributes: { in_reply_to: 900 },
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      attachments: [],
+    };
+    axios.get.mockResolvedValueOnce({
+      data: {
+        payload: [
+          {
+            id: 900,
+            status: 'sent',
+            message_type: 0,
+            content: 'Mensagem histórica citada',
+            content_attributes: {},
+            conversation_id: CONVERSATION_ID,
+            created_at: NOW - 86400,
+            attachments: [],
+          },
+        ],
+      },
+    });
+    const wrapper = mountConversation(reply, { TextBubble: false });
+    await flushPromises();
+
+    expect(axios.get).toHaveBeenCalledExactlyOnceWith(
+      `/api/v1/conversations/${CONVERSATION_ID}/messages`,
+      { params: { after: 900, before: 302 } }
+    );
+    expect(wrapper.find('[data-bubble-name="text"]').text()).toContain(
+      'Mensagem histórica citada'
     );
     wrapper.unmount();
   });

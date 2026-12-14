@@ -104,6 +104,26 @@ RSpec.describe Messages::AudioTranscriptionService, type: :service do
       expect(service.perform).to eq(error: 'Audio transcription is handled locally')
     end
 
+    context 'when the message is a historical import' do
+      let(:message) do
+        create(
+          :message,
+          account: account,
+          conversation: conversation,
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+
+      it 'skips transcription without calling SpeechToTextService' do
+        persisted_attachment = Attachment.find(attachment.id)
+        allow(Llm::SpeechToTextService).to receive(:available_for?).and_return(true)
+        expect(Llm::SpeechToTextService).not_to receive(:new)
+
+        expect(described_class.new(persisted_attachment).perform).to eq(error: 'Audio transcription skipped for historical import')
+      end
+    end
+
     context 'when attachment already has transcribed text' do
       before do
         attachment.update!(meta: { transcribed_text: 'Existing transcription' })

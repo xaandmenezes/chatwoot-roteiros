@@ -14,6 +14,7 @@ module ConversationMonitors::AttachmentTracking
   end
 
   def request_transcript_evaluation
+    return if message.historical_import?
     return unless (message.incoming? || message.outgoing?) && !message.private?
     return if message.content.present? || message.content_attributes['deleted']
 

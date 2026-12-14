@@ -27,9 +27,18 @@ class Messages::AudioTranscriptionService
   private
 
   def transcription_skip_reason
+    message_skip_reason || provider_skip_reason
+  end
+
+  def message_skip_reason
     return 'Message not found' if message.blank?
+    return 'Audio transcription skipped for historical import' if message.historical_import?
     return 'Audio transcription is handled locally' if Ryze::AudioTranscription.enabled_for_attachment?(attachment)
-    return 'Transcription disabled for this inbox' if call_recording_transcription_disabled?
+
+    'Transcription disabled for this inbox' if call_recording_transcription_disabled?
+  end
+
+  def provider_skip_reason
     return 'Transcription limit exceeded' unless Llm::SpeechToTextService.available_for?(account)
     return 'Audio too large for transcription' if Llm::SpeechToTextService.too_large?(attachment.file.blob)
 
