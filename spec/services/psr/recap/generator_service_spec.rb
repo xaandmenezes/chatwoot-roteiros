@@ -108,6 +108,62 @@ RSpec.describe Psr::Recap::GeneratorService do
       expect(result[:summary].length).to eq(500)
     end
 
+    it 'extracts and normalizes travel dates and interests in the same Recap call' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Ficaremos no Shalimar de 06/01 a 13/01, queremos Coroa Vermelha privativo.')
+      allow(ai_client).to receive(:chat).and_return(
+        content: {
+          'changed' => true,
+          'summary' => 'Cliente hospedada no Shalimar de 06/01 a 13/01 busca Coroa Vermelha privativo.',
+          'data_de_chegada' => '2027-01-06',
+          'fim_da_viagem' => '2027-01-13',
+          'dates_confidence' => 'high',
+          'dates_evidence' => 'Cliente informou hospedagem de 06/01 a 13/01',
+          'interests' => ['Coroa Vermelha', 'Shalimar', 'coroa vermelha']
+        },
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      result = described_class.new(conversation: conversation, mode: :full, client: ai_client).call
+
+      expect(result[:travel_dates]).to eq(
+        data_de_chegada: '2027-01-06',
+        fim_da_viagem: '2027-01-13',
+        confidence: 'high',
+        evidence: 'Cliente informou hospedagem de 06/01 a 13/01',
+        interests: ['Coroa Vermelha', 'Shalimar']
+      )
+    end
+
+    it 'downgrades incoherent or missing travel dates to low confidence' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Quero viajar em janeiro.')
+      allow(ai_client).to receive(:chat).and_return(
+        content: {
+          'changed' => true,
+          'summary' => 'Cliente busca viagem em janeiro.',
+          'data_de_chegada' => '2027-01-20',
+          'fim_da_viagem' => '2027-01-10',
+          'dates_confidence' => 'high',
+          'dates_evidence' => 'Datas invertidas',
+          'interests' => []
+        },
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      result = described_class.new(conversation: conversation, mode: :full, client: ai_client).call
+
+      expect(result[:travel_dates]).to include(
+        data_de_chegada: nil,
+        fim_da_viagem: nil,
+        confidence: 'low'
+      )
+    end
+
     it 'raises NotConfiguredError when no AI provider is configured for recap' do
       unconfigured_client = instance_double(Psr::Ai::Client, configured?: false)
 

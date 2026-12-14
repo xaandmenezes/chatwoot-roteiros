@@ -11,6 +11,7 @@ RSpec.describe Psr::ConversationRecapJob do
       Psr::Ai::Settings,
       feature_configured_fast?: true,
       auto_recap_enabled?: true,
+      auto_travel_dates_enabled?: true,
       recap_daily_account_limit: 150
     )
   end
@@ -169,6 +170,121 @@ RSpec.describe Psr::ConversationRecapJob do
           last_error: nil,
           account_id: account.id
         )
+      )
+    end
+
+    it 'automatically populates contact travel dates from unified Recap output when auto_travel_dates_enabled is true' do
+      allow(generator_double).to receive(:call).and_return(
+        changed: true,
+        summary: 'Graziela fica no Shalimar de 06/01 a 13/01.',
+        travel_dates: {
+          data_de_chegada: '2027-01-06',
+          fim_da_viagem: '2027-01-13',
+          confidence: 'high',
+          evidence: 'Hospedada de 06/01 a 13/01',
+          interests: ['Coroa Vermelha']
+        },
+        latest_message_id: 9900,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      described_class.perform_now(conversation.id, force: false)
+
+      expect(contact.reload.custom_attributes).to include(
+        'data_de_chegada' => '2027-01-06T12:00:00.000Z',
+        'fim_da_viagem' => '2027-01-13T12:00:00.000Z'
+      )
+    end
+
+    it 'does not modify contact travel dates when auto_travel_dates_enabled is false' do
+      allow(settings_double).to receive(:auto_travel_dates_enabled?).and_return(false)
+      allow(generator_double).to receive(:call).and_return(
+        changed: true,
+        summary: 'Graziela fica no Shalimar de 06/01 a 13/01.',
+        travel_dates: {
+          data_de_chegada: '2027-01-06',
+          fim_da_viagem: '2027-01-13',
+          confidence: 'high',
+          evidence: 'Hospedada de 06/01 a 13/01',
+          interests: []
+        },
+        latest_message_id: 9901,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      described_class.perform_now(conversation.id, force: false)
+
+      expect(contact.reload.custom_attributes).not_to include('data_de_chegada')
+    end
+
+    it 'preserves manual future dates and saves a pending reschedule suggestion without breaking Recap persistence' do
+      existing_start = (Date.current + 10.days).iso8601
+      existing_end = (Date.current + 15.days).iso8601
+      contact.update!(
+        custom_attributes: {
+          'data_de_chegada' => "#{existing_start}T12:00:00.000Z",
+          'fim_da_viagem' => "#{existing_end}T12:00:00.000Z"
+        }
+      )
+      new_start = (Date.current + 25.days).iso8601
+      new_end = (Date.current + 30.days).iso8601
+      allow(generator_double).to receive(:call).and_return(
+        changed: true,
+        summary: 'Cliente remarcou viagem.',
+        travel_dates: {
+          data_de_chegada: new_start,
+          fim_da_viagem: new_end,
+          confidence: 'high',
+          evidence: 'Remarcou datas',
+          interests: []
+        },
+        latest_message_id: 9902,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      described_class.perform_now(conversation.id, force: false)
+
+      expect(conversation.reload.psr_conversation_recap.summary_text).to eq('Cliente remarcou viagem.')
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{existing_start}T12:00:00.000Z")
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation)).to include(
+        'status' => 'suggestion',
+        'source' => 'auto_reschedule',
+        'extracted' => { 'data_de_chegada' => new_start, 'fim_da_viagem' => new_end }
+      )
+    end
+
+    it 'still persists and broadcasts the Recap if travel dates sync raises unexpectedly' do
+      applier_double = instance_double(Psr::TravelDates::AutoApplier)
+      allow(Psr::TravelDates::AutoApplier).to receive(:new).and_return(applier_double)
+      allow(applier_double).to receive(:apply).and_raise(StandardError, 'boom')
+      allow(generator_double).to receive(:call).and_return(
+        changed: true,
+        summary: 'Recap salvo mesmo se sync de datas falhar.',
+        travel_dates: { data_de_chegada: '2027-01-06', fim_da_viagem: '2027-01-13', confidence: 'high' },
+        latest_message_id: 9903,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+      allow(Rails.configuration.dispatcher).to receive(:dispatch).and_call_original
+
+      described_class.perform_now(conversation.id, force: false)
+
+      expect(conversation.reload.psr_conversation_recap.summary_text).to eq('Recap salvo mesmo se sync de datas falhar.')
+      expect(Rails.configuration.dispatcher).to have_received(:dispatch).with(
+        Events::Types::PSR_RECAP_UPDATED,
+        kind_of(ActiveSupport::TimeWithZone),
+        hash_including(conversation: conversation)
       )
     end
   end
