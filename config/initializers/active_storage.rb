@@ -96,9 +96,7 @@ Rails.application.config.to_prepare do
     ActiveStorage::DirectUploadsController.include(ActiveStorageBareDirectUploadGuard)
   end
 
-  unless ActiveStorage::DiskController < ActiveStorageDiskCacheControl
-    ActiveStorage::DiskController.prepend(ActiveStorageDiskCacheControl)
-  end
+  ActiveStorage::DiskController.prepend(ActiveStorageDiskCacheControl) unless ActiveStorage::DiskController < ActiveStorageDiskCacheControl
 
   [ActiveStorage::Blobs::ProxyController, ActiveStorage::Blobs::RedirectController].each do |controller|
     controller.include(RestrictedAttachmentRedirect) unless controller < RestrictedAttachmentRedirect
