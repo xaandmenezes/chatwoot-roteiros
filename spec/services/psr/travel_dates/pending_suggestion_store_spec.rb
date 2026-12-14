@@ -72,6 +72,33 @@ RSpec.describe Psr::TravelDates::PendingSuggestionStore do
         'extracted' => { 'data_de_chegada' => nil, 'fim_da_viagem' => '2026-12-20' }
       )
     end
+
+    it 'supports non-conflicting auto_suggestion payloads for medium-confidence dates' do
+      extraction = {
+        data_de_chegada: '2027-03-10',
+        fim_da_viagem: nil,
+        confidence: 'medium',
+        evidence: 'Cliente citou chegada aproximada em 10/03',
+        interests: ['Arraial']
+      }
+
+      saved = described_class.save!(
+        conversation,
+        extraction: extraction,
+        source: described_class::AUTO_SUGGESTION_SOURCE,
+        conflict: false
+      )
+
+      expect(saved).to include(
+        'status' => 'suggestion',
+        'source' => 'auto_suggestion',
+        'conflict' => false,
+        'incoherent_with_existing' => false,
+        'conflicts' => {},
+        'extracted' => { 'data_de_chegada' => '2027-03-10', 'fim_da_viagem' => nil },
+        'confidence' => 'medium'
+      )
+    end
   end
 
   describe '.clear!' do

@@ -9,6 +9,13 @@ class Psr::Recap::PayloadBuilder
     )
   end
 
+  def self.broadcast_event(event)
+    conv, recap = event.data.values_at(:conversation, :recap)
+    payload = broadcast(conv, recap)
+    payload[:pending_travel_dates_suggestion] = event.data[:pending_travel_dates_suggestion] if event.data.key?(:pending_travel_dates_suggestion)
+    payload
+  end
+
   def self.broadcast(conversation, recap)
     {
       conversation_id: conversation.display_id,

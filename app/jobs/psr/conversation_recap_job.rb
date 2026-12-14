@@ -28,7 +28,7 @@ class Psr::ConversationRecapJob < ApplicationJob
     state[:recap] ||= Psr::Recap::TriggerService.find_or_create_recap!(conversation)
     result = Psr::Recap::GeneratorService.new(conversation: conversation, recap: state[:recap], mode: mode).call
     persist_result!(state[:recap], result, force: force)
-    sync_travel_dates(conversation, result, force: force)
+    sync_travel_dates(conversation, result, force: force, state: state)
     state[:broadcast] = true
   end
 
@@ -106,14 +106,25 @@ class Psr::ConversationRecapJob < ApplicationJob
     { daily_updates_date: today, daily_updates_count: count }
   end
 
-  def sync_travel_dates(conversation, result, force:)
+  def sync_travel_dates(conversation, result, force:, state:)
     travel_dates = result[:travel_dates]
     return unless travel_dates.is_a?(Hash) && Psr::TravelDates::AutoTriggerService.enabled?(conversation.account)
     return unless should_sync_travel_dates?(conversation.contact, result, force: force)
 
-    Psr::TravelDates::AutoApplier.new(conversation, allow_existing_dates: true).apply(travel_dates)
+    outcome = Psr::TravelDates::AutoApplier.new(conversation, allow_existing_dates: true).apply(travel_dates)
+    record_pending_suggestion_state(state, outcome)
   rescue StandardError => e
     Rails.logger.warn("[PSR::Recap] Travel dates sync failed for conversation #{conversation.id}: #{e.class} - #{e.message}")
+  end
+
+  def record_pending_suggestion_state(state, outcome)
+    return unless outcome.is_a?(Hash)
+
+    if outcome.key?(:pending_suggestion)
+      state[:pending_travel_dates_suggestion] = outcome[:pending_suggestion]
+    elsif %i[updated unchanged].include?(outcome[:status])
+      state[:pending_travel_dates_suggestion] = nil
+    end
   end
 
   def should_sync_travel_dates?(contact, result, force:)
@@ -140,11 +151,9 @@ class Psr::ConversationRecapJob < ApplicationJob
     Psr::Recap::TriggerService.release_inflight!(conversation_id)
     return unless state&.dig(:broadcast) && conversation.present? && state[:recap].present?
 
-    Rails.configuration.dispatcher.dispatch(
-      Events::Types::PSR_RECAP_UPDATED,
-      Time.zone.now,
-      conversation: conversation,
-      recap: state[:recap]
-    )
+    event_data = { conversation: conversation, recap: state[:recap] }
+    event_data[:pending_travel_dates_suggestion] = state[:pending_travel_dates_suggestion] if state.key?(:pending_travel_dates_suggestion)
+
+    Rails.configuration.dispatcher.dispatch(Events::Types::PSR_RECAP_UPDATED, Time.zone.now, **event_data)
   end
 end

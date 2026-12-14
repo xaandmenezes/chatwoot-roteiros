@@ -67,11 +67,27 @@ RSpec.describe Psr::TravelDates::ExtractorService do
       schema = Psr::TravelDates::ExtractionSchema.new.to_json_schema
       interests_schema = schema.dig('properties', 'interests')
 
-      expect(described_class::DEFAULT_LIMIT).to eq(30)
+      expect(described_class::DEFAULT_LIMIT).to eq(300)
       expect(described_class::AUTO_LIMIT).to eq(12)
-      expect(described_class::MAX_CHARS).to eq(16_000)
+      expect(described_class::MAX_CHARS).to eq(48_000)
       expect(interests_schema).not_to have_key('maxItems')
       expect(interests_schema['description']).to match(/at most 10/i)
+    end
+
+    it 'reads full history with preserve_head on default manual extraction and keeps compact reads for AUTO_LIMIT' do
+      allow(Psr::Ai::MessageContent).to receive(:transcript_entries).and_return([])
+
+      described_class.new(conversation: conversation, client: ai_client).call
+      described_class.new(conversation: conversation, limit: described_class::AUTO_LIMIT, client: ai_client).call
+
+      expect(Psr::Ai::MessageContent).to have_received(:transcript_entries).with(
+        conversation,
+        hash_including(limit: 300, max_chars: 48_000, preserve_head: true)
+      )
+      expect(Psr::Ai::MessageContent).to have_received(:transcript_entries).with(
+        conversation,
+        hash_including(limit: 12, max_chars: 48_000, preserve_head: false)
+      )
     end
 
     it 'parses JSON string fallback payloads and drops incoherent ranges cleanly' do

@@ -18,6 +18,8 @@ class Psr::Ai::MessageContent
   end
 
   def self.transcript_entries(conversation, **options)
+    return Psr::Ai::TranscriptWindow.new(conversation, **options).entries if options[:preserve_head]
+
     limit = options.fetch(:limit, DEFAULT_MESSAGE_LIMIT)
     max_chars = options.fetch(:max_chars, DEFAULT_MAX_CHARS)
     include_private = options.fetch(:include_private, false)
@@ -85,12 +87,16 @@ class Psr::Ai::MessageContent
     text = text_for(message)
     return if text.blank?
 
+    build_entry_from_text(message, text[0, limit], time_zone)
+  end
+
+  def self.build_entry_from_text(message, content, time_zone)
     {
       id: message.id,
       sender: sender_label(message),
       role: message.incoming? ? 'user' : 'assistant',
       private: message.private?,
-      content: text[0, limit],
+      content: content,
       created_at: message.created_at.in_time_zone(time_zone).iso8601
     }
   end
@@ -105,5 +111,5 @@ class Psr::Ai::MessageContent
   end
 
   private_class_method :collect_entries, :audio_transcription_for, :audio_attachments_for, :attachment_transcription_text,
-                       :ryze_transcription_text, :eligible_messages_scope, :build_entry, :sender_label
+                       :ryze_transcription_text, :build_entry, :sender_label
 end

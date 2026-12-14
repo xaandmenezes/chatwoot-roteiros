@@ -107,14 +107,63 @@ RSpec.describe Psr::TravelDates::AutoApplier do
       expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
     end
 
-    it 'skips non-high confidence results and WhatsApp group conversations' do
-      low_result = { data_de_chegada: '2027-01-06', fim_da_viagem: '2027-01-13', confidence: 'medium' }
+    it 'saves a non-conflicting pending suggestion for medium-confidence future dates when contact has no dates' do
+      future_start = (Date.current + 30.days).iso8601
+      future_end = (Date.current + 35.days).iso8601
+      result = {
+        data_de_chegada: future_start,
+        fim_da_viagem: future_end,
+        confidence: 'medium',
+        evidence: 'Datas inferidas pelo contexto da conversa',
+        interests: ['Trancoso']
+      }
+
+      outcome = described_class.new(conversation, allow_existing_dates: true).apply(result)
+
+      expect(outcome[:status]).to eq(:suggested)
+      expect(contact.reload.custom_attributes).not_to include('data_de_chegada')
+      pending = Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)
+      expect(pending).to include(
+        'status' => 'suggestion',
+        'source' => 'auto_suggestion',
+        'conflict' => false,
+        'confidence' => 'medium',
+        'extracted' => { 'data_de_chegada' => future_start, 'fim_da_viagem' => future_end }
+      )
+    end
+
+    it 'skips medium-confidence dates when contact already has future dates or extracted dates are in the past' do
+      existing_start = (Date.current + 15.days).iso8601
+      contact.update!(custom_attributes: { 'data_de_chegada' => "#{existing_start}T12:00:00.000Z" })
+      medium_future = {
+        data_de_chegada: (Date.current + 30.days).iso8601,
+        fim_da_viagem: nil,
+        confidence: 'medium',
+        evidence: 'Inferência'
+      }
+      expect(described_class.new(conversation, allow_existing_dates: true).apply(medium_future)).to eq(status: :skipped)
+
+      contact.update!(custom_attributes: {})
+      medium_past = {
+        data_de_chegada: (Date.current - 10.days).iso8601,
+        fim_da_viagem: (Date.current - 5.days).iso8601,
+        confidence: 'medium',
+        evidence: 'Viagem passada'
+      }
+      expect(described_class.new(conversation, allow_existing_dates: true).apply(medium_past)).to eq(status: :skipped)
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
+
+    it 'skips low-confidence results and WhatsApp group conversations' do
+      low_result = { data_de_chegada: '2027-01-06', fim_da_viagem: '2027-01-13', confidence: 'low' }
       expect(described_class.new(conversation).apply(low_result)).to eq(status: :skipped)
 
       group_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: inbox, source_id: '120363000000000@g.us')
       group_conv = create(:conversation, account: account, inbox: inbox, contact: group_ci.contact, contact_inbox: group_ci)
       high_result = { data_de_chegada: '2027-01-06', fim_da_viagem: '2027-01-13', confidence: 'high' }
+      medium_result = { data_de_chegada: (Date.current + 30.days).iso8601, fim_da_viagem: nil, confidence: 'medium' }
       expect(described_class.new(group_conv).apply(high_result)).to eq(status: :skipped)
+      expect(described_class.new(group_conv).apply(medium_result)).to eq(status: :skipped)
     end
   end
 end

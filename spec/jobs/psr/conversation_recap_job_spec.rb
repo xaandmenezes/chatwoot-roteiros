@@ -262,6 +262,45 @@ RSpec.describe Psr::ConversationRecapJob do
       )
     end
 
+    it 'saves a medium-confidence pending suggestion and broadcasts it via psr_recap.updated' do
+      future_start = (Date.current + 25.days).iso8601
+      future_end = (Date.current + 30.days).iso8601
+      allow(generator_double).to receive(:call).and_return(
+        changed: true,
+        summary: 'Cliente comentou possível viagem no próximo mês.',
+        travel_dates: {
+          data_de_chegada: future_start,
+          fim_da_viagem: future_end,
+          confidence: 'medium',
+          evidence: 'Datas inferidas na conversa',
+          interests: ['Arraial']
+        },
+        latest_message_id: 9904,
+        mode: :full,
+        provider_id: 'prov-1',
+        model: 'gpt-4.1-mini',
+        usage: {}
+      )
+
+      expect do
+        described_class.perform_now(conversation.id, force: false)
+      end.to have_enqueued_job(ActionCableBroadcastJob).with(
+        array_including(agent.pubsub_token),
+        Events::Types::PSR_RECAP_UPDATED,
+        hash_including(
+          conversation_id: conversation.display_id,
+          pending_travel_dates_suggestion: hash_including(
+            'status' => 'suggestion',
+            'source' => 'auto_suggestion',
+            'conflict' => false,
+            'confidence' => 'medium',
+            'extracted' => { 'data_de_chegada' => future_start, 'fim_da_viagem' => future_end }
+          )
+        )
+      )
+      expect(contact.reload.custom_attributes).not_to include('data_de_chegada')
+    end
+
     it 'still persists and broadcasts the Recap if travel dates sync raises unexpectedly' do
       applier_double = instance_double(Psr::TravelDates::AutoApplier)
       allow(Psr::TravelDates::AutoApplier).to receive(:new).and_return(applier_double)
