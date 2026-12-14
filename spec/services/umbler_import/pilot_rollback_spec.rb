@@ -220,4 +220,110 @@ RSpec.describe UmblerImport::PilotRollback do
   ensure
     ActiveStorage::Blob.find_each(&:purge)
   end
+
+  it 'removes only batch messages, attachments, and orphan blobs from a merged live Ryze conversation' do
+    live_contact = create(:contact, account: account, phone_number: '+5573999665544', identifier: '5573999665544')
+    live_ci = create(:contact_inbox, contact: live_contact, inbox: inbox, source_id: '5573999665544')
+    agent = create(:user, account: account, role: :agent)
+    live_conv = create(
+      :conversation, account: account, inbox: inbox, contact: live_contact, contact_inbox: live_ci,
+                     status: :open, assignee: agent,
+                     additional_attributes: {
+                       'whatsapp_jid' => '5573999665544@s.whatsapp.net',
+                       'umbler_import_batch_ids' => [batch_id],
+                       'umbler_imported_chat_ids' => ['umbler-chat-merged']
+                     }
+    )
+    live_msg = create(:message, account: account, inbox: inbox, conversation: live_conv, sender: live_contact,
+                                message_type: :incoming, content: 'Mensagem ao vivo Ryze')
+    live_blob = attach_sample_blob(account, live_msg, 'live')
+
+    umbler_msg = create(
+      :message, account: account, inbox: inbox, conversation: live_conv, sender: live_contact,
+                message_type: :incoming, source_id: 'umbler:merged-1', content: 'Histórico Umbler',
+                additional_attributes: {
+                  'ryze_historical_sync' => true, 'umbler_historical_import' => true,
+                  'umbler_import_batch_id' => batch_id, 'umbler_chat_id' => 'umbler-chat-merged'
+                }
+    )
+    umbler_blob = attach_sample_blob(account, umbler_msg, 'umbler')
+    clear_enqueued_jobs
+
+    result = described_class.new(account: account, batch_id: batch_id, dry_run: false).perform
+
+    expect(result).to have_attributes(
+      messages_deleted: 1, attachments_deleted: 1, blobs_purged: 1,
+      conversations_deleted: 0, conversations_preserved_with_other_messages: 1,
+      contacts_deleted: 0, contact_inboxes_deleted: 0
+    )
+    expect(Message.exists?(umbler_msg.id)).to be(false)
+    expect(Message.exists?(live_msg.id)).to be(true)
+    expect(ActiveStorage::Blob.exists?(umbler_blob.id)).to be(false)
+    expect(ActiveStorage::Blob.exists?(live_blob.id)).to be(true)
+    expect(live_conv.reload).to have_attributes(
+      status: 'open', assignee_id: agent.id,
+      additional_attributes: { 'whatsapp_jid' => '5573999665544@s.whatsapp.net' }
+    )
+    expect(enqueued_jobs).to be_empty
+  ensure
+    ActiveStorage::Blob.find_each(&:purge)
+  end
+
+  it 'removes only the target batch from a conversation created by an earlier Umbler batch' do
+    earlier = seed_imported_batch(batch: 'bulk-batch-1', phone: '+5573999443322', suffix: 'early')
+    earlier[:conversation].update_columns( # rubocop:disable Rails/SkipsModelValidations
+      additional_attributes: earlier[:conversation].additional_attributes.merge(
+        'umbler_import_batch_ids' => ['bulk-batch-1', batch_id],
+        'umbler_imported_chat_ids' => %w[chat-early chat-second]
+      )
+    )
+    earlier[:message].update_columns( # rubocop:disable Rails/SkipsModelValidations
+      additional_attributes: earlier[:message].additional_attributes.merge('umbler_chat_id' => 'chat-early')
+    )
+    second_msg = create(
+      :message, account: account, inbox: inbox, conversation: earlier[:conversation], sender: earlier[:contact],
+                message_type: :incoming, source_id: 'umbler:msg-second',
+                additional_attributes: {
+                  'ryze_historical_sync' => true, 'umbler_historical_import' => true,
+                  'umbler_import_batch_id' => batch_id, 'umbler_chat_id' => 'chat-second'
+                }
+    )
+    clear_enqueued_jobs
+
+    result = described_class.new(account: account, batch_id: batch_id, dry_run: false).perform
+
+    expect(result).to have_attributes(messages_deleted: 1, conversations_deleted: 0, conversations_preserved_with_other_messages: 1)
+    expect(Message.exists?(second_msg.id)).to be(false)
+    expect(Message.exists?(earlier[:message].id)).to be(true)
+    expect(earlier[:conversation].reload.additional_attributes).to include(
+      'umbler_import_batch_id' => 'bulk-batch-1',
+      'umbler_import_batch_ids' => ['bulk-batch-1'],
+      'umbler_imported_chat_ids' => ['chat-early']
+    )
+  ensure
+    ActiveStorage::Blob.find_each(&:purge)
+  end
+
+  it 'cleans singular umbler_import_batch_id and umbler_chat_id when rolling back the creator batch of a preserved conversation' do
+    seeded = seed_imported_batch(batch: batch_id, phone: '+5573999332211', suffix: 'creator')
+    seeded[:conversation].update_columns( # rubocop:disable Rails/SkipsModelValidations
+      additional_attributes: seeded[:conversation].additional_attributes.merge(
+        'umbler_import_batch_ids' => [batch_id], 'umbler_chat_id' => 'chat-creator', 'umbler_imported_chat_ids' => ['chat-creator']
+      )
+    )
+    seeded[:message].update_columns( # rubocop:disable Rails/SkipsModelValidations
+      additional_attributes: seeded[:message].additional_attributes.merge('umbler_chat_id' => 'chat-creator')
+    )
+    create(:message, account: account, inbox: inbox, conversation: seeded[:conversation], sender: seeded[:contact],
+                     message_type: :incoming, content: 'Chegou ao vivo depois')
+
+    first = described_class.new(account: account, batch_id: batch_id, dry_run: false).perform
+    second = described_class.new(account: account, batch_id: batch_id, dry_run: false).perform
+
+    expect(first).to have_attributes(messages_deleted: 1, conversations_deleted: 0, conversations_preserved_with_other_messages: 1)
+    expect(second).to have_attributes(messages_deleted: 0, conversations_deleted: 0, conversations_preserved_with_other_messages: 0)
+    expect(seeded[:conversation].reload.additional_attributes).to eq({})
+  ensure
+    ActiveStorage::Blob.find_each(&:purge)
+  end
 end

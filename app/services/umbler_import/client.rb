@@ -1,25 +1,43 @@
 require 'json'
-require 'net/http'
+require 'uri'
 
 class UmblerImport::Client
   class Error < StandardError; end
   class NotFoundError < Error; end
 
+  class TransientError < Error
+    attr_reader :retry_after
+
+    def initialize(message = nil, retry_after: nil)
+      @retry_after = retry_after
+      super(message)
+    end
+  end
+
+  class RateLimitError < TransientError; end
+
   BASE_URL = 'https://app-utalk.umbler.com/api/v1'.freeze
   CHATS_PAGE_SIZE = 50
+  BULK_CHATS_PAGE_SIZE = 100
+  MAX_CHATS_PAGE_SIZE = 250
   MESSAGES_PAGE_SIZE = UmblerImport::MessagePaginator::DEFAULT_TAKE
   TAGS_PAGE_SIZE = 250
   MAX_MESSAGE_PAGES = UmblerImport::MessagePaginator::DEFAULT_MAX_PAGES
   SAFE_PATH_SEGMENT = %r{\A[^/?#\s]{1,128}\z}
+  ALLOWED_FILTER_MODES = %w[activity created].freeze
 
-  def initialize(token:, organization_id: nil, open_timeout: 5, read_timeout: 15, write_timeout: 5)
+  def initialize(token:, organization_id: nil, request_interval_ms: 0, retry_options: {}, transport_options: {})
     @token = token.to_s.strip
     raise ArgumentError, 'UMBLER_API_TOKEN is required' if @token.blank?
 
     @organization_id = organization_id.to_s.strip.presence
-    @open_timeout = open_timeout
-    @read_timeout = read_timeout
-    @write_timeout = write_timeout
+    @transport = UmblerImport::HttpTransport.new(
+      token: @token,
+      timeouts: transport_options.fetch(:timeouts, {}),
+      request_interval_ms: request_interval_ms,
+      retry_options: retry_options,
+      sleeper: transport_options[:sleeper]
+    )
   end
 
   def organization_id
@@ -31,20 +49,14 @@ class UmblerImport::Client
   end
 
   def list_chats(channel_id:, skip: 0, take: CHATS_PAGE_SIZE)
+    page = list_chats_page(channel_id: channel_id, skip: skip, take: take, filter_mode: nil)
+    { items: page[:items], total: page[:total] }
+  end
+
+  def list_chats_page(channel_id:, skip: 0, take: BULK_CHATS_PAGE_SIZE, filter_mode: 'activity', window: {})
     validate_segment!(channel_id, 'channel_id')
-    params = {
-      'ChatState' => 'All',
-      'Channels.Rule' => 'ContainsAny',
-      'Channels.Values' => channel_id,
-      'ContactTypes' => 'DirectMessage',
-      'ChatOrderBy' => 'LastMessage',
-      'Order' => 'Desc',
-      'Behavior' => 'CountAllAndGetSlice',
-      'Skip' => skip,
-      'Take' => take
-    }
-    items, total = get_page('chats', params)
-    { items: items, total: total }
+    params = build_chats_params(channel_id: channel_id, skip: skip, take: take, filter_mode: filter_mode, window: window)
+    get_page_with_meta('chats', params)
   end
 
   def fetch_chat(chat_id)
@@ -56,12 +68,7 @@ class UmblerImport::Client
     encoded_id = encode_segment!(chat_id, 'chat_id')
     data = get_json(
       "chats/#{encoded_id}/relative-messages",
-      {
-        FromEventUTC: from_event_utc,
-        Take: take,
-        Direction: 'TakeBefore',
-        IncludeMetadata: false
-      },
+      { FromEventUTC: from_event_utc, Take: take, Direction: 'TakeBefore', IncludeMetadata: false },
       allow_array: true
     )
     extract_items_array(data, 'Umbler returned an invalid relative messages payload')
@@ -77,6 +84,38 @@ class UmblerImport::Client
   end
 
   private
+
+  def build_chats_params(channel_id:, skip:, take:, filter_mode:, window:)
+    params = {
+      'ChatState' => 'All', 'Channels.Rule' => 'ContainsAny', 'Channels.Values' => channel_id,
+      'ContactTypes' => 'DirectMessage', 'ChatOrderBy' => 'LastMessage', 'Order' => 'Desc',
+      'Behavior' => 'CountAllAndGetSlice', 'Skip' => skip, 'Take' => take
+    }
+    return params if filter_mode.nil?
+
+    apply_window_params!(params, filter_mode.to_s, window)
+  end
+
+  def apply_window_params!(params, filter_mode, window)
+    since_at = window[:since_at]
+    until_at = window[:until_at]
+    case filter_mode
+    when 'activity'
+      params['ChatOrderBy'] = 'LastMessage'
+      if since_at
+        params['RelativeStartFromEventUTC'] = since_at.utc.iso8601
+        params['RelativeTakeDirection'] = 'TakeAfter'
+      end
+    when 'created'
+      params['ChatOrderBy'] = 'CreatedAtUTC'
+      params['Order'] = 'Asc'
+      params['DateStartCreatedAtUTC'] = since_at.utc.iso8601 if since_at
+      params['DateEndCreatedAtUTC'] = until_at.utc.iso8601 if until_at
+    else
+      raise ArgumentError, "Invalid filter_mode #{filter_mode.inspect}; allowed values: #{ALLOWED_FILTER_MODES.join(', ')}"
+    end
+    params
+  end
 
   def discover_organization_id!
     data = get_json('members/me', {}, include_organization_id: false)
@@ -99,11 +138,11 @@ class UmblerImport::Client
     tags = {}
     offset = 0
     loop do
-      items, total = get_page('tags', { Behavior: 'CountAllAndGetSlice', Skip: offset, Take: TAGS_PAGE_SIZE })
-      items.each { |item| add_catalog_tag(tags, item) }
-      offset += items.size
-      return tags if offset >= total
-      raise Error, 'Umbler label catalog is incomplete' if items.empty?
+      page = get_page_with_meta('tags', { Behavior: 'CountAllAndGetSlice', Skip: offset, Take: TAGS_PAGE_SIZE })
+      page[:items].each { |item| add_catalog_tag(tags, item) }
+      offset += page[:items].size
+      return tags if offset >= page[:total]
+      raise Error, 'Umbler label catalog is incomplete' if page[:items].empty?
     end
   end
 
@@ -114,14 +153,23 @@ class UmblerImport::Client
     tags[id] = item
   end
 
-  def get_page(resource, parameters)
+  def get_page_with_meta(resource, parameters)
     result = get_json(resource, parameters)
     items = result['items']
-    total = result['page'].is_a?(Hash) && result['page']['totalItems']
-    valid_page = items.is_a?(Array) && items.all?(Hash) && total.is_a?(Integer) && total >= items.size
-    raise Error, 'Umbler returned an invalid result page' unless valid_page
+    page_info = result['page']
+    total = page_info.is_a?(Hash) ? page_info['totalItems'] : nil
+    raise Error, 'Umbler returned an invalid result page' unless valid_page_payload?(items, total)
 
-    [items, total]
+    { items: items, total: total, max_take: extract_max_take(page_info) }
+  end
+
+  def valid_page_payload?(items, total)
+    items.is_a?(Array) && items.all?(Hash) && total.is_a?(Integer) && total >= items.size
+  end
+
+  def extract_max_take(page_info)
+    max_take = page_info['maxTake']
+    max_take if max_take.is_a?(Integer) && max_take.positive?
   end
 
   def extract_items_array(data, error_message)
@@ -139,8 +187,7 @@ class UmblerImport::Client
 
   def get_json(resource, parameters, include_organization_id: true, allow_array: false)
     query = include_organization_id ? { 'organizationId' => organization_id }.merge(parameters.stringify_keys) : parameters
-    uri = build_uri(resource, query)
-    response = perform_get(uri)
+    response = @transport.get(build_uri(resource, query))
     parse_json_response(response, allow_array: allow_array)
   end
 
@@ -148,18 +195,6 @@ class UmblerImport::Client
     uri = URI("#{BASE_URL}/#{resource}/")
     uri.query = URI.encode_www_form(query) if query.present?
     uri
-  end
-
-  def perform_get(uri)
-    request = Net::HTTP::Get.new(uri)
-    request['Authorization'] = "Bearer #{@token}"
-    request['Accept'] = 'application/json'
-
-    response = send_request(uri, request)
-    raise NotFoundError, "Umbler resource not found (HTTP #{response.code})" if response.is_a?(Net::HTTPNotFound)
-    raise Error, "Umbler request failed (HTTP #{response.code})" unless response.is_a?(Net::HTTPOK)
-
-    response
   end
 
   def parse_json_response(response, allow_array:)
@@ -170,21 +205,6 @@ class UmblerImport::Client
     data
   rescue JSON::ParserError, TypeError
     raise Error, 'Umbler returned invalid JSON', cause: nil
-  end
-
-  def send_request(uri, request)
-    Net::HTTP.start(
-      uri.host,
-      uri.port,
-      nil,
-      use_ssl: true,
-      open_timeout: @open_timeout,
-      read_timeout: @read_timeout,
-      write_timeout: @write_timeout,
-      max_retries: 0
-    ) { |http| http.request(request) }
-  rescue Timeout::Error, SocketError, IOError, SystemCallError, OpenSSL::SSL::SSLError, Net::HTTPBadResponse
-    raise Error, 'Could not reach Umbler', cause: nil
   end
 
   def validate_segment!(value, name)

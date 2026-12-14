@@ -8,7 +8,11 @@ class UmblerImport::RecordWriter
   MESSAGE_INSERT_BATCH_SIZE = UmblerImport::MessagePersister::BATCH_SIZE
   PHONE_LOCK_TTL_SECONDS = 30
 
-  WriteOutcome = Struct.new(:contact, :contact_inbox, :conversation, :imported_count, :deduped_count, keyword_init: true)
+  WriteOutcome = Struct.new(
+    :contact, :contact_inbox, :conversation, :imported_count, :deduped_count,
+    :contact_created, :conversation_created, :skipped_ryze_overlap_count,
+    keyword_init: true
+  )
 
   def self.normalize_conversation_status!(value)
     return DEFAULT_CONVERSATION_STATUS if value.nil?
@@ -19,37 +23,123 @@ class UmblerImport::RecordWriter
     raise ArgumentError, "Invalid conversation_status #{value.inspect}; allowed values: #{ALLOWED_CONVERSATION_STATUSES.join(', ')}"
   end
 
-  def initialize(account:, inbox:, batch_id:, require_new_contact:, conversation_status: DEFAULT_CONVERSATION_STATUS)
+  def initialize(account:, inbox:, batch_id:, require_new_contact:, **options)
     @account = account
     @inbox = inbox
     @batch_id = batch_id
     @require_new_contact = require_new_contact
-    @conversation_status = self.class.normalize_conversation_status!(conversation_status)
+    @conversation_status = self.class.normalize_conversation_status!(options[:conversation_status])
+    @merge_existing = options.fetch(:merge_into_existing_conversation, false)
+    @ryze_overlap_channel = options.fetch(:ryze_overlap_channel, false)
+    @ryze_cutoff_at = options[:ryze_cutoff_at]
+    @contact_writer = UmblerImport::ContactWriter.new(
+      account: @account, inbox: @inbox, batch_id: @batch_id, require_new_contact: @require_new_contact
+    )
+    @conversation_merger = UmblerImport::ConversationMerger.new(
+      account: @account, inbox: @inbox, batch_id: @batch_id, conversation_status: @conversation_status
+    )
   end
 
   def write!(selection:, mapped_messages:, label_applier:, label_resolution:, timestamps:)
+    payload = {
+      selection: selection, mapped_messages: mapped_messages,
+      label_applier: label_applier, label_resolution: label_resolution, timestamps: timestamps
+    }
     with_contact_phone_lock(selection.phone_number) do
-      ActiveRecord::Base.transaction do
-        enforce_new_contact_under_transaction!(selection.phone_number)
-        contact = find_or_insert_contact!(selection, timestamps)
-        contact_inbox = find_or_insert_contact_inbox!(contact, selection.phone_number, timestamps[:chat_created_at])
-        conversation = find_or_insert_conversation!(selection, contact, contact_inbox, timestamps)
-        imported_count, deduped_count = persist_messages!(conversation, contact, mapped_messages)
-        label_applier.apply!(contact: contact, conversation: conversation, resolution: label_resolution)
-
-        WriteOutcome.new(
-          contact: contact, contact_inbox: contact_inbox, conversation: conversation,
-          imported_count: imported_count, deduped_count: deduped_count
-        )
-      end
+      execute_with_unique_retry(payload)
     end
   end
 
   private
 
+  def execute_with_unique_retry(payload)
+    retried = false
+    begin
+      ActiveRecord::Base.transaction { persist_under_transaction!(payload) }
+    rescue ActiveRecord::RecordNotUnique
+      raise unless @merge_existing && !@require_new_contact && !retried
+
+      retried = true
+      retry
+    end
+  end
+
+  def persist_under_transaction!(payload)
+    selection = payload[:selection]
+    enforce_new_contact_under_transaction!(selection.phone_number)
+    existing_contact = UmblerImport::PhoneMatcher.resolve_existing_contact(@account, selection.phone_number, inbox: @inbox)
+    existing_conversation = @conversation_merger.find_existing(
+      contact: existing_contact, umbler_chat_id: selection.chat.fetch('id'), merge_existing: @merge_existing
+    )
+    filtered_messages, overlap_skipped = apply_transactional_ryze_cutoff(
+      payload[:mapped_messages], existing_contact: existing_contact, existing_conversation: existing_conversation
+    )
+    return skipped_overlap_outcome(existing_contact, existing_conversation, overlap_skipped) if filtered_messages.empty? && overlap_skipped.positive?
+
+    effective_timestamps = UmblerImport::RyzeOverlapGuard.adjust_timestamps_for_filtered(payload[:timestamps], filtered_messages, overlap_skipped)
+    write_records!(
+      payload.merge(
+        existing_contact: existing_contact, existing_conversation: existing_conversation,
+        filtered_messages: filtered_messages, timestamps: effective_timestamps, overlap_skipped: overlap_skipped
+      )
+    )
+  end
+
+  def write_records!(ctx)
+    contact, contact_created = @contact_writer.find_or_insert_contact!(ctx[:existing_contact], ctx[:selection], ctx[:timestamps])
+    contact_inbox = @contact_writer.find_or_insert_contact_inbox!(contact, ctx[:selection].phone_number, ctx[:timestamps][:chat_created_at])
+    conversation, conversation_created = resolve_or_insert_conversation!(ctx, contact, contact_inbox)
+    was_live = !conversation_created && UmblerImport::RyzeOverlapGuard.live_conversation?(conversation)
+    imported_count, deduped_count = persist_messages!(conversation, contact, ctx[:filtered_messages])
+    unless conversation_created
+      @conversation_merger.update_after_merge!(
+        conversation: conversation, selection: ctx[:selection], timestamps: ctx[:timestamps],
+        imported_count: imported_count, was_live: was_live
+      )
+    end
+    apply_labels_safely!(ctx, contact: contact, conversation: conversation, flags: { contact_created: contact_created, was_live: was_live })
+
+    WriteOutcome.new(
+      contact: contact, contact_inbox: contact_inbox, conversation: conversation,
+      imported_count: imported_count, deduped_count: deduped_count,
+      contact_created: contact_created, conversation_created: conversation_created,
+      skipped_ryze_overlap_count: ctx[:overlap_skipped]
+    )
+  end
+
+  def resolve_or_insert_conversation!(ctx, contact, contact_inbox)
+    return [ctx[:existing_conversation], false] if ctx[:existing_conversation]
+
+    created = @conversation_merger.insert_new!(
+      selection: ctx[:selection], contact: contact, contact_inbox: contact_inbox, timestamps: ctx[:timestamps]
+    )
+    [created, true]
+  end
+
+  def apply_labels_safely!(ctx, contact:, conversation:, flags:)
+    target_contact = flags[:contact_created] || contact.additional_attributes&.fetch('umbler_historical_import', nil) == true ? contact : nil
+    target_conversation = flags[:was_live] ? nil : conversation
+    ctx[:label_applier].apply!(contact: target_contact, conversation: target_conversation, resolution: ctx[:label_resolution])
+  end
+
+  def apply_transactional_ryze_cutoff(mapped_messages, existing_contact:, existing_conversation:)
+    cutoff = UmblerImport::RyzeOverlapGuard.cutoff_for(
+      overlap_channel: @ryze_overlap_channel, conversation: existing_conversation,
+      contact: existing_contact, inbox: @inbox, options: { explicit_cutoff_at: @ryze_cutoff_at }
+    )
+    UmblerImport::RyzeOverlapGuard.filter_mapped_messages(mapped_messages, cutoff: cutoff)
+  end
+
+  def skipped_overlap_outcome(contact, conversation, overlap_skipped)
+    WriteOutcome.new(
+      contact: contact, contact_inbox: nil, conversation: conversation,
+      imported_count: 0, deduped_count: 0, contact_created: false,
+      conversation_created: false, skipped_ryze_overlap_count: overlap_skipped
+    )
+  end
+
   def with_contact_phone_lock(phone_number)
-    canonical = UmblerImport::PhoneMatcher.canonical_key(phone_number)
-    lock_key = "UMBLER_IMPORT_CONTACT_LOCK:#{@account.id}:#{canonical}"
+    lock_key = "UMBLER_IMPORT_CONTACT_LOCK:#{@account.id}:#{UmblerImport::PhoneMatcher.canonical_key(phone_number)}"
     lock_token = SecureRandom.uuid
     acquired = Redis::Alfred.set(lock_key, lock_token, nx: true, ex: PHONE_LOCK_TTL_SECONDS)
     raise LockAcquisitionError, "Concurrent import in progress for #{UmblerImport::PhoneMatcher.mask(phone_number)}" unless acquired
@@ -60,108 +150,13 @@ class UmblerImport::RecordWriter
   end
 
   def enforce_new_contact_under_transaction!(phone)
-    return unless @require_new_contact
-    return unless UmblerImport::PhoneMatcher.contact_exists?(@account, phone, inbox: @inbox)
+    return unless @require_new_contact && UmblerImport::PhoneMatcher.contact_exists?(@account, phone, inbox: @inbox)
 
     raise UmblerImport::ChatSelector::ExistingContactError,
           "Contact #{UmblerImport::PhoneMatcher.mask(phone)} already exists in account #{@account.id}; refusing to import"
   end
 
-  def find_or_insert_contact!(selection, timestamps)
-    existing = UmblerImport::PhoneMatcher.existing_contacts(@account, selection.phone_number, inbox: @inbox).first
-    return existing if existing
-
-    attrs = build_contact_attributes(selection, timestamps)
-    # Use insert_all! to avoid Contact callbacks (CONTACT_CREATED, webhooks, ContactIpLookupJob).
-    id = Contact.insert_all!([attrs], returning: %w[id]).rows.first.first # rubocop:disable Rails/SkipsModelValidations
-    Contact.find(id)
-  rescue ActiveRecord::RecordNotUnique
-    raise unless @require_new_contact
-
-    raise UmblerImport::ChatSelector::ExistingContactError,
-          "Contact #{UmblerImport::PhoneMatcher.mask(selection.phone_number)} already exists in account #{@account.id}; refusing to import"
-  end
-
-  def build_contact_attributes(selection, timestamps)
-    raw_contact = selection.chat['contact'].is_a?(Hash) ? selection.chat['contact'] : {}
-    name = raw_contact['name'].to_s.strip.presence || selection.phone_number
-    {
-      account_id: @account.id, name: name.truncate(ApplicationRecord::MAX_STRING_COLUMN_LENGTH, omission: ''),
-      phone_number: selection.phone_number, identifier: UmblerImport::PhoneMatcher.primary_source_id(selection.phone_number),
-      contact_type: Contact.contact_types[:lead], last_activity_at: timestamps[:last_activity_at], custom_attributes: {},
-      created_at: timestamps[:contact_created_at], updated_at: timestamps[:last_activity_at],
-      additional_attributes: {
-        'umbler_historical_import' => true, 'umbler_import_batch_id' => @batch_id,
-        'umbler_contact_id' => raw_contact['id'].to_s.presence
-      }.compact
-    }
-  end
-
-  def find_or_insert_contact_inbox!(contact, phone_number, created_at)
-    source_id = UmblerImport::PhoneMatcher.primary_source_id(phone_number)
-    existing = @inbox.contact_inboxes.find_by(contact_id: contact.id, source_id: source_id) ||
-               @inbox.contact_inboxes.find_by(contact_id: contact.id)
-    return existing if existing
-
-    insert_contact_inbox!(contact, source_id, phone_number, created_at)
-  end
-
-  def insert_contact_inbox!(contact, source_id, phone_number, created_at)
-    attrs = {
-      contact_id: contact.id, inbox_id: @inbox.id, source_id: source_id,
-      hmac_verified: false, pubsub_token: ContactInbox.generate_unique_secure_token,
-      created_at: created_at, updated_at: created_at
-    }
-    id = ContactInbox.insert_all!([attrs], returning: %w[id]).rows.first.first # rubocop:disable Rails/SkipsModelValidations
-    ContactInbox.find(id)
-  rescue ActiveRecord::RecordNotUnique
-    raise unless @require_new_contact
-
-    raise UmblerImport::ChatSelector::ExistingContactError,
-          "Contact #{UmblerImport::PhoneMatcher.mask(phone_number)} already exists in inbox #{@inbox.id}; refusing to import"
-  end
-
-  def find_or_insert_conversation!(selection, contact, contact_inbox, timestamps)
-    identifier = "umbler:#{selection.chat.fetch('id')}"
-    existing = @account.conversations.find_by(inbox_id: @inbox.id, identifier: identifier)
-    return existing if existing
-
-    attrs = build_conversation_attributes(selection, contact, contact_inbox, identifier, timestamps)
-    # Use insert_all! so CONVERSATION_CREATED, auto-assignment, SLA, webhooks, and activity messages never fire.
-    id = Conversation.insert_all!([attrs], returning: %w[id]).rows.first.first # rubocop:disable Rails/SkipsModelValidations
-    Conversation.find(id)
-  end
-
-  def build_conversation_attributes(selection, contact, contact_inbox, identifier, timestamps)
-    {
-      account_id: @account.id, inbox_id: @inbox.id, contact_id: contact.id, contact_inbox_id: contact_inbox.id,
-      status: Conversation.statuses.fetch(@conversation_status), assignee_id: nil, waiting_since: nil, identifier: identifier,
-      first_reply_created_at: timestamps[:first_reply_at], status_changed_at: timestamps[:last_activity_at],
-      last_activity_at: timestamps[:last_activity_at], created_at: timestamps[:chat_created_at],
-      updated_at: timestamps[:last_activity_at], additional_attributes: conversation_additional_attributes(selection),
-      custom_attributes: {}
-    }
-  end
-
-  def conversation_additional_attributes(selection)
-    channel = selection.channel.is_a?(Hash) ? selection.channel : {}
-    # Intentionally omit whatsapp_jid and ryze_* keys so Ryze::OutgoingEditEligibility.matching_direct_conversation
-    # never raises ActiveRecord::SoleRecordExceeded when a future live conversation is created for this contact.
-    {
-      'umbler_historical_import' => true,
-      'umbler_import_batch_id' => @batch_id,
-      'umbler_chat_id' => selection.chat.fetch('id'),
-      'umbler_channel_id' => channel['id'].to_s.presence,
-      'umbler_channel_name' => channel['name'].to_s.presence,
-      'umbler_contact_id' => selection.chat.dig('contact', 'id').to_s.presence
-    }.compact
-  end
-
   def persist_messages!(conversation, contact, mapped_messages)
-    UmblerImport::MessagePersister.new.persist!(
-      conversation: conversation,
-      contact: contact,
-      mapped_messages: mapped_messages
-    )
+    UmblerImport::MessagePersister.new.persist!(conversation: conversation, contact: contact, mapped_messages: mapped_messages)
   end
 end

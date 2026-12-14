@@ -1,5 +1,6 @@
 require 'rails_helper'
 require 'rake'
+require 'tmpdir'
 
 RSpec.describe UmblerImport do
   let!(:account) { create(:account) }
@@ -8,7 +9,9 @@ RSpec.describe UmblerImport do
 
   before do
     Rake::Task['umbler:import_pilot'].reenable
+    Rake::Task['umbler:import_bulk'].reenable
     Rake::Task['umbler:rollback_pilot'].reenable
+    Rake::Task['umbler:rollback_batch'].reenable
   end
 
   describe 'umbler:import_pilot' do
@@ -42,21 +45,6 @@ RSpec.describe UmblerImport do
       expect(output).not_to include('super-secret-token-value', '+5573999554433')
       expect(account.contacts.count).to eq(0)
       expect(account.conversations.count).to eq(0)
-    end
-
-    def stub_simple_chat(chat_id:, phone:, content: 'Oi')
-      stub_request(:get, "https://app-utalk.umbler.com/api/v1/chats/#{chat_id}/")
-        .with(query: { organizationId: 'org-1', includeMessages: '0', includeMetadata: 'false' })
-        .to_return(body: {
-          id: chat_id, createdAtUTC: '2026-02-01T10:00:00Z',
-          contact: { id: "contact-#{chat_id}", name: "Contato #{chat_id}", phoneNumber: phone, contactType: 'DirectMessage' }
-        }.to_json)
-      stub_request(:get, "https://app-utalk.umbler.com/api/v1/chats/#{chat_id}/relative-messages/")
-        .with(query: hash_including(organizationId: 'org-1'))
-        .to_return(body: {
-          items: [{ id: "msg-#{chat_id}", eventAtUTC: '2026-02-01T10:01:00Z', source: 'Contact', isPrivate: false,
-                    messageType: 'Text', content: content }]
-        }.to_json)
     end
 
     it 'imports open by default with pure-digit identifier and source_id when DRY_RUN=false' do
@@ -128,6 +116,67 @@ RSpec.describe UmblerImport do
       expect(Conversation.exists?(conversation.id)).to be(false)
       expect(Contact.exists?(contact.id)).to be(false)
     end
+  end
+
+  describe 'umbler:import_bulk and umbler:rollback_batch' do
+    let(:state_dir) { Dir.mktmpdir('umbler-rake-bulk') }
+    let(:state_file) { File.join(state_dir, 'bulk-rake.json') }
+
+    after { FileUtils.rm_rf(state_dir) }
+
+    def stub_bulk_channel_and_chat
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/channels/')
+        .with(query: { organizationId: 'org-1' })
+        .to_return(body: [{ id: 'ch-psr2', name: 'Atendimento PSR 02', state: 'Live', channelType: 'WhatsappBroker' }].to_json)
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/')
+        .with(query: hash_including('organizationId' => 'org-1', 'Channels.Values' => 'ch-psr2'))
+        .to_return(body: {
+          page: { totalItems: 1, maxTake: 100 },
+          items: [{ id: 'chat-bulk-rk', contact: { phoneNumber: '+5573999554411', contactType: 'DirectMessage' } }]
+        }.to_json)
+      stub_simple_chat(chat_id: 'chat-bulk-rk', phone: '+5573999554411', content: 'Quero passeio em Caraíva')
+    end
+
+    it 'defaults umbler:import_bulk to DRY_RUN=true and applies + rolls back with umbler:rollback_batch' do
+      stub_bulk_channel_and_chat
+      base_env = {
+        UMBLER_API_TOKEN: 'secret-bulk-token-xyz', UMBLER_ORGANIZATION_ID: 'org-1',
+        BATCH_ID: 'bulk-rake-01', STATE_FILE: state_file, MIN_FREE_DISK_GB: '0', REQUEST_INTERVAL_MS: '0'
+      }
+
+      dry_out = capture_stdout { with_modified_env(**base_env) { Rake::Task['umbler:import_bulk'].invoke(account.id.to_s, inbox.id.to_s) } }
+      expect(dry_out).to include('[DRY RUN]', 'status=completed', 'batch_id=bulk-rake-01', 'created=1')
+      expect(dry_out).not_to include('secret-bulk-token-xyz', '+5573999554411')
+      expect(account.conversations.count).to eq(0)
+
+      Rake::Task['umbler:import_bulk'].reenable
+      apply_out = capture_stdout do
+        with_modified_env(**base_env, DRY_RUN: 'false') { Rake::Task['umbler:import_bulk'].invoke(account.id.to_s, inbox.id.to_s) }
+      end
+      expect(apply_out).to include('[APPLIED]', 'status=completed', 'imported=1')
+      expect(File.exist?(state_file)).to be(true)
+
+      rb_out = capture_stdout do
+        with_modified_env(DRY_RUN: 'false') { Rake::Task['umbler:rollback_batch'].invoke(account.id.to_s, 'bulk-rake-01') }
+      end
+      expect(rb_out).to include('[APPLIED]', 'messages_deleted=1', 'conversations_deleted=1', 'contacts_deleted=1')
+      expect(account.conversations.count).to eq(0)
+    end
+  end
+
+  def stub_simple_chat(chat_id:, phone:, content: 'Oi')
+    stub_request(:get, "https://app-utalk.umbler.com/api/v1/chats/#{chat_id}/")
+      .with(query: { organizationId: 'org-1', includeMessages: '0', includeMetadata: 'false' })
+      .to_return(body: {
+        id: chat_id, createdAtUTC: '2026-02-01T10:00:00Z',
+        contact: { id: "contact-#{chat_id}", name: "Contato #{chat_id}", phoneNumber: phone, contactType: 'DirectMessage' }
+      }.to_json)
+    stub_request(:get, "https://app-utalk.umbler.com/api/v1/chats/#{chat_id}/relative-messages/")
+      .with(query: hash_including(organizationId: 'org-1'))
+      .to_return(body: {
+        items: [{ id: "msg-#{chat_id}", eventAtUTC: '2026-02-01T10:01:00Z', source: 'Contact', isPrivate: false,
+                  messageType: 'Text', content: content }]
+      }.to_json)
   end
 
   def capture_stdout

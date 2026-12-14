@@ -51,4 +51,16 @@ RSpec.describe UmblerImport::PhoneMatcher do
         .to contain_exactly(digits_contact, plus_contact, jid_contact)
     end
   end
+
+  describe '.resolve_existing_contact' do
+    it 'prefers the contact with an open non-group conversation in the target inbox over duplicate variants' do
+      orphan = create(:contact, account: account, phone_number: '+557399112233')
+      live_contact = create(:contact, account: account, phone_number: '+5573999112233', identifier: '5573999112233')
+      ci = create(:contact_inbox, contact: live_contact, inbox: inbox, source_id: '5573999112233')
+      create(:conversation, account: account, inbox: inbox, contact: live_contact, contact_inbox: ci, status: :open)
+
+      expect(described_class.resolve_existing_contact(account, '+557399112233', inbox: inbox)).to eq(live_contact)
+      expect(orphan.id).to be < live_contact.id
+    end
+  end
 end

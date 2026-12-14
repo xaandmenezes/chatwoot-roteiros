@@ -83,19 +83,10 @@ class UmblerImport::SingleChatImporter
   end
 
   def prepare_messages(selection, fallback_time, existing_source_ids)
-    downloader = UmblerImport::MediaDownloader.new(token: @token, max_media_bytes: @max_media_bytes, dry_run: @dry_run)
-    mapper = UmblerImport::MessageMapper.new(account: @account, inbox: @inbox, batch_id: @batch_id, fallback_time: fallback_time)
-    uploaded_blobs = []
-    mapped = selection.messages.map do |raw_message|
-      source_id = "umbler:#{raw_message['id'].to_s.strip}"
-      media_result = existing_source_ids.include?(source_id) ? nil : downloader.fetch(raw_message)
-      uploaded_blobs << media_result.blob if media_result&.downloaded?
-      mapper.map(raw_message, media_result: media_result)
-    end
-    [mapped, uploaded_blobs]
-  rescue StandardError
-    purge_unattached_blobs(uploaded_blobs)
-    raise
+    UmblerImport::MessagePreparer.new(
+      account: @account, inbox: @inbox, batch_id: @batch_id, token: @token,
+      options: { max_media_bytes: @max_media_bytes, dry_run: @dry_run }
+    ).prepare(selection: selection, fallback_time: fallback_time, existing_source_ids: existing_source_ids)
   end
 
   def write_and_summarize(context:, label_applier:, uploaded_blobs:)
@@ -109,7 +100,7 @@ class UmblerImport::SingleChatImporter
     )
     UmblerImport::SummaryBuilder.build(context: context, outcome: outcome)
   ensure
-    purge_unattached_blobs(uploaded_blobs)
+    UmblerImport::MessagePreparer.purge_unattached_blobs(uploaded_blobs)
   end
 
   def summary_context(selection, mapped_messages, label_resolution, timestamps)
@@ -123,16 +114,6 @@ class UmblerImport::SingleChatImporter
       label_resolution: label_resolution,
       timestamps: timestamps
     }
-  end
-
-  def purge_unattached_blobs(blobs)
-    Array(blobs).each do |blob|
-      next if blob.nil? || ActiveStorage::Attachment.exists?(blob_id: blob.id)
-
-      blob.purge
-    rescue StandardError => e
-      Rails.logger.warn("Umbler import could not purge orphan blob #{blob.id}: #{e.class}")
-    end
   end
 
   def generate_batch_id

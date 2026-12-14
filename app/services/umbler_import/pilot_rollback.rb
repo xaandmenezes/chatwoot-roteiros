@@ -1,5 +1,7 @@
 class UmblerImport::PilotRollback
-  CONVERSATION_ACTIVITY_MODELS = [Psr::SalesTask, Psr::ConversationStageTransition, Psr::ConversationRecap, Psr::ConversationAttribution].freeze
+  CONVERSATION_ACTIVITY_MODELS = UmblerImport::RollbackPlanner::CONVERSATION_ACTIVITY_MODELS
+  CHUNK_SIZE = UmblerImport::RollbackPlanner::CHUNK_SIZE
+  BLOB_SLICE_SIZE = UmblerImport::RollbackPlanner::BLOB_SLICE_SIZE
 
   Result = Struct.new(
     :dry_run, :account_id, :batch_id, :messages_deleted, :attachments_deleted, :blobs_purged,
@@ -16,14 +18,12 @@ class UmblerImport::PilotRollback
 
   def perform
     validate!
-    if @dry_run
-      plan = build_plan(lock: false)
-      return build_result(plan, blobs_purged: plan[:orphan_blob_ids].size)
-    end
+    @planner = UmblerImport::RollbackPlanner.new(account: @account, batch_id: @batch_id)
+    return build_result(@planner.dry_run_counts) if @dry_run
 
-    plan = execute_transactional_rollback!
-    blobs_purged = purge_orphan_blobs!(plan[:candidate_blob_ids])
-    build_result(plan, blobs_purged: blobs_purged)
+    counts, candidate_blob_ids = execute_chunked_rollback!
+    counts[:blobs_purged] = purge_orphan_blobs!(candidate_blob_ids)
+    build_result(counts)
   end
 
   private
@@ -33,70 +33,158 @@ class UmblerImport::PilotRollback
     raise ArgumentError, 'batch_id is required' if @batch_id.blank?
   end
 
-  def execute_transactional_rollback!
+  def execute_chunked_rollback!
+    targets = @planner.discover_targets
+    counts = @planner.empty_counts
+    candidate_blob_ids = Set.new
+    created_set = targets[:created_conv_ids].to_set
+
+    targets[:all_conv_ids].each_slice(CHUNK_SIZE) { |slice| rollback_conversation_chunk!(slice, created_set, counts, candidate_blob_ids) }
+    targets[:contact_ids].each_slice(CHUNK_SIZE) { |slice| rollback_contact_chunk!(slice, counts) }
+    [counts, candidate_blob_ids.to_a]
+  end
+
+  def rollback_conversation_chunk!(slice, created_set, counts, candidate_blob_ids)
     ActiveRecord::Base.transaction do
-      plan = build_plan(lock: true)
-      delete_messages_and_attachments!(plan)
-      delete_conversations!(plan)
-      delete_contacts_and_inboxes!(plan)
-      plan
+      locked_ids = Conversation.where(id: slice).order(:id).lock.pluck(:id)
+      next if locked_ids.empty?
+
+      msg_ids, chat_ids_by_conv = collect_chunk_messages(locked_ids)
+      att_ids = delete_chunk_messages_and_attachments!(msg_ids, candidate_blob_ids)
+      created_slice = locked_ids.select { |id| created_set.include?(id) }
+      preserved_created = @planner.preserved_created_conversation_ids(created_slice, check_non_batch_messages: false)
+      removable_convs = created_slice - preserved_created
+      preserved_convs = (preserved_created + (locked_ids - created_slice)).uniq
+
+      delete_conversations!(removable_convs)
+      clean_preserved_conversations_metadata!(preserved_convs, chat_ids_by_conv)
+      record_conversation_chunk_counts!(counts, msg_ids.size, att_ids.size, removable_convs.size, preserved_convs.size)
     end
   end
 
-  def build_plan(lock:)
-    locked_conversation_ids = fetch_batch_ids(batch_conversations_scope, lock: lock)
-    locked_contact_ids = fetch_batch_ids(batch_contacts_scope, lock: lock)
-    message_ids = batch_messages_scope.pluck(:id)
-    attachment_ids = Attachment.where(account_id: @account.id, message_id: message_ids).pluck(:id)
-    candidate_blob_ids = active_storage_attachments_for(attachment_ids).distinct.pluck(:blob_id)
-    conversation_ids, preserved_conversations = partition_conversations(locked_conversation_ids, message_ids)
-    contact_ids, preserved_contacts = partition_contacts(locked_contact_ids, conversation_ids, message_ids)
-    contact_inbox_ids = removable_contact_inbox_ids(conversation_ids, contact_ids)
-
-    assemble_plan(
-      message_ids: message_ids, attachment_ids: attachment_ids, candidate_blob_ids: candidate_blob_ids,
-      conversation_ids: conversation_ids, preserved_conversations: preserved_conversations,
-      contact_inbox_ids: contact_inbox_ids, contact_ids: contact_ids, preserved_contacts: preserved_contacts
-    )
+  def collect_chunk_messages(conv_ids)
+    msg_ids = []
+    chat_ids_by_conv = Hash.new { |hash, key| hash[key] = Set.new }
+    chat_expr = Arel::Nodes::InfixOperation.new('->>', Message.arel_table[:additional_attributes], Arel::Nodes.build_quoted('umbler_chat_id'))
+    @planner.batch_messages_scope.where(conversation_id: conv_ids).pluck(:id, :conversation_id, chat_expr).each do |msg_id, conv_id, chat_id|
+      msg_ids << msg_id
+      chat_ids_by_conv[conv_id] << chat_id if chat_id.present?
+    end
+    [msg_ids, chat_ids_by_conv]
   end
 
-  def assemble_plan(details)
-    details.merge(orphan_blob_ids: orphan_blob_ids_for(details[:candidate_blob_ids], details[:attachment_ids]))
+  def delete_chunk_messages_and_attachments!(msg_ids, candidate_blob_ids)
+    return [] if msg_ids.empty?
+
+    att_ids = msg_ids.each_slice(BLOB_SLICE_SIZE).flat_map { |slice| Attachment.where(account_id: @account.id, message_id: slice).pluck(:id) }
+    att_ids.each_slice(BLOB_SLICE_SIZE) do |slice|
+      as_scope = ActiveStorage::Attachment.where(record_type: 'Attachment', name: 'file', record_id: slice)
+      candidate_blob_ids.merge(as_scope.distinct.pluck(:blob_id))
+      as_scope.delete_all
+      Attachment.where(id: slice).delete_all
+    end
+    msg_ids.each_slice(BLOB_SLICE_SIZE) { |slice| Message.reorder(nil).where(id: slice).delete_all }
+    att_ids
   end
 
-  def fetch_batch_ids(scope, lock:)
-    ordered = scope.order(:id)
-    ordered = ordered.lock if lock
-    ordered.pluck(:id)
+  def delete_conversations!(conv_ids)
+    return if conv_ids.empty?
+
+    ActsAsTaggableOn::Tagging.where(taggable_type: 'Conversation', taggable_id: conv_ids).delete_all
+    Conversation.where(id: conv_ids).delete_all
   end
 
-  def delete_messages_and_attachments!(plan)
-    active_storage_attachments_for(plan[:attachment_ids]).delete_all if plan[:attachment_ids].any?
-    Attachment.where(id: plan[:attachment_ids]).delete_all if plan[:attachment_ids].any?
-    Message.reorder(nil).where(id: plan[:message_ids]).delete_all if plan[:message_ids].any?
+  def clean_preserved_conversations_metadata!(preserved_ids, chat_ids_by_conv)
+    return if preserved_ids.empty?
+
+    remaining_chats_by_conv = load_remaining_umbler_chats(preserved_ids)
+    Conversation.where(id: preserved_ids).find_each do |conversation|
+      updated = cleaned_conversation_attributes(
+        conversation, chat_ids_by_conv[conversation.id], remaining_chats_by_conv[conversation.id]
+      )
+      next if updated == conversation.additional_attributes
+
+      # Bypass callbacks so rolling back merged batch metadata never triggers live events or jobs.
+      conversation.update_columns(additional_attributes: updated) # rubocop:disable Rails/SkipsModelValidations
+    end
   end
 
-  def delete_conversations!(plan)
-    return if plan[:conversation_ids].empty?
-
-    ActsAsTaggableOn::Tagging.where(taggable_type: 'Conversation', taggable_id: plan[:conversation_ids]).find_each(&:destroy!)
-    Conversation.where(id: plan[:conversation_ids]).delete_all
+  def load_remaining_umbler_chats(conv_ids)
+    chat_expr = Arel::Nodes::InfixOperation.new('->>', Message.arel_table[:additional_attributes], Arel::Nodes.build_quoted('umbler_chat_id'))
+    result = Hash.new { |hash, key| hash[key] = Set.new }
+    Message.reorder(nil).where(account_id: @account.id, conversation_id: conv_ids)
+           .where(chat_expr.not_eq(nil)).distinct.pluck(:conversation_id, chat_expr).each do |conv_id, chat_id|
+      result[conv_id] << chat_id
+    end
+    result
   end
 
-  def delete_contacts_and_inboxes!(plan)
-    ContactInbox.where(id: plan[:contact_inbox_ids]).delete_all if plan[:contact_inbox_ids].any?
-    return if plan[:contact_ids].empty?
+  def cleaned_conversation_attributes(conversation, batch_chat_ids, remaining_chats)
+    attrs = conversation.additional_attributes.is_a?(Hash) ? conversation.additional_attributes.deep_dup : {}
+    remaining_batches = clean_batch_id_attributes!(attrs)
+    clean_chat_id_attributes!(attrs, batch_chat_ids, remaining_chats, no_batches_left: remaining_batches.empty?)
+    attrs.delete('umbler_historical_import') if attrs['umbler_historical_import'] == true && remaining_batches.empty? && remaining_chats.empty?
+    attrs
+  end
 
-    ActsAsTaggableOn::Tagging.where(taggable_type: 'Contact', taggable_id: plan[:contact_ids]).find_each(&:destroy!)
-    Contact.where(id: plan[:contact_ids]).delete_all
+  def clean_batch_id_attributes!(attrs)
+    remaining_batches = ([attrs['umbler_import_batch_id']] + Array(attrs['umbler_import_batch_ids'])).compact_blank.uniq - [@batch_id]
+    remaining_batches.any? ? attrs['umbler_import_batch_ids'] = remaining_batches : attrs.delete('umbler_import_batch_ids')
+    if attrs['umbler_import_batch_id'] == @batch_id
+      remaining_batches.any? ? attrs['umbler_import_batch_id'] = remaining_batches.first : attrs.delete('umbler_import_batch_id')
+    end
+    remaining_batches
+  end
+
+  def clean_chat_id_attributes!(attrs, batch_chat_ids, remaining_chats, no_batches_left:)
+    if no_batches_left && remaining_chats.empty?
+      attrs.delete('umbler_imported_chat_ids')
+      attrs.delete('umbler_chat_id')
+      return
+    end
+    removable = Array(batch_chat_ids) - remaining_chats.to_a
+    prune_chat_id_keys!(attrs, removable) if removable.any?
+  end
+
+  def prune_chat_id_keys!(attrs, removable)
+    if attrs['umbler_imported_chat_ids'].is_a?(Array)
+      kept = attrs['umbler_imported_chat_ids'] - removable
+      kept.any? ? attrs['umbler_imported_chat_ids'] = kept : attrs.delete('umbler_imported_chat_ids')
+    end
+    return unless removable.include?(attrs['umbler_chat_id'])
+
+    fallback = Array(attrs['umbler_imported_chat_ids']).first
+    fallback ? attrs['umbler_chat_id'] = fallback : attrs.delete('umbler_chat_id')
+  end
+
+  def rollback_contact_chunk!(slice, counts)
+    ActiveRecord::Base.transaction do
+      locked_ids = Contact.where(id: slice).order(:id).lock.pluck(:id)
+      next if locked_ids.empty?
+
+      preserved = @planner.preserved_contact_ids(locked_ids)
+      removable_contacts = locked_ids - preserved
+      removable_inboxes = @planner.removable_contact_inbox_ids(removable_contacts)
+
+      ContactInbox.where(id: removable_inboxes).delete_all if removable_inboxes.any?
+      if removable_contacts.any?
+        ActsAsTaggableOn::Tagging.where(taggable_type: 'Contact', taggable_id: removable_contacts).delete_all
+        Contact.where(id: removable_contacts).delete_all
+      end
+      counts[:contact_inboxes_deleted] += removable_inboxes.size
+      counts[:contacts_deleted] += removable_contacts.size
+      counts[:contacts_preserved_with_other_conversations] += preserved.size
+    end
   end
 
   def purge_orphan_blobs!(candidate_blob_ids)
     purged = 0
-    ActiveStorage::Blob.where(id: candidate_blob_ids).find_each do |blob|
-      next if ActiveStorage::Attachment.exists?(blob_id: blob.id)
+    candidate_blob_ids.each_slice(BLOB_SLICE_SIZE) do |slice|
+      referenced = ActiveStorage::Attachment.where(blob_id: slice).distinct.pluck(:blob_id).to_set
+      orphan_ids = slice - referenced.to_a
+      next if orphan_ids.empty?
 
-      purged += 1 if purge_single_blob(blob)
+      ActiveStorage::Blob.where(id: orphan_ids).find_each { |blob| purged += 1 if purge_single_blob(blob) }
     end
     purged
   end
@@ -109,96 +197,14 @@ class UmblerImport::PilotRollback
     false
   end
 
-  def partition_conversations(batch_conversation_ids, batch_message_ids)
-    return [[], []] if batch_conversation_ids.empty?
-
-    preserved = Message.reorder(nil).where(account_id: @account.id, conversation_id: batch_conversation_ids)
-                       .where.not(id: batch_message_ids).distinct.pluck(:conversation_id)
-    CONVERSATION_ACTIVITY_MODELS.each do |model|
-      preserved.concat(model.where(account_id: @account.id, conversation_id: batch_conversation_ids).distinct.pluck(:conversation_id))
-    end
-    preserved.uniq!
-    [batch_conversation_ids - preserved, preserved]
+  def record_conversation_chunk_counts!(counts, msg_count, att_count, removed_convs, preserved_convs)
+    counts[:messages_deleted] += msg_count
+    counts[:attachments_deleted] += att_count
+    counts[:conversations_deleted] += removed_convs
+    counts[:conversations_preserved_with_other_messages] += preserved_convs
   end
 
-  def partition_contacts(batch_contact_ids, removable_conversation_ids, batch_message_ids)
-    return [[], []] if batch_contact_ids.empty?
-
-    preserved = preserved_contact_ids(batch_contact_ids, removable_conversation_ids, batch_message_ids)
-    [batch_contact_ids - preserved, preserved]
-  end
-
-  def preserved_contact_ids(batch_contact_ids, removable_conversation_ids, batch_message_ids)
-    with_other_conversations = Conversation.where(account_id: @account.id, contact_id: batch_contact_ids)
-                                           .where.not(id: removable_conversation_ids).distinct.pluck(:contact_id)
-    with_other_messages = Message.reorder(nil).where(account_id: @account.id, sender_type: 'Contact', sender_id: batch_contact_ids)
-                                 .where.not(id: batch_message_ids).distinct.pluck(:sender_id)
-    with_notes = Note.where(account_id: @account.id, contact_id: batch_contact_ids).distinct.pluck(:contact_id)
-    with_tasks = Psr::SalesTask.where(account_id: @account.id, contact_id: batch_contact_ids).distinct.pluck(:contact_id)
-    (with_other_conversations + with_other_messages + with_notes + with_tasks).uniq
-  end
-
-  def removable_contact_inbox_ids(removable_conversation_ids, removable_contact_ids)
-    return [] if removable_contact_ids.empty?
-
-    candidates = ContactInbox.where(contact_id: removable_contact_ids).pluck(:id)
-    return [] if candidates.empty?
-
-    in_use = Conversation.where(contact_inbox_id: candidates)
-                         .where.not(id: removable_conversation_ids)
-                         .distinct
-                         .pluck(:contact_inbox_id)
-    candidates - in_use
-  end
-
-  def orphan_blob_ids_for(candidate_blob_ids, attachment_ids)
-    return [] if candidate_blob_ids.empty?
-
-    batch_as_ids = active_storage_attachments_for(attachment_ids).pluck(:id)
-    still_referenced = ActiveStorage::Attachment.where(blob_id: candidate_blob_ids)
-                                                .where.not(id: batch_as_ids)
-                                                .distinct
-                                                .pluck(:blob_id)
-    candidate_blob_ids - still_referenced
-  end
-
-  def active_storage_attachments_for(attachment_ids)
-    ActiveStorage::Attachment.where(record_type: 'Attachment', name: 'file', record_id: attachment_ids)
-  end
-
-  def batch_messages_scope
-    @account.messages.reorder(nil).where(batch_id_condition(Message.arel_table))
-  end
-
-  def batch_conversations_scope
-    @account.conversations.where(batch_id_condition(Conversation.arel_table))
-  end
-
-  def batch_contacts_scope
-    @account.contacts.where(batch_id_condition(Contact.arel_table))
-  end
-
-  def batch_id_condition(table)
-    Arel::Nodes::InfixOperation.new(
-      '->>',
-      table[:additional_attributes],
-      Arel::Nodes.build_quoted('umbler_import_batch_id')
-    ).eq(@batch_id)
-  end
-
-  def build_result(plan, blobs_purged:)
-    Result.new(
-      dry_run: @dry_run,
-      account_id: @account.id,
-      batch_id: @batch_id,
-      messages_deleted: plan[:message_ids].size,
-      attachments_deleted: plan[:attachment_ids].size,
-      blobs_purged: blobs_purged,
-      conversations_deleted: plan[:conversation_ids].size,
-      conversations_preserved_with_other_messages: plan[:preserved_conversations].size,
-      contact_inboxes_deleted: plan[:contact_inbox_ids].size,
-      contacts_deleted: plan[:contact_ids].size,
-      contacts_preserved_with_other_conversations: plan[:preserved_contacts].size
-    )
+  def build_result(counts)
+    Result.new(dry_run: @dry_run, account_id: @account.id, batch_id: @batch_id, **counts)
   end
 end
