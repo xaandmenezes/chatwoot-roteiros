@@ -306,11 +306,15 @@ Rails.application.routes.draw do
               resource :travel_dates, only: [] do
                 post :extract
                 post :apply
+                delete :pending
               end
               resource :psr_copilot, only: [:show], controller: :psr_copilot do
                 post :messages, action: :create_message
                 delete 'threads/:thread_id', action: :destroy_thread
                 post :private_note, action: :create_private_note
+              end
+              resource :psr_recap, only: [:show], controller: :psr_recap do
+                post :refresh
               end
             end
             member do

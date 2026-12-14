@@ -11,11 +11,13 @@ RSpec.describe Psr::TravelDatesExtractionJob do
   let(:settings_double) { instance_double(Psr::Ai::Settings, configured_for?: true) }
 
   before do
+    allow(settings_double).to receive(:auto_travel_dates_enabled?) { ENV['PSR_AI_AUTO_TRAVEL_DATES_ENABLED'] == 'true' }
     allow(Psr::Ai::Settings).to receive(:new).with(account).and_return(settings_double)
   end
 
   after do
     Redis::Alfred.delete("#{Psr::TravelDates::AutoTriggerService::DEBOUNCE_KEY_PREFIX}#{conversation.id}")
+    Redis::Alfred.delete("#{Psr::TravelDates::AutoTriggerService::RESCHEDULE_KEY_PREFIX}#{conversation.id}")
   end
 
   describe 'opt-in automatic trigger (AutoTriggerService + MessageBuilder + AudioTranscription)' do
@@ -207,6 +209,115 @@ RSpec.describe Psr::TravelDatesExtractionJob do
 
       expect(conversation.reload.additional_attributes['psr_travel_dates_auto_attempts']).to eq(1)
       expect(contact.reload.custom_attributes['data_de_chegada']).to eq('2026-12-24T12:00:00.000Z')
+    end
+
+    it 'respects account-level auto_travel_dates_enabled toggle when ENV is unset or opposite' do
+      allow(settings_double).to receive(:auto_travel_dates_enabled?).and_return(true)
+      allow(extractor).to receive(:call).and_return(
+        { data_de_chegada: '2027-02-10', fim_da_viagem: '2027-02-15', confidence: 'high', evidence: '10/02 a 15/02', interests: [] }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil) do
+        described_class.perform_now(conversation.id)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq('2027-02-10T12:00:00.000Z')
+    end
+
+    it 'force-replaces past trip dates with new non-past dates and clears pending suggestion' do
+      contact.update!(custom_attributes: {
+                        'data_de_chegada' => "#{(Date.current - 30.days).iso8601}T12:00:00.000Z",
+                        'fim_da_viagem' => "#{(Date.current - 20.days).iso8601}T12:00:00.000Z"
+                      })
+      conversation.update!(additional_attributes: { Psr::TravelDates::PendingSuggestionStore::ATTR_KEY => { 'status' => 'suggestion' } })
+      future_start = (Date.current + 30.days).iso8601
+      future_end = (Date.current + 35.days).iso8601
+      allow(extractor).to receive(:call).and_return(
+        { data_de_chegada: future_start, fim_da_viagem: future_end, confidence: 'high', evidence: 'Nova viagem', interests: ['Trancoso'] }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        described_class.perform_now(conversation.id)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{future_start}T12:00:00.000Z")
+      expect(contact.custom_attributes['fim_da_viagem']).to eq("#{future_end}T12:00:00.000Z")
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
+
+    it 'auto-updates AI-only future dates on reschedule and clears any pending suggestion' do
+      old_start = (Date.current + 10.days).iso8601
+      old_end = (Date.current + 15.days).iso8601
+      new_start = (Date.current + 40.days).iso8601
+      new_end = (Date.current + 45.days).iso8601
+      Psr::TravelDates::ContactUpdater.new(contact).update(
+        dates: { data_de_chegada: old_start, fim_da_viagem: old_end },
+        source: 'ai'
+      )
+      conversation.update!(additional_attributes: { Psr::TravelDates::PendingSuggestionStore::ATTR_KEY => { 'status' => 'suggestion' } })
+      allow(extractor).to receive(:call).and_return(
+        { data_de_chegada: new_start, fim_da_viagem: new_end, confidence: 'high', evidence: 'Remarcou viagem', interests: ['Arraial'] }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        described_class.perform_now(conversation.id, allow_existing_dates: true)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{new_start}T12:00:00.000Z")
+      expect(contact.custom_attributes['fim_da_viagem']).to eq("#{new_end}T12:00:00.000Z")
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
+
+    it 'preserves manual/viari future dates on reschedule and persists a pending suggestion' do
+      old_start = (Date.current + 10.days).iso8601
+      old_end = (Date.current + 15.days).iso8601
+      new_start = (Date.current + 40.days).iso8601
+      new_end = (Date.current + 45.days).iso8601
+      Psr::TravelDates::ContactUpdater.new(contact).update(
+        dates: { data_de_chegada: old_start, fim_da_viagem: old_end },
+        source: 'viari',
+        force: true
+      )
+      allow(extractor).to receive(:call).and_return(
+        { data_de_chegada: new_start, fim_da_viagem: new_end, confidence: 'high', evidence: 'Cliente remarcou', interests: ['Trancoso'] }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        described_class.perform_now(conversation.id, allow_existing_dates: true)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{old_start}T12:00:00.000Z")
+      pending_suggestion = Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)
+      expect(pending_suggestion).to include(
+        'status' => 'suggestion',
+        'source' => 'auto_reschedule',
+        'conflict' => true,
+        'incoherent_with_existing' => false,
+        'extracted' => { 'data_de_chegada' => new_start, 'fim_da_viagem' => new_end },
+        'existing' => { 'data_de_chegada' => old_start, 'fim_da_viagem' => old_end }
+      )
+    end
+
+    it 'persists an incoherent pending suggestion when reschedule partial date inverts manual opposite date' do
+      old_start = (Date.current + 20.days).iso8601
+      new_end = (Date.current + 10.days).iso8601
+      Psr::TravelDates::ContactUpdater.new(contact).update(dates: { data_de_chegada: old_start }, source: 'manual', force: true)
+      allow(extractor).to receive(:call).and_return(
+        { data_de_chegada: nil, fim_da_viagem: new_end, confidence: 'high', evidence: 'Volta antecipada', interests: [] }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        described_class.perform_now(conversation.id, allow_existing_dates: true)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{old_start}T12:00:00.000Z")
+      pending_suggestion = Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)
+      expect(pending_suggestion).to include(
+        'status' => 'suggestion',
+        'source' => 'auto_reschedule',
+        'incoherent_with_existing' => true,
+        'extracted' => { 'data_de_chegada' => nil, 'fim_da_viagem' => new_end }
+      )
     end
   end
 end

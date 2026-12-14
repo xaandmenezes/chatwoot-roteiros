@@ -29,7 +29,8 @@ class Api::V1::Accounts::Integrations::PsrAiSettingsController < Api::V1::Accoun
   def settings_params
     params.permit(
       providers: [:id, :name, :provider_type, :base_url, :default_model, :api_key, :enabled],
-      routing: routing_permitted_keys
+      routing: routing_permitted_keys,
+      automation: [:auto_travel_dates_enabled, :auto_recap_enabled, :recap_daily_account_limit]
     ).to_h
   end
 

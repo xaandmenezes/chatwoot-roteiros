@@ -133,6 +133,7 @@ class Conversation < ApplicationRecord
   has_many :messages, dependent: :destroy_async, autosave: true
   has_one :csat_survey_response, dependent: :destroy_async
   has_one :psr_conversation_attribution, class_name: 'Psr::ConversationAttribution', dependent: :destroy
+  has_one :psr_conversation_recap, class_name: 'Psr::ConversationRecap', dependent: :destroy, inverse_of: :conversation
   has_many :psr_stage_transitions, class_name: 'Psr::ConversationStageTransition', dependent: :destroy
   has_many :psr_sales_tasks, class_name: 'Psr::SalesTask', dependent: :destroy
   has_many :conversation_participants, dependent: :destroy_async

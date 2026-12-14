@@ -88,7 +88,7 @@ describe('CopilotMenuBar', () => {
     testState.isFeatureEnabledonAccount.value = () => false;
   });
 
-  it('hides ask_copilot on Community while keeping reply_suggestion and summarize visible', async () => {
+  it('hides ask_copilot and summarize on Community while keeping reply_suggestion visible', async () => {
     testState.isEnterprise = false;
     testState.isFeatureEnabledonAccount.value = () => true;
 
@@ -98,7 +98,7 @@ describe('CopilotMenuBar', () => {
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
     );
-    expect(labels).toContain(
+    expect(labels).not.toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
     );
     expect(labels).not.toContain(
@@ -106,16 +106,15 @@ describe('CopilotMenuBar', () => {
     );
 
     const buttons = wrapper.findAll('button');
+    expect(buttons).toHaveLength(1);
     await buttons[0].trigger('click');
-    await buttons[1].trigger('click');
 
     expect(wrapper.emitted('executeCopilotAction')).toEqual([
       ['reply_suggestion'],
-      ['summarize'],
     ]);
   });
 
-  it('hides ask_copilot on Enterprise when captain_integration feature is disabled', () => {
+  it('hides ask_copilot and summarize on Enterprise when captain_integration feature is disabled', () => {
     testState.isEnterprise = true;
     testState.isFeatureEnabledonAccount.value = () => false;
 
@@ -125,7 +124,7 @@ describe('CopilotMenuBar', () => {
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
     );
-    expect(labels).toContain(
+    expect(labels).not.toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
     );
     expect(labels).not.toContain(
@@ -133,7 +132,7 @@ describe('CopilotMenuBar', () => {
     );
   });
 
-  it('shows ask_copilot when Enterprise and captain_integration are both enabled', async () => {
+  it('shows ask_copilot without summarize when Enterprise and captain_integration are both enabled', async () => {
     testState.isEnterprise = true;
     testState.isFeatureEnabledonAccount.value = (accountId, flag) =>
       accountId === 1 && flag === FEATURE_FLAGS.CAPTAIN;
@@ -144,7 +143,7 @@ describe('CopilotMenuBar', () => {
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUGGESTION'
     );
-    expect(labels).toContain(
+    expect(labels).not.toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
     );
     expect(labels).toContain(
@@ -176,6 +175,9 @@ describe('CopilotMenuBar', () => {
     expect(labels).toContain(
       'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'
     );
+    expect(labels).not.toContain(
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'
+    );
 
     const askCopilotButton = wrapper
       .findAll('button')
@@ -189,14 +191,28 @@ describe('CopilotMenuBar', () => {
     expect(wrapper.emitted('executeCopilotAction')).toEqual([['ask_copilot']]);
   });
 
-  it('keeps summarize visible in private note mode without reply_suggestion or ask_copilot', () => {
+  it('does not render DropdownBody in empty private note mode when copilot is unavailable', () => {
     testState.replyMode.value = REPLY_EDITOR_MODES.NOTE;
 
-    const wrapper = mountMenu();
+    const wrapper = mountMenu({ hasContent: false });
+
+    expect(wrapper.find('.dropdown-body').exists()).toBe(false);
+    expect(getButtonLabels(wrapper)).toEqual([]);
+  });
+
+  it('shows ask_copilot without summarize in empty private note mode when psr_ai_copilot_enabled is true', () => {
+    testState.replyMode.value = REPLY_EDITOR_MODES.NOTE;
+    testState.getAccount.value = () => ({
+      id: 1,
+      psr_ai_copilot_enabled: true,
+    });
+
+    const wrapper = mountMenu({ hasContent: false });
     const labels = getButtonLabels(wrapper);
 
+    expect(wrapper.find('.dropdown-body').exists()).toBe(true);
     expect(labels).toEqual([
-      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE',
+      'INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT',
     ]);
   });
 });

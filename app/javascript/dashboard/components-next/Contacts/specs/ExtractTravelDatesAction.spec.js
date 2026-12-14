@@ -11,6 +11,7 @@ vi.mock('dashboard/api/psrTravelDates', () => ({
   default: {
     extract: vi.fn(),
     apply: vi.fn(),
+    dismissPending: vi.fn(),
   },
 }));
 
@@ -18,12 +19,45 @@ vi.mock('dashboard/composables', () => ({
   useAlert: vi.fn(),
 }));
 
+const PENDING_RESCHEDULE_SUGGESTION = {
+  status: 'suggestion',
+  source: 'auto_reschedule',
+  conflict: true,
+  incoherent_with_existing: false,
+  conflicts: {
+    data_de_chegada: { existing: '2027-01-01', incoming: '2027-02-10' },
+  },
+  extracted: {
+    data_de_chegada: '2027-02-10',
+    fim_da_viagem: '2027-02-15',
+  },
+  existing: {
+    data_de_chegada: '2027-01-01',
+    fim_da_viagem: '2027-01-06',
+  },
+  confidence: 'high',
+  evidence: 'Cliente remarcou para 10/02 a 15/02',
+  interests: ['Trancoso'],
+  created_at: '2026-12-13T22:00:00Z',
+};
+
 const mountComponent = ({
   conversationId = 42,
   contact = { id: 7, name: 'Maria', custom_attributes: {} },
+  conversations = [],
+  selectedChat = null,
   dispatch = vi.fn(),
 } = {}) => {
   const store = createStore({
+    state: () => ({
+      allConversations: conversations,
+      selectedChat,
+    }),
+    getters: {
+      getConversationById: state => id =>
+        state.allConversations.find(c => Number(c.id) === Number(id)),
+      getSelectedChat: state => state.selectedChat || {},
+    },
     modules: {
       contacts: {
         namespaced: true,
@@ -210,6 +244,7 @@ describe('ExtractTravelDatesAction', () => {
     await wrapper
       .find('[data-testid="dismiss-travel-dates-btn"]')
       .trigger('click');
+    expect(psrTravelDatesAPI.dismissPending).not.toHaveBeenCalled();
     expect(
       wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
     ).toBe(false);
@@ -375,5 +410,256 @@ describe('ExtractTravelDatesAction', () => {
     await flushPromises();
 
     expect(capturedSignal.aborted).toBe(true);
+  });
+
+  it('auto-displays persisted auto_reschedule pending suggestion from store in pt_BR and en', () => {
+    const conversation = {
+      id: 42,
+      additional_attributes: {
+        psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+      },
+    };
+
+    const ptWrapper = mountComponent({ conversations: [conversation] });
+    const ptCard = ptWrapper.find(
+      '[data-testid="travel-dates-suggestion-card"]'
+    );
+    expect(ptCard.exists()).toBe(true);
+    expect(ptCard.text()).toContain(
+      'Nova data sugerida automaticamente (remarcação)'
+    );
+    expect(
+      ptWrapper.find('[data-testid="travel-dates-auto-badge"]').text()
+    ).toContain('Automática');
+    expect(ptCard.text()).toContain('01/01/2027');
+    expect(ptCard.text()).toContain('10/02/2027');
+    expect(ptCard.text()).toContain('15/02/2027');
+    expect(
+      ptWrapper.find('[data-testid="travel-dates-evidence"]').text()
+    ).toContain('Cliente remarcou para 10/02 a 15/02');
+    expect(
+      ptWrapper.find('[data-testid="travel-dates-interests"]').text()
+    ).toContain('Trancoso');
+    expect(
+      ptWrapper.find('[data-testid="dismiss-travel-dates-btn"]').text()
+    ).toContain('Dispensar');
+
+    i18n.global.locale.value = 'en';
+    const enWrapper = mountComponent({ conversations: [conversation] });
+    const enCard = enWrapper.find(
+      '[data-testid="travel-dates-suggestion-card"]'
+    );
+    expect(enCard.text()).toContain('Automatic reschedule suggestion');
+    expect(
+      enWrapper.find('[data-testid="travel-dates-auto-badge"]').text()
+    ).toContain('Auto');
+    expect(
+      enWrapper.find('[data-testid="dismiss-travel-dates-btn"]').text()
+    ).toContain('Dismiss');
+  });
+
+  it('falls back to getSelectedChat when getConversationById has no match', () => {
+    const matchingWrapper = mountComponent({
+      conversationId: 42,
+      selectedChat: {
+        id: 42,
+        additional_attributes: {
+          psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+        },
+      },
+    });
+    expect(
+      matchingWrapper
+        .find('[data-testid="travel-dates-suggestion-card"]')
+        .exists()
+    ).toBe(true);
+
+    const nonMatchingWrapper = mountComponent({
+      conversationId: 99,
+      selectedChat: {
+        id: 42,
+        additional_attributes: {
+          psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+        },
+      },
+    });
+    expect(
+      nonMatchingWrapper
+        .find('[data-testid="travel-dates-suggestion-card"]')
+        .exists()
+    ).toBe(false);
+  });
+
+  it('applies persisted pending suggestion, clears it in Vuex, and keeps it hidden', async () => {
+    const dispatch = vi.fn();
+    const conversation = {
+      id: 42,
+      updated_at: 1700000000,
+      additional_attributes: {
+        other_key: 'keep-me',
+        psr_travel_dates_pending_suggestion: {
+          ...PENDING_RESCHEDULE_SUGGESTION,
+          incoherent_with_existing: true,
+        },
+      },
+    };
+    const updatedAttrs = {
+      data_de_chegada: '2027-02-10T12:00:00.000Z',
+      fim_da_viagem: '2027-02-15T12:00:00.000Z',
+    };
+    psrTravelDatesAPI.apply.mockResolvedValue({
+      data: {
+        status: 'applied',
+        custom_attributes: updatedAttrs,
+      },
+    });
+
+    const wrapper = mountComponent({
+      conversations: [conversation],
+      dispatch,
+    });
+
+    await wrapper
+      .find('[data-testid="apply-travel-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(psrTravelDatesAPI.apply).toHaveBeenCalledWith(
+      42,
+      {
+        data_de_chegada: '2027-02-10',
+        fim_da_viagem: '2027-02-15',
+        clear_conflicting: true,
+        evidence: 'Cliente remarcou para 10/02 a 15/02',
+        interests: ['Trancoso'],
+      },
+      { signal: expect.any(AbortSignal) }
+    );
+    expect(dispatch).toHaveBeenCalledWith('contacts/setContact', {
+      id: 7,
+      custom_attributes: updatedAttrs,
+    });
+    expect(dispatch).toHaveBeenCalledWith('updateConversation', {
+      id: 42,
+      updated_at: 1700000000,
+      additional_attributes: {
+        other_key: 'keep-me',
+      },
+    });
+    expect(
+      wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
+    ).toBe(false);
+
+    // Closing the applied notice must not resurrect the cleared pending suggestion
+    await wrapper
+      .find('[data-testid="travel-dates-status-notice"] button')
+      .trigger('click');
+    expect(psrTravelDatesAPI.dismissPending).not.toHaveBeenCalled();
+    expect(
+      wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
+    ).toBe(false);
+  });
+
+  it('dismisses persisted pending suggestion via API and clears it from Vuex', async () => {
+    const dispatch = vi.fn();
+    const conversation = {
+      id: 42,
+      additional_attributes: {
+        preserved: true,
+        psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+      },
+    };
+    psrTravelDatesAPI.dismissPending.mockResolvedValue({
+      data: { status: 'dismissed' },
+    });
+
+    const wrapper = mountComponent({
+      conversations: [conversation],
+      dispatch,
+    });
+
+    await wrapper
+      .find('[data-testid="dismiss-travel-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(psrTravelDatesAPI.dismissPending).toHaveBeenCalledWith(42, {
+      signal: expect.any(AbortSignal),
+    });
+    expect(dispatch).toHaveBeenCalledWith('updateConversation', {
+      id: 42,
+      additional_attributes: {
+        preserved: true,
+      },
+    });
+    expect(
+      wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
+    ).toBe(false);
+  });
+
+  it('shows error notice and keeps persisted suggestion visible when dismissPending fails', async () => {
+    const conversation = {
+      id: 42,
+      additional_attributes: {
+        psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+      },
+    };
+    psrTravelDatesAPI.dismissPending.mockRejectedValue(
+      new Error('network error')
+    );
+
+    const wrapper = mountComponent({ conversations: [conversation] });
+
+    await wrapper
+      .find('[data-testid="dismiss-travel-dates-btn"]')
+      .trigger('click');
+    await flushPromises();
+
+    expect(
+      wrapper.find('[data-testid="travel-dates-status-notice"]').text()
+    ).toContain('Não foi possível dispensar a sugestão de datas agora.');
+    expect(
+      wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
+    ).toBe(true);
+  });
+
+  it('aborts in-flight dismissPending request when conversation changes', async () => {
+    let capturedSignal = null;
+    psrTravelDatesAPI.dismissPending.mockImplementation(
+      (_id, { signal }) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = signal;
+          signal.addEventListener('abort', () => {
+            const error = new Error('canceled');
+            error.code = 'ERR_CANCELED';
+            reject(error);
+          });
+        })
+    );
+
+    const wrapper = mountComponent({
+      conversations: [
+        {
+          id: 42,
+          additional_attributes: {
+            psr_travel_dates_pending_suggestion: PENDING_RESCHEDULE_SUGGESTION,
+          },
+        },
+      ],
+    });
+
+    await wrapper
+      .find('[data-testid="dismiss-travel-dates-btn"]')
+      .trigger('click');
+    expect(capturedSignal).toBeInstanceOf(AbortSignal);
+    expect(capturedSignal.aborted).toBe(false);
+
+    await wrapper.setProps({ conversationId: 99 });
+    await flushPromises();
+
+    expect(capturedSignal.aborted).toBe(true);
+    expect(
+      wrapper.find('[data-testid="travel-dates-status-notice"]').exists()
+    ).toBe(false);
   });
 });

@@ -53,7 +53,7 @@
     "FEATURES": {
       "composer": {
         "TITLE": "Composer AI",
-        "DESCRIPTION": "Reply suggestions, conversation summaries, rewrites, and follow-up refinements."
+        "DESCRIPTION": "Reply suggestions, rewrites, tone adjustments, and follow-up refinements."
       },
       "travel_dates": {
         "TITLE": "Travel dates & interests",
@@ -62,7 +62,20 @@
       "copilot": {
         "TITLE": "PSR Copilot panel",
         "DESCRIPTION": "Side-panel assistant with conversation, Whisper audio, and Viari context."
+      },
+      "recap": {
+        "TITLE": "Conversation recap",
+        "DESCRIPTION": "Automatic and on-demand compact recap displayed in the conversation sidebar."
       }
+    },
+    "AUTOMATION": {
+      "TITLE": "Automations",
+      "AUTO_TRAVEL_DATES_TITLE": "Automatic travel dates extraction",
+      "AUTO_TRAVEL_DATES_DESCRIPTION": "Automatically extracts arrival and departure dates when customer messages match a zero-cost heuristic date filter. Dates entered manually or synced from Viari are always preserved and shown as a 1-click reschedule suggestion when a conflict occurs.",
+      "AUTO_RECAP_TITLE": "Automatic conversation recap",
+      "AUTO_RECAP_DESCRIPTION": "Automatically generates and incrementally updates recaps for active conversations that pass zero-cost depth, cooldown, and daily cap guardrails.",
+      "RECAP_DAILY_LIMIT_TITLE": "Daily automatic recap limit (account)",
+      "RECAP_DAILY_LIMIT_DESCRIPTION": "Maximum number of automatic recap generations per day across this account (1 to 5000). Manual refreshes do not count toward this cap."
     }
   }
 }

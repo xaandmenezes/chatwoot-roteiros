@@ -21,6 +21,12 @@ class PsrTravelDatesAPI extends ApiClient {
       { signal }
     );
   }
+
+  dismissPending(conversationId, { signal } = {}) {
+    return axios.delete(`${this.url}/${conversationId}/travel_dates/pending`, {
+      signal,
+    });
+  }
 }
 
 export default new PsrTravelDatesAPI();

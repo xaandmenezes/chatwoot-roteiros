@@ -5,33 +5,41 @@ class Psr::TravelDates::AutoTriggerService
   DEBOUNCE_WAIT = 45.seconds
   DEBOUNCE_TTL = 60
   DEBOUNCE_KEY_PREFIX = 'PSR_TRAVEL_DATES_DEBOUNCE:'.freeze
+  RESCHEDULE_KEY_PREFIX = 'PSR_TRAVEL_DATES_RESCHEDULE:'.freeze
+  RESCHEDULE_TTL = 10.minutes.to_i
 
-  def self.enabled?
+  def self.enabled?(account = nil)
+    return Psr::Ai::Settings.new(account).auto_travel_dates_enabled? if account.present?
+
     ENV[ENABLED_ENV_KEY] == 'true'
   end
 
   def self.enqueue_for_message(message)
-    return false unless enabled?
     return false unless Psr::MessageEligibility.eligible_message?(message)
+    return false unless enabled?(message.conversation.account)
 
     enqueue_for_conversation(message.conversation, text: message.content)
   end
 
   def self.enqueue_for_transcription(transcription)
-    return false unless enabled? && transcription&.completed?
+    return false unless transcription&.completed?
 
     message = transcription.attachment&.message
     return false unless Psr::MessageEligibility.eligible_message?(message)
+    return false unless enabled?(message.conversation.account)
 
     enqueue_for_conversation(message.conversation, text: transcription.text)
   end
 
   def self.enqueue_for_conversation(conversation, text:)
-    return false unless enabled? && eligible_conversation?(conversation, text: text)
-    return false unless Psr::TravelDates::HeuristicFilter.match?(text)
+    return false unless conversation && enabled?(conversation.account)
 
-    reschedule = Psr::TravelDates::HeuristicFilter.reschedule_match?(text)
-    schedule_debounced_job(conversation.id, reschedule: reschedule)
+    matched = Psr::TravelDates::HeuristicFilter.match?(text)
+    explicit_reschedule = Psr::TravelDates::HeuristicFilter.reschedule_match?(text)
+    return record_pending_reschedule(conversation) if explicit_reschedule && !matched
+    return false unless matched
+
+    schedule_for_matched_conversation(conversation, explicit_reschedule: explicit_reschedule)
   end
 
   def self.attempts_for(conversation)
@@ -69,20 +77,58 @@ class Psr::TravelDates::AutoTriggerService
     start_date.present? && start_date < Date.current
   end
 
-  def self.eligible_conversation?(conversation, text: nil)
+  def self.schedule_for_matched_conversation(conversation, explicit_reschedule:)
+    reschedule = explicit_reschedule || pending_reschedule_flag?(conversation.id)
+    return false unless eligible_conversation?(conversation, reschedule: reschedule)
+
+    scheduled = schedule_debounced_job(conversation.id, reschedule: reschedule)
+    clear_reschedule_flag(conversation.id) if scheduled && reschedule
+    scheduled
+  end
+
+  def self.record_pending_reschedule(conversation)
+    return false unless eligible_conversation?(conversation, reschedule: true)
+
+    store_reschedule_flag(conversation.id)
+    false
+  end
+
+  def self.eligible_conversation?(conversation, reschedule: false)
     return false unless conversation&.contact
-    return false if dates_block_auto_extraction?(conversation.contact, text: text)
+    return false if dates_block_auto_extraction?(conversation.contact, reschedule: reschedule)
     return false if attempts_for(conversation) >= MAX_AUTO_ATTEMPTS
 
     Psr::Ai::Settings.new(conversation.account).configured_for?(Psr::TravelDates::ExtractorService::FEATURE)
   end
 
-  def self.dates_block_auto_extraction?(contact, text: nil)
+  def self.dates_block_auto_extraction?(contact, reschedule: false)
     return false unless Psr::TravelDates::DateNormalizer.dates_present?(contact)
     return false if past_trip_dates?(contact)
-    return false if Psr::TravelDates::HeuristicFilter.reschedule_match?(text)
+    return false if reschedule
 
     true
+  end
+
+  def self.reschedule_key(conversation_id)
+    "#{RESCHEDULE_KEY_PREFIX}#{conversation_id}"
+  end
+
+  def self.store_reschedule_flag(conversation_id)
+    Redis::Alfred.set(reschedule_key(conversation_id), '1', ex: RESCHEDULE_TTL)
+  rescue Redis::BaseError, RedisClient::Error, ConnectionPool::TimeoutError
+    nil
+  end
+
+  def self.pending_reschedule_flag?(conversation_id)
+    Redis::Alfred.get(reschedule_key(conversation_id)).present?
+  rescue Redis::BaseError, RedisClient::Error, ConnectionPool::TimeoutError
+    false
+  end
+
+  def self.clear_reschedule_flag(conversation_id)
+    Redis::Alfred.delete(reschedule_key(conversation_id))
+  rescue Redis::BaseError, RedisClient::Error, ConnectionPool::TimeoutError
+    nil
   end
 
   def self.schedule_debounced_job(conversation_id, reschedule: false)
@@ -113,6 +159,8 @@ class Psr::TravelDates::AutoTriggerService
     nil
   end
 
-  private_class_method :eligible_conversation?, :dates_block_auto_extraction?, :schedule_debounced_job,
+  private_class_method :schedule_for_matched_conversation, :record_pending_reschedule, :eligible_conversation?,
+                       :dates_block_auto_extraction?, :reschedule_key, :store_reschedule_flag,
+                       :pending_reschedule_flag?, :clear_reschedule_flag, :schedule_debounced_job,
                        :enqueue_extraction_job, :release_debounce_key
 end

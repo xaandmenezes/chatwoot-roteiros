@@ -148,17 +148,6 @@ const generalMenuItems = computed(() => {
     });
   }
 
-  if (
-    props.conversationId &&
-    (replyMode.value === REPLY_EDITOR_MODES.NOTE || true)
-  ) {
-    items.push({
-      label: t('INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.SUMMARIZE'),
-      key: 'summarize',
-      icon: 'i-fluent-text-bullet-list-square-sparkle-32-regular',
-    });
-  }
-
   if (isCopilotAvailable.value) {
     items.push({
       label: t('INTEGRATION_SETTINGS.OPEN_AI.REPLY_OPTIONS.ASK_COPILOT'),
@@ -212,8 +201,10 @@ const handleSubMenuItemClick = (parentItem, subItem) => {
 };
 </script>
 
+<!-- eslint-disable-next-line vue/no-root-v-if -- Root DropdownBody receives fallthrough positioning attrs and must omit DOM when empty -->
 <template>
   <DropdownBody
+    v-if="menuItems.length > 0 || generalMenuItems.length > 0"
     ref="menuRef"
     class="min-w-56 [&>ul]:gap-3 z-50 [&>ul]:px-4 [&>ul]:py-3.5"
     :class="{ 'selection-menu': hasSelection && isEditorMenuPopover }"

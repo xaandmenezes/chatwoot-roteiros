@@ -140,4 +140,22 @@ RSpec.describe Psr::Copilot::ContextBuilder do
       expect(Redis::Alfred.get(viari_service.cache_key)).to be_nil
     end
   end
+
+  it 'includes the accumulated conversation Recap right before the transcript when present' do
+    create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                     message_type: :incoming, content: 'Oi! Vamos confirmar o passeio de Trancoso.')
+    Psr::ConversationRecap.create!(
+      account: account,
+      conversation: conversation,
+      summary_text: 'Casal interessado em Trancoso e Recife de Fora entre 24/12 e 31/12. Aguardando pagamento do sinal.'
+    )
+
+    viari_double = instance_double(Psr::Copilot::ViariContextService, call: { linked: false, text: nil })
+    result = described_class.new(conversation: conversation, user: agent, viari_context_service: viari_double).build
+
+    recap_heading = "Resumo acumulado da conversa (Recap):\n" \
+                    'Casal interessado em Trancoso e Recife de Fora entre 24/12 e 31/12. Aguardando pagamento do sinal.'
+    expect(result[:text]).to include(recap_heading)
+    expect(result[:text].index(recap_heading)).to be < result[:text].index('Histórico da conversa')
+  end
 end

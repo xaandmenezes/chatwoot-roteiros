@@ -1,0 +1,20 @@
+{
+  "PSR_RECAP": {
+    "TITLE": "Recap",
+    "UPDATING": "Atualizando…",
+    "GENERATING": "Gerando resumo da conversa…",
+    "EMPTY_HINT": "Resumo sob demanda para esta conversa.",
+    "GENERATE_BUTTON": "Gerar resumo",
+    "ERROR": "Não foi possível gerar o resumo agora.",
+    "RETRY_BUTTON": "Tentar novamente",
+    "REFRESH_ARIA_LABEL": "Atualizar resumo",
+    "COLLAPSE_ARIA_LABEL": "Recolher resumo",
+    "EXPAND_ARIA_LABEL": "Expandir resumo",
+    "TIME": {
+      "JUST_NOW": "agora",
+      "MINUTES_AGO": "há {count} min",
+      "HOURS_AGO": "há {count} h",
+      "DAYS_AGO": "há {count} d"
+    }
+  }
+}

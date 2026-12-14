@@ -108,6 +108,7 @@ class Psr::Copilot::ContextBuilder
       conversation_section,
       contact_section(contact_dates),
       viari_section(viari),
+      recap_section,
       transcript_section(entries)
     ].compact
     sections.join("\n\n")
@@ -176,6 +177,13 @@ class Psr::Copilot::ContextBuilder
     return if viari[:text].blank?
 
     "Resumo comercial do Viari (somente leitura):\n#{viari[:text]}"
+  end
+
+  def recap_section
+    recap = @conversation.psr_conversation_recap
+    return if recap&.summary_text.blank?
+
+    "Resumo acumulado da conversa (Recap):\n#{recap.summary_text}"
   end
 
   def transcript_section(entries)

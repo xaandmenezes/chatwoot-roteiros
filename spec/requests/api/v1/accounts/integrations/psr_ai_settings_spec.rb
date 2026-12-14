@@ -27,7 +27,7 @@ RSpec.describe 'PSR AI settings API', type: :request do
       get path, headers: admin.create_new_auth_token
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['providers']).to eq([])
-      expect(response.parsed_body['features']).to eq(%w[composer travel_dates copilot])
+      expect(response.parsed_body['features']).to eq(%w[composer travel_dates copilot recap])
 
       patch path,
             headers: admin.create_new_auth_token,
@@ -71,7 +71,11 @@ RSpec.describe 'PSR AI settings API', type: :request do
         routing: {
           composer: { provider_id: provider_id, model: '' },
           travel_dates: { provider_id: provider_id, model: '' },
-          copilot: { provider_id: '' }
+          copilot: { provider_id: '' },
+          recap: { provider_id: provider_id, model: '' }
+        },
+        automation: {
+          auto_recap_enabled: true
         }
       )
 
@@ -80,7 +84,9 @@ RSpec.describe 'PSR AI settings API', type: :request do
       expect(response.parsed_body).to include(
         'psr_ai_composer_enabled' => true,
         'psr_ai_travel_dates_enabled' => true,
-        'psr_ai_copilot_enabled' => false
+        'psr_ai_copilot_enabled' => false,
+        'psr_ai_recap_enabled' => true,
+        'psr_ai_auto_recap_enabled' => true
       )
     end
 
@@ -100,6 +106,72 @@ RSpec.describe 'PSR AI settings API', type: :request do
                 }
               ]
             },
+            as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to be_present
+    end
+
+    it 'persists automation settings and preserves omitted keys across PATCH requests' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: nil, PSR_AI_AUTO_RECAP_ENABLED: nil) do
+        get path, headers: admin.create_new_auth_token
+        expect(response.parsed_body['automation']).to eq(
+          'auto_travel_dates_enabled' => false,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 150
+        )
+
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: {
+                providers: [],
+                routing: {},
+                automation: { auto_travel_dates_enabled: true, auto_recap_enabled: true, recap_daily_account_limit: 250 }
+              },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq(
+          'auto_travel_dates_enabled' => true,
+          'auto_recap_enabled' => true,
+          'recap_daily_account_limit' => 250
+        )
+
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: { providers: [], routing: {} },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq(
+          'auto_travel_dates_enabled' => true,
+          'auto_recap_enabled' => true,
+          'recap_daily_account_limit' => 250
+        )
+      end
+    end
+
+    it 'persists explicit false automation settings even when ENV fallbacks are true' do
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true', PSR_AI_AUTO_RECAP_ENABLED: 'true') do
+        patch path,
+              headers: admin.create_new_auth_token,
+              params: {
+                providers: [],
+                routing: {},
+                automation: { auto_travel_dates_enabled: false, auto_recap_enabled: false }
+              },
+              as: :json
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body['automation']).to eq(
+          'auto_travel_dates_enabled' => false,
+          'auto_recap_enabled' => false,
+          'recap_daily_account_limit' => 150
+        )
+      end
+    end
+
+    it 'returns 422 when recap_daily_account_limit is outside 1..5000' do
+      patch path,
+            headers: admin.create_new_auth_token,
+            params: { providers: [], routing: {}, automation: { recap_daily_account_limit: 5001 } },
             as: :json
 
       expect(response).to have_http_status(:unprocessable_entity)

@@ -2,7 +2,11 @@ class Psr::Ai::Settings
   class ValidationError < StandardError; end
 
   KEY = 'psr_ai_settings'.freeze
-  FEATURES = %w[composer travel_dates copilot].freeze
+  FEATURES = %w[composer travel_dates copilot recap].freeze
+  AUTO_RECAP_ENABLED_ENV_KEY = 'PSR_AI_AUTO_RECAP_ENABLED'.freeze
+  DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT = 150
+  MIN_RECAP_DAILY_ACCOUNT_LIMIT = 1
+  MAX_RECAP_DAILY_ACCOUNT_LIMIT = 5_000
   MAX_PROVIDERS = Psr::Ai::SettingsPayloadNormalizer::MAX_PROVIDERS
 
   def initialize(account)
@@ -16,6 +20,7 @@ class Psr::Ai::Settings
       'providers' => loaded.map(&:public_attributes),
       'unreadable_provider_ids' => unreadable_ids,
       'routing' => public_routing,
+      'automation' => public_automation,
       'features' => FEATURES,
       'provider_types' => Psr::Ai::ProviderConfig::PROVIDER_TYPES,
       'default_base_urls' => Psr::Ai::ProviderConfig::DEFAULT_BASE_URLS
@@ -61,11 +66,36 @@ class Psr::Ai::Settings
     candidate_ids.any? { |id| raw_provider_ready?(providers_by_id[id]) }
   end
 
+  def auto_travel_dates_enabled?
+    automation = raw_automation
+    return ActiveModel::Type::Boolean.new.cast(automation['auto_travel_dates_enabled']) == true if automation.key?('auto_travel_dates_enabled')
+
+    ENV[Psr::TravelDates::AutoTriggerService::ENABLED_ENV_KEY] == 'true'
+  end
+
+  def auto_recap_enabled?
+    automation = raw_automation
+    return ActiveModel::Type::Boolean.new.cast(automation['auto_recap_enabled']) == true if automation.key?('auto_recap_enabled')
+
+    ENV[AUTO_RECAP_ENABLED_ENV_KEY] == 'true'
+  end
+
+  def recap_daily_account_limit
+    automation = raw_automation
+    return DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT unless automation.key?('recap_daily_account_limit')
+
+    value = Integer(automation['recap_daily_account_limit'].to_s, 10, exception: false)
+    return value if value&.between?(MIN_RECAP_DAILY_ACCOUNT_LIMIT, MAX_RECAP_DAILY_ACCOUNT_LIMIT)
+
+    DEFAULT_RECAP_DAILY_ACCOUNT_LIMIT
+  end
+
   def save(input)
     normalized = Psr::Ai::SettingsPayloadNormalizer.new(
       encryptor: @encryptor,
       existing_providers: providers,
-      features: FEATURES
+      features: FEATURES,
+      existing_automation: raw_automation
     ).normalize(input)
 
     @account.with_lock do
@@ -88,6 +118,19 @@ class Psr::Ai::Settings
   def raw_routing
     routing = stored_data['routing']
     routing.is_a?(Hash) ? routing : {}
+  end
+
+  def raw_automation
+    automation = stored_data['automation']
+    automation.is_a?(Hash) ? automation : {}
+  end
+
+  def public_automation
+    {
+      'auto_travel_dates_enabled' => auto_travel_dates_enabled?,
+      'auto_recap_enabled' => auto_recap_enabled?,
+      'recap_daily_account_limit' => recap_daily_account_limit
+    }
   end
 
   def public_routing
