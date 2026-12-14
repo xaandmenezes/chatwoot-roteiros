@@ -210,5 +210,81 @@ RSpec.describe Psr::Recap::EligibilityService do
         reason: nil
       )
     end
+
+    it 'does not count retroactively imported historical messages as new recap delta messages' do
+      live_time = 1.hour.ago.change(usec: 0)
+      last_live = add_message(
+        sender: contact,
+        type: :incoming,
+        content: 'Fechamos o passeio de Trancoso para sexta-feira.',
+        created_at: live_time
+      )
+      Psr::ConversationRecap.create!(
+        conversation: conversation,
+        summary_text: 'Cliente confirmou Trancoso para sexta-feira.',
+        last_message_id: last_live.id,
+        generated_at: 10.minutes.ago
+      )
+
+      3.times do |idx|
+        add_message(
+          sender: contact,
+          type: :incoming,
+          content: "Mensagem histórica antiga número #{idx + 1} com bastante texto para passar do threshold.",
+          created_at: (idx + 2).days.ago,
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+      # Same-second tie with last_live must also stay excluded when marked historical_import
+      add_message(
+        sender: contact,
+        type: :incoming,
+        content: 'Mensagem histórica no mesmo segundo da última mensagem ao vivo.',
+        created_at: live_time,
+        historical_import: true,
+        additional_attributes: { 'ryze_historical_sync' => true }
+      )
+
+      expect(described_class.new(conversation.reload, settings: settings).evaluate).to eq(
+        eligible: false,
+        reason: :insufficient_delta
+      )
+
+      3.times do |idx|
+        add_message(
+          sender: contact,
+          type: :incoming,
+          content: "Nova mensagem ao vivo número #{idx + 1} após o último recap.",
+          created_at: live_time + (idx + 1).minutes
+        )
+      end
+
+      expect(described_class.new(conversation.reload, settings: settings).evaluate).to eq(
+        eligible: true,
+        mode: :incremental,
+        reason: nil
+      )
+    end
+
+    it 'scans chronologically newest messages for initial recap even when many historical imports have higher ids' do
+      seed_bilateral_depth
+      65.times do |idx|
+        add_message(
+          sender: contact,
+          type: :incoming,
+          content: "Histórico antigo #{idx + 1} antes da conversa atual.",
+          created_at: (idx + 2).days.ago,
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+
+      expect(described_class.new(conversation.reload, settings: settings).evaluate).to eq(
+        eligible: true,
+        mode: :full,
+        reason: nil
+      )
+    end
   end
 end

@@ -124,4 +124,49 @@ RSpec.describe Ryze::HistoricalSync::MediaAttacher do
     expect(repaired.attachments.sole.file.download).to eq(webp_bytes)
     expect(conversation.messages.where(source_id: 'STK-HIST-1').count).to eq(1)
   end
+
+  it 'dispatches a single message update on audio repair and none on failed retry rotation' do
+    audio_bytes = Rails.root.join('spec/assets/sample.ogg').binread
+    audio_item = {
+      'id' => 'AUD-HIST-1',
+      'type' => 'audio',
+      'timestamp' => 1.hour.ago.iso8601,
+      'mediaSize' => audio_bytes.bytesize,
+      'mimeType' => 'audio/ogg'
+    }
+    allow(client).to receive(:get).with('chat/base64', messageId: 'AUD-HIST-1').and_return(
+      not_found_response,
+      not_found_response,
+      ok_response(success: true, base64: Base64.strict_encode64(audio_bytes))
+    )
+
+    placeholder = conversation.messages.build(
+      account: account,
+      inbox: inbox,
+      historical_import: true,
+      message_type: :incoming,
+      sender: contact,
+      source_id: 'AUD-HIST-1',
+      created_at: 1.hour.ago,
+      updated_at: 1.hour.ago,
+      additional_attributes: { 'ryze_historical_sync' => true }
+    )
+    attacher.with_download(audio_item, 'AUD-HIST-1', 'audio') do |blob|
+      attacher.assign(placeholder, audio_item, 'audio', blob)
+      placeholder.save!
+    end
+
+    allow(Rails.configuration.dispatcher).to receive(:dispatch)
+
+    # Failed retry rotation updates only updated_at and must not dispatch MESSAGE_UPDATED.
+    attacher.repair_message(placeholder.reload, rotate: true)
+    expect(Rails.configuration.dispatcher).not_to have_received(:dispatch).with(Events::Types::MESSAGE_UPDATED, any_args)
+
+    # Successful audio repair dispatches MESSAGE_UPDATED once (no duplicate from Enterprise audio callback).
+    attacher.repair_message(placeholder.reload)
+    expect(Rails.configuration.dispatcher).to have_received(:dispatch)
+      .with(Events::Types::MESSAGE_UPDATED, any_args)
+      .once
+    expect(placeholder.reload.attachments.sole.file_type).to eq('audio')
+  end
 end

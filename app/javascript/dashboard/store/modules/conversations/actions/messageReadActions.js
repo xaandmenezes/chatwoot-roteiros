@@ -8,6 +8,54 @@ import { isNewerRyzeEdit } from '../helpers';
 // must read a delayed deletion from history instead of relying on the socket.
 const DELETION_REFRESH_DELAYS_MS = [4000, 8000, 12000];
 
+const isPersistedMessageId = id => Number.isInteger(id) && id > 0;
+
+const messageTimestamp = message => {
+  const value = message?.created_at;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const buildMessageRefreshParams = (state, conversationId, originalId) => {
+  const messages = state.allConversations?.find(
+    chat => Number(chat.id) === Number(conversationId)
+  )?.messages;
+  const persistedMessages =
+    messages?.filter(message => isPersistedMessageId(message?.id)) ?? [];
+  const index = persistedMessages.findIndex(
+    message => message.id === originalId
+  );
+  if (index === -1) {
+    return { conversationId };
+  }
+
+  const currentTimestamp = messageTimestamp(persistedMessages[index]);
+  if (currentTimestamp === null) {
+    return { conversationId };
+  }
+
+  const nextMessage = persistedMessages.slice(index + 1).find(message => {
+    const timestamp = messageTimestamp(message);
+    return timestamp !== null && timestamp > currentTimestamp;
+  });
+  if (nextMessage) {
+    return { conversationId, after: originalId, before: nextMessage.id };
+  }
+
+  const previousMessage = [...persistedMessages.slice(0, index)]
+    .reverse()
+    .find(message => {
+      const timestamp = messageTimestamp(message);
+      return timestamp !== null && timestamp < currentTimestamp;
+    });
+  if (previousMessage) {
+    return { conversationId, after: previousMessage.id };
+  }
+
+  return { conversationId };
+};
+
 export default {
   async refreshPendingEdit(
     { state, dispatch },
@@ -36,11 +84,9 @@ export default {
         return;
 
       try {
-        const { data } = await MessageApi.getPreviousMessages({
-          conversationId,
-          after: originalId,
-          before: originalId + 1,
-        });
+        const { data } = await MessageApi.getPreviousMessages(
+          buildMessageRefreshParams(state, conversationId, originalId)
+        );
         if (!viewingConversation()) return;
         const confirmed = data.payload.find(
           row => row.id === originalId && row.content === content
@@ -79,11 +125,9 @@ export default {
       if (!viewingConversation()) return;
 
       try {
-        const { data } = await MessageApi.getPreviousMessages({
-          conversationId,
-          after: originalId,
-          before: originalId + 1,
-        });
+        const { data } = await MessageApi.getPreviousMessages(
+          buildMessageRefreshParams(state, conversationId, originalId)
+        );
         const deleted = data.payload.find(
           row => row.id === originalId && row.content_attributes?.deleted
         );

@@ -67,6 +67,14 @@ shared_examples_for 'liqudable' do
         message.save!
         expect(message.content).to eq 'hey John how are you? ` code: {{contact.name}} ` ` code: John test'
       end
+
+      it 'will not process liquid in historical_import outgoing messages' do
+        message.historical_import = true
+        message.additional_attributes = { 'ryze_historical_sync' => true }
+        message.content = 'hey {{contact.name}} how are you?'
+        message.save!
+        expect(message.content).to eq 'hey {{contact.name}} how are you?'
+      end
     end
   end
 

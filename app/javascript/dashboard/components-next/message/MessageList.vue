@@ -114,24 +114,40 @@ const timeline = computed(() => {
 // Cache for fetched reply messages to avoid duplicate API calls
 const fetchedReplyMessages = reactive(new Map());
 
+const isPersistedMessageId = id => Number.isInteger(id) && id > 0;
+
+const resolveReplyUpperCursor = (messageId, parentMessage) => {
+  if (
+    isPersistedMessageId(parentMessage?.id) &&
+    parentMessage.id !== messageId
+  ) {
+    return parentMessage.id;
+  }
+
+  return props.messages?.find(
+    msg => isPersistedMessageId(msg?.id) && msg.id !== messageId
+  )?.id;
+};
+
 /**
- * Fetches a specific message from the API by trying to get messages around it
+ * Fetches a specific message from the API using chronological cursors
  * @param {number} messageId - The ID of the message to fetch
  * @param {number} conversationId - The ID of the conversation
+ * @param {Object} parentMessage - The reply message referencing messageId
  * @returns {Promise<Object|null>} - The fetched message or null if not found/error
  */
-const fetchReplyMessage = async (messageId, conversationId) => {
+const fetchReplyMessage = async (messageId, conversationId, parentMessage) => {
   // Return cached result if already fetched
   if (fetchedReplyMessages.has(messageId)) {
     return fetchedReplyMessages.get(messageId);
   }
 
   try {
-    const response = await MessageApi.getPreviousMessages({
-      conversationId,
-      before: messageId + 100,
-      after: messageId - 100,
-    });
+    const upperCursor = resolveReplyUpperCursor(messageId, parentMessage);
+    const params = upperCursor
+      ? { conversationId, after: messageId, before: upperCursor }
+      : { conversationId };
+    const response = await MessageApi.getPreviousMessages(params);
 
     const messages = response.data?.payload || [];
     const targetMessage = messages.find(msg => msg.id === messageId);
@@ -217,7 +233,7 @@ const getInReplyToMessage = parentMessage => {
 
   // If still not found and we have conversation context, fetch it
   if (!replyMessage && currentChat.value?.id) {
-    fetchReplyMessage(inReplyToMessageId, currentChat.value.id);
+    fetchReplyMessage(inReplyToMessageId, currentChat.value.id, parentMessage);
     return null; // Let UI handle loading state
   }
 

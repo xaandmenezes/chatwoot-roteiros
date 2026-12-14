@@ -126,7 +126,7 @@ class Psr::Recap::EligibilityService
                          .where(message_type: :incoming, private: false)
                          .not_forwarded
                          .where(Message.arel_table[:created_at].gt(cutoff))
-    Psr::Ai::MessageContent.preload_for(scope).reorder(id: :desc).limit(DELTA_SCAN_LIMIT).any? do |message|
+    Psr::Ai::MessageContent.preload_for(scope).reorder(created_at: :desc, id: :desc).limit(DELTA_SCAN_LIMIT).any? do |message|
       self.class.substantive_message?(message)
     end
   end
@@ -153,7 +153,7 @@ class Psr::Recap::EligibilityService
   def evaluate_initial
     return { eligible: false, reason: :account_daily_cap } if account_daily_cap_reached?
 
-    messages = Psr::Ai::MessageContent.preload_for(public_messages_scope).reorder(id: :desc).limit(INITIAL_SCAN_LIMIT).to_a
+    messages = Psr::Ai::MessageContent.preload_for(public_messages_scope).reorder(created_at: :desc, id: :desc).limit(INITIAL_SCAN_LIMIT).to_a
     return { eligible: false, reason: :not_bilateral } unless bilateral_dialogue?(messages)
     return { eligible: false, reason: :below_depth } unless initial_threshold_met?(measure_messages(messages))
 
@@ -165,9 +165,8 @@ class Psr::Recap::EligibilityService
   end
 
   def load_delta_messages
-    scope = public_messages_scope
-    scope = scope.where(Message.arel_table[:id].gt(@recap.last_message_id)) if @recap.last_message_id.present?
-    Psr::Ai::MessageContent.preload_for(scope).reorder(id: :desc).limit(DELTA_SCAN_LIMIT).to_a
+    scope = Psr::Ai::MessageContent.delta_messages_scope(@conversation, after_message_id: @recap.last_message_id)
+    Psr::Ai::MessageContent.preload_for(scope).reorder(created_at: :desc, id: :desc).limit(DELTA_SCAN_LIMIT).to_a
   end
 
   def public_messages_scope
