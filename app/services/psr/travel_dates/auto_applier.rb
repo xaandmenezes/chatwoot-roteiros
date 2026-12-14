@@ -25,7 +25,7 @@ class Psr::TravelDates::AutoApplier
   end
 
   def save_medium_suggestion(result)
-    return { status: :skipped } if existing_future_dates? || extracted_dates_past?(result)
+    return { status: :skipped } if any_existing_future_date? || extracted_dates_past?(result)
 
     pending = Psr::TravelDates::PendingSuggestionStore.save!(
       @conversation,
@@ -79,6 +79,11 @@ class Psr::TravelDates::AutoApplier
 
   def replacing_past_trip?(result)
     Psr::TravelDates::AutoTriggerService.past_trip_dates?(@contact) && !extracted_dates_past?(result)
+  end
+
+  def any_existing_future_date?
+    Psr::TravelDates::DateNormalizer.contact_dates(@contact).values.any?(&:present?) &&
+      !Psr::TravelDates::AutoTriggerService.past_trip_dates?(@contact)
   end
 
   def existing_future_dates?
