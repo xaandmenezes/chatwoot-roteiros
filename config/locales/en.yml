@@ -1413,6 +1413,7 @@ en:
       invalid_provider_id: 'Invalid provider id'
       duplicate_provider_id: 'Duplicate provider id'
       unsupported_provider_type: 'Unsupported provider type: %{type}'
+      unsupported_reasoning_effort: 'Unsupported reasoning effort: %{effort}'
       api_key_required: 'API key is required when adding a provider or changing its host'
       api_key_required_for_test: 'API key is required to test this provider'
       field_required: '%{field} is required'

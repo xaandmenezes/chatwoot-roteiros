@@ -488,4 +488,109 @@ describe('PsrAiSettings', () => {
       enRecapCard.get('[data-testid="recap-daily-limit-input"]').element.value
     ).toBe('300');
   });
+
+  it('configures provider and per-feature reasoning_effort, sends it in test_connection, and resets on provider clear', async () => {
+    axiosMock.get.mockResolvedValue({
+      data: {
+        ...BASE_RESPONSE,
+        reasoning_efforts: [
+          'none',
+          'minimal',
+          'low',
+          'medium',
+          'high',
+          'xhigh',
+          'max',
+        ],
+        providers: [
+          {
+            ...BASE_RESPONSE.providers[0],
+            default_model: 'gpt-6-luna',
+            reasoning_effort: 'none',
+          },
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            name: 'Gemini Backup',
+            provider_type: 'gemini',
+            base_url: 'https://generativelanguage.googleapis.com/v1beta',
+            default_model: 'gemini-4-hydrogen',
+            reasoning_effort: 'low',
+            enabled: true,
+            has_api_key: true,
+          },
+        ],
+        routing: {
+          ...BASE_RESPONSE.routing,
+          composer: {
+            provider_id: '11111111-1111-4111-8111-111111111111',
+            model: '',
+            reasoning_effort: '',
+            fallback_provider_id: '22222222-2222-4222-8222-222222222222',
+            fallback_model: '',
+            fallback_reasoning_effort: 'minimal',
+          },
+        },
+      },
+    });
+    axiosMock.post.mockResolvedValue({
+      data: {
+        ok: true,
+        latency_ms: 190,
+        model: 'gpt-6-luna',
+        provider_type: 'openai',
+        reasoning_effort: 'none',
+      },
+    });
+    axiosMock.patch.mockImplementation(async (_url, payload) => ({
+      data: {
+        ...BASE_RESPONSE,
+        providers: payload.providers.map(p => ({ ...p, has_api_key: true })),
+        routing: payload.routing,
+      },
+    }));
+
+    const wrapper = mountSettings('pt_BR');
+    await flushPromises();
+
+    const firstCard = wrapper.findAll('[data-testid="provider-card"]')[0];
+    const providerEffort = firstCard.get(
+      '[data-testid="provider-reasoning-effort-select"]'
+    );
+    expect(providerEffort.element.value).toBe('none');
+
+    await firstCard
+      .get('[data-testid="test-provider-button"]')
+      .trigger('click');
+    await flushPromises();
+    expect(axiosMock.post).toHaveBeenCalledWith(
+      expect.stringContaining('integrations/psr_ai_settings/test_connection'),
+      expect.objectContaining({ reasoning_effort: 'none' })
+    );
+
+    const primaryEffort = wrapper.get(
+      '[data-testid="routing-composer-reasoning-effort"]'
+    );
+    const fallbackEffort = wrapper.get(
+      '[data-testid="routing-composer-fallback-reasoning-effort"]'
+    );
+    expect(primaryEffort.element.value).toBe('');
+    expect(fallbackEffort.element.value).toBe('minimal');
+
+    await primaryEffort.setValue('low');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    const [, sentPayload] = axiosMock.patch.mock.calls[0];
+    expect(sentPayload.providers[0].reasoning_effort).toBe('none');
+    expect(sentPayload.routing.composer.reasoning_effort).toBe('low');
+    expect(sentPayload.routing.composer.fallback_reasoning_effort).toBe(
+      'minimal'
+    );
+
+    await wrapper.get('[data-testid="routing-composer-fallback"]').setValue('');
+    expect(fallbackEffort.element.value).toBe('');
+
+    await wrapper.get('[data-testid="routing-composer-primary"]').setValue('');
+    expect(primaryEffort.element.value).toBe('');
+  });
 });

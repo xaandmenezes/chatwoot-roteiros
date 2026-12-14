@@ -16,6 +16,12 @@
     "BASE_URL_PLACEHOLDER": "https://api.example.com/v1",
     "DEFAULT_MODEL": "Default model",
     "DEFAULT_MODEL_PLACEHOLDER": "e.g. gpt-4.1-mini, gemini-2.5-flash, claude-sonnet-4-6",
+    "REASONING_EFFORT": "Reasoning effort (optional)",
+    "REASONING_EFFORT_HINT": "Optional. Controls reasoning/thinking depth sent to the model (e.g. none for GPT-6 Luna).",
+    "REASONING_EFFORT_DEFAULT_OPTION": "Provider default (do not send)",
+    "REASONING_EFFORT_INHERIT_OPTION": "Use provider default",
+    "REASONING_EFFORT_OVERRIDE": "Reasoning effort (optional)",
+    "FALLBACK_REASONING_EFFORT_OVERRIDE": "Fallback effort (optional)",
     "API_KEY": "API key",
     "API_KEY_SAVED": "Key saved",
     "API_KEY_HINT": "Leave blank to keep the saved key. Changing the base URL host requires entering the key again.",
@@ -49,6 +55,15 @@
       "openai": "OpenAI",
       "gemini": "Google Gemini",
       "anthropic": "Anthropic Claude"
+    },
+    "REASONING_EFFORT_OPTIONS": {
+      "none": "None (none)",
+      "minimal": "Minimal (minimal)",
+      "low": "Low (low)",
+      "medium": "Medium (medium)",
+      "high": "High (high)",
+      "xhigh": "Extra high (xhigh)",
+      "max": "Maximum (max)"
     },
     "FEATURES": {
       "composer": {

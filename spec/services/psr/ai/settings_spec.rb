@@ -289,6 +289,99 @@ RSpec.describe Psr::Ai::Settings do
     it 'raises ArgumentError for unknown feature keys' do
       expect { settings.resolve_for('unknown_feature') }.to raise_error(ArgumentError)
     end
+
+    it 'inherits provider reasoning_effort and applies per-route primary and fallback overrides' do
+      saved = settings.save(
+        providers: [
+          {
+            id: openai_id,
+            name: 'Primary',
+            provider_type: 'openai',
+            base_url: 'https://api.openai.com/v1',
+            default_model: 'gpt-6-luna',
+            reasoning_effort: 'none',
+            api_key: '',
+            enabled: true
+          },
+          {
+            id: openrouter_id,
+            name: 'Backup',
+            provider_type: 'openai_compatible',
+            base_url: 'https://openrouter.ai/api/v1',
+            default_model: 'gemini-2.5-flash',
+            reasoning_effort: 'low',
+            api_key: '',
+            enabled: true
+          }
+        ],
+        routing: {
+          recap: {
+            provider_id: openai_id,
+            model: '',
+            reasoning_effort: '',
+            fallback_provider_id: openrouter_id,
+            fallback_model: '',
+            fallback_reasoning_effort: 'minimal'
+          },
+          copilot: {
+            provider_id: openai_id,
+            model: '',
+            reasoning_effort: 'high',
+            fallback_provider_id: openrouter_id,
+            fallback_model: '',
+            fallback_reasoning_effort: ''
+          }
+        }
+      )
+
+      expect(saved['reasoning_efforts']).to eq(Psr::Ai::ProviderConfig::REASONING_EFFORTS)
+      expect(saved['providers'].first['reasoning_effort']).to eq('none')
+      expect(saved['routing']['recap']).to include('reasoning_effort' => '', 'fallback_reasoning_effort' => 'minimal')
+      expect(saved['routing']['copilot']).to include('reasoning_effort' => 'high', 'fallback_reasoning_effort' => '')
+
+      expect(settings.resolve_for('recap').map(&:reasoning_effort)).to eq(%w[none minimal])
+      expect(settings.resolve_for('copilot').map(&:reasoning_effort)).to eq(%w[high low])
+    end
+
+    it 'rejects unsupported reasoning_effort values with localized error messages' do
+      expect do
+        settings.save(
+          providers: [
+            {
+              id: openai_id,
+              name: 'Primary',
+              provider_type: 'openai',
+              base_url: 'https://api.openai.com/v1',
+              default_model: 'gpt-6-luna',
+              reasoning_effort: 'turbo',
+              api_key: '',
+              enabled: true
+            }
+          ]
+        )
+      end.to raise_error(described_class::ValidationError, /Unsupported reasoning effort: turbo/)
+
+      I18n.with_locale(:pt_BR) do
+        expect do
+          settings.save(
+            providers: [
+              {
+                id: openai_id,
+                name: 'Primary',
+                provider_type: 'openai',
+                base_url: 'https://api.openai.com/v1',
+                default_model: 'gpt-6-luna',
+                api_key: '',
+                enabled: true
+              }
+            ],
+            routing: {
+              composer: { provider_id: openai_id, reasoning_effort: 'invalid' }
+            }
+          )
+        end.to raise_error(described_class::ValidationError, I18n.t('psr_ai.errors.unsupported_reasoning_effort', effort: 'invalid'))
+      end
+    end
   end
 
   describe '#feature_configured_fast?' do
