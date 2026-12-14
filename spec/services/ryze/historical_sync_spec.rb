@@ -175,6 +175,27 @@ RSpec.describe Ryze::HistoricalSync do
           expect(conversation.assignee_unread_messages.incoming).to be_empty
         end
       end
+
+      it 'preserves literal Liquid braces in imported outgoing messages without evaluating templates' do
+        contact.update!(name: 'Maria')
+        liquid_history = {
+          success: true,
+          messages: [
+            {
+              id: 'msg-liquid',
+              timestamp: msg_time1.iso8601,
+              type: 'text',
+              content: 'Olá {{contact.name}}, código {{voucher}}',
+              fromMe: true
+            }
+          ]
+        }
+        allow(client).to receive(:post).with('chat/history', anything).and_return(success_response(liquid_history))
+
+        imported = sync.perform.imported_messages.sole
+        expect(imported.content).to eq('Olá {{contact.name}}, código {{voucher}}')
+        expect(imported.processed_message_content).to eq('Olá {{contact.name}}, código {{voucher}}')
+      end
     end
 
     context 'with duplicates and overlap pagination' do

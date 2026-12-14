@@ -329,9 +329,9 @@ const actions = {
         message => !messages.find(item => item.id === message.id)
       );
       selectedChat.messages.push(...missingMessages);
-      // Sort the messages by created_at
+      // Sort the messages by created_at and break ties by id
       const sortedMessages = selectedChat.messages.sort((a, b) => {
-        return new Date(a.created_at) - new Date(b.created_at);
+        return new Date(a.created_at) - new Date(b.created_at) || a.id - b.id;
       });
       commit(types.SET_MISSING_MESSAGES, {
         id: conversationId,

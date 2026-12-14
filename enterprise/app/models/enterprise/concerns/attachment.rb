@@ -16,6 +16,7 @@ module Enterprise::Concerns::Attachment
 
   def enqueue_audio_transcription
     return unless file_type.to_sym == :audio
+    return if message&.historical_import?
     return if Ryze::AudioTranscription.enabled_for_attachment?(self)
 
     # This callback can run twice for one new attachment. When the incoming message updates its
@@ -33,6 +34,7 @@ module Enterprise::Concerns::Attachment
   def broadcast_message_update_for_audio
     return unless file_type.to_sym == :audio
     return unless message
+    return if message.historical_import?
     # Without an attached file, the message serializer's audio_metadata path
     # dereferences `file.metadata[:width]` on nil and raises. The pre-attach
     # broadcast wouldn't carry useful audio info anyway — skip until upload completes.

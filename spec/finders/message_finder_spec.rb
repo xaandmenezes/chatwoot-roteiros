@@ -155,5 +155,121 @@ describe MessageFinder do
         expect(result).not_to include(max_id_message)
       end
     end
+
+    context 'with an after attribute when retroactive historical messages have higher ids' do
+      let!(:live_first) do
+        create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 2.hours.ago.change(usec: 0))
+      end
+      let!(:live_second) do
+        create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 1.hour.ago.change(usec: 0))
+      end
+      let!(:historical_older) do
+        create(
+          :message,
+          account: account,
+          inbox: inbox,
+          conversation: conversation,
+          created_at: 3.days.ago.change(usec: 0),
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+
+      it 'excludes older historical messages with higher ids and returns only newer messages' do
+        expect(historical_older.id).to be > live_second.id
+
+        result = described_class.new(conversation, { after: live_first.id }).perform
+        expect(result).to include(live_second)
+        expect(result).not_to include(live_first, historical_older)
+      end
+
+      it 'returns chronologically newer live messages when cursor is a historical message with a higher id' do
+        result = described_class.new(conversation, { after: historical_older.id }).perform
+        expect(result).to include(live_first, live_second)
+        expect(result).not_to include(historical_older)
+        expect(result.index(live_first)).to be < result.index(live_second)
+      end
+
+      it 'breaks created_at ties deterministically by id' do
+        tie_time = 30.minutes.ago.change(usec: 0)
+        first_tie = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+        second_tie = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+        third_tie = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+
+        result = described_class.new(conversation, { after: first_tie.id }).perform
+        expect(result.select { |m| [first_tie.id, second_tie.id, third_tie.id].include?(m.id) }).to eq([second_tie, third_tie])
+      end
+
+      it 'falls back to id > after_id when the after cursor does not exist in the conversation' do
+        result = described_class.new(conversation, { after: live_second.id + 10_000 }).perform
+        expect(result).to be_empty
+      end
+    end
+
+    context 'with after and before attributes when retroactive historical messages have higher ids' do
+      let!(:live_start) do
+        create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 3.hours.ago.change(usec: 0))
+      end
+      let!(:live_middle) do
+        create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 2.hours.ago.change(usec: 0))
+      end
+      let!(:live_end) do
+        create(:message, account: account, inbox: inbox, conversation: conversation, created_at: 1.hour.ago.change(usec: 0))
+      end
+      let!(:historical_before_range) do
+        create(
+          :message,
+          account: account,
+          inbox: inbox,
+          conversation: conversation,
+          created_at: 2.days.ago.change(usec: 0),
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+      let!(:historical_inside_range) do
+        create(
+          :message,
+          account: account,
+          inbox: inbox,
+          conversation: conversation,
+          created_at: 2.hours.ago.change(usec: 0) - 10.minutes,
+          historical_import: true,
+          additional_attributes: { 'ryze_historical_sync' => true }
+        )
+      end
+
+      it 'filters chronologically instead of by raw id range' do
+        expect(historical_before_range.id).to be > live_end.id
+        expect(historical_inside_range.id).to be > live_end.id
+
+        result = described_class.new(conversation, { after: live_start.id, before: live_end.id }).perform
+        expect(result).to eq([live_start, historical_inside_range, live_middle])
+      end
+
+      it 'supports jumping from an imported historical message (higher id) to a newer live message (lower id)' do
+        result = described_class.new(conversation, { after: historical_before_range.id, before: live_middle.id }).perform
+        expect(result).to eq([historical_before_range, live_start, historical_inside_range])
+      end
+
+      it 'breaks created_at ties deterministically at both inclusive after and exclusive before bounds' do
+        tie_time = 20.minutes.ago.change(usec: 0)
+        tie_one = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+        tie_two = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+        tie_three = create(:message, account: account, inbox: inbox, conversation: conversation, created_at: tie_time)
+
+        result = described_class.new(conversation, { after: tie_one.id, before: tie_three.id }).perform
+        expect(result).to eq([tie_one, tie_two])
+      end
+
+      it 'applies temporal after filter when before is oversized' do
+        result = described_class.new(
+          conversation,
+          { after: live_middle.id, before: 4_611_686_018_427_387_903 }
+        ).perform
+        expect(result).to include(live_middle, live_end)
+        expect(result).not_to include(live_start, historical_before_range, historical_inside_range)
+      end
+    end
   end
 end

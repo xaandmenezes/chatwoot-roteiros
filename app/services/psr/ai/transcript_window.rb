@@ -37,15 +37,15 @@ class Psr::Ai::TranscriptWindow
   def build_head_and_tail(tail_messages, overflow_message:)
     head_result = collect_entries(fetch_ordered(:asc, @head_limit), @head_max_chars, prepend: false)
     head_entries = head_result[:entries]
-    last_head_id = head_entries.last&.dig(:id)
+    last_head_key = order_key(head_result[:last_message]) if head_result[:last_message]
     remaining_budget = [@max_chars - head_result[:chars], 0].max
-    tail_result = collect_tail_after_head(tail_messages, last_head_id, remaining_budget)
+    tail_result = collect_tail_after_head(tail_messages, last_head_key, remaining_budget)
 
-    combine_segments(head_entries, tail_result[:entries], gap: gap_between?(overflow_message, last_head_id, tail_result))
+    combine_segments(head_entries, tail_result[:entries], gap: gap_between?(overflow_message, last_head_key, tail_result))
   end
 
-  def collect_tail_after_head(tail_messages, last_head_id, remaining_budget)
-    filtered = last_head_id ? tail_messages.select { |message| message.id > last_head_id } : tail_messages
+  def collect_tail_after_head(tail_messages, last_head_key, remaining_budget)
+    filtered = last_head_key ? tail_messages.select { |message| after_key?(message, last_head_key) } : tail_messages
     collect_entries(filtered, remaining_budget, prepend: true)
   end
 
@@ -55,20 +55,28 @@ class Psr::Ai::TranscriptWindow
     head_entries + tail_entries
   end
 
-  def gap_between?(overflow_message, last_head_id, tail_result)
+  def gap_between?(overflow_message, last_head_key, tail_result)
     return true if tail_result[:dropped]
     return false unless overflow_message
 
-    last_head_id.nil? || overflow_message.id > last_head_id
+    last_head_key.nil? || after_key?(overflow_message, last_head_key)
   end
 
   def fetch_ordered(direction, count)
     scope = Psr::Ai::MessageContent.eligible_messages_scope(@conversation, include_private: @include_private)
-    Psr::Ai::MessageContent.preload_for(scope).reorder(id: direction).limit(count).to_a
+    Psr::Ai::MessageContent.preload_for(scope).reorder(created_at: direction, id: direction).limit(count).to_a
+  end
+
+  def order_key(message)
+    [message.created_at, message.id]
+  end
+
+  def after_key?(message, boundary_key)
+    (order_key(message) <=> boundary_key).positive?
   end
 
   def collect_entries(messages, max_chars, prepend:)
-    state = { entries: [], chars: 0, dropped: false, truncated: false }
+    state = { entries: [], chars: 0, dropped: false, truncated: false, last_message: nil }
     remaining = max_chars
 
     messages.each do |message|
@@ -81,15 +89,16 @@ class Psr::Ai::TranscriptWindow
       end
 
       remaining -= entry[:content].length
-      record_entry(state, entry, was_truncated: was_truncated, prepend: prepend)
+      record_entry(state, entry, message: message, was_truncated: was_truncated, prepend: prepend)
     end
 
     state
   end
 
-  def record_entry(state, entry, was_truncated:, prepend:)
+  def record_entry(state, entry, message:, was_truncated:, prepend:)
     state[:chars] += entry[:content].length
     state[:truncated] ||= was_truncated
+    state[:last_message] = message unless prepend
     prepend ? state[:entries].prepend(entry) : state[:entries].push(entry)
   end
 

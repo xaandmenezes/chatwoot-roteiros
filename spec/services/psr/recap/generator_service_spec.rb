@@ -94,6 +94,69 @@ RSpec.describe Psr::Recap::GeneratorService do
       expect(result[:latest_message_id]).to eq(new_msg.id)
     end
 
+    it 'excludes retroactively imported historical messages from incremental delta and preserves chronological latest_message_id' do
+      old_live = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                  message_type: :incoming, content: 'Mensagem ao vivo já resumida.', created_at: 2.hours.ago)
+      recap = Psr::ConversationRecap.create!(
+        conversation: conversation,
+        summary_text: 'Casal interessado em Trancoso.',
+        last_message_id: old_live.id
+      )
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Histórico retroativo de novembro que não é novidade.',
+                       created_at: 10.days.ago, historical_import: true, additional_attributes: { 'ryze_historical_sync' => true })
+      new_live = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                  message_type: :incoming, content: 'Agora queremos fechar Arraial também.', created_at: 1.hour.ago)
+
+      captured_user_prompt = nil
+      allow(ai_client).to receive(:chat) do |args|
+        captured_user_prompt = args[:messages].first[:content]
+        {
+          content: { 'changed' => true, 'summary' => 'Casal fechou Trancoso e adicionou Arraial.' },
+          provider_id: 'prov-1',
+          model: 'gpt-4.1-mini',
+          usage: {}
+        }
+      end
+
+      result = described_class.new(conversation: conversation, recap: recap, mode: :incremental, client: ai_client).call
+
+      expect(captured_user_prompt).to include('Agora queremos fechar Arraial também.')
+      expect(captured_user_prompt).not_to include('Histórico retroativo de novembro')
+      expect(result[:latest_message_id]).to eq(new_live.id)
+    end
+
+    it 'orders historical messages before live messages in full mode and keeps the chronologically latest message id' do
+      live_msg = create(:message, account: account, inbox: inbox, conversation: conversation, sender: agent,
+                                  message_type: :outgoing, content: 'Resposta recente ao vivo.', created_at: 1.hour.ago)
+      historical_msg = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                        message_type: :incoming, content: 'Primeira mensagem histórica antiga.',
+                                        created_at: 5.days.ago, historical_import: true,
+                                        additional_attributes: { 'ryze_historical_sync' => true })
+      stale_recap = Psr::ConversationRecap.create!(
+        conversation: conversation,
+        summary_text: 'Recap anterior com cursor invertido.',
+        last_message_id: historical_msg.id
+      )
+
+      captured_user_prompt = nil
+      allow(ai_client).to receive(:chat) do |args|
+        captured_user_prompt = args[:messages].first[:content]
+        {
+          content: { 'changed' => true, 'summary' => 'Resumo cronológico atualizado.' },
+          provider_id: 'prov-1',
+          model: 'gpt-4.1-mini',
+          usage: {}
+        }
+      end
+
+      result = described_class.new(conversation: conversation, recap: stale_recap, mode: :full, client: ai_client).call
+
+      expect(historical_msg.id).to be > live_msg.id
+      expect(captured_user_prompt.index('Primeira mensagem histórica antiga.')).to be < captured_user_prompt.index('Resposta recente ao vivo.')
+      expect(result[:latest_message_id]).to eq(live_msg.id)
+    end
+
     it 'truncates overly long summaries safely to 500 characters' do
       create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
                        message_type: :incoming, content: 'Quero orçamento detalhado de vários passeios.')

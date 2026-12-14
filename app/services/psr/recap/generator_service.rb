@@ -75,11 +75,8 @@ class Psr::Recap::GeneratorService
   end
 
   def fetch_incremental_entries
-    scope = @conversation.messages
-                         .where(message_type: Psr::Ai::MessageContent::ELIGIBLE_MESSAGE_TYPES, private: false)
-                         .not_forwarded
-                         .where(Message.arel_table[:id].gt(@recap.last_message_id))
-    messages = Psr::Ai::MessageContent.preload_for(scope).reorder(id: :desc).limit(INCREMENTAL_MESSAGE_LIMIT).to_a
+    scope = Psr::Ai::MessageContent.delta_messages_scope(@conversation, after_message_id: @recap.last_message_id)
+    messages = Psr::Ai::MessageContent.preload_for(scope).reorder(created_at: :desc, id: :desc).limit(INCREMENTAL_MESSAGE_LIMIT).to_a
     collect_incremental_entries(messages)
   end
 
@@ -131,7 +128,7 @@ class Psr::Recap::GeneratorService
         confidence_key: 'dates_confidence',
         evidence_key: 'dates_evidence'
       ),
-      latest_message_id: [latest_message_id, @recap&.last_message_id].compact.max,
+      latest_message_id: resolve_latest_message_id(latest_message_id),
       mode: @mode,
       provider_id: response[:provider_id],
       model: response[:model],
@@ -155,6 +152,22 @@ class Psr::Recap::GeneratorService
     return ActiveModel::Type::Boolean.new.cast(payload['changed']) == true if payload.key?('changed')
 
     summary.present?
+  end
+
+  def resolve_latest_message_id(candidate_id)
+    previous_id = @recap&.last_message_id
+    return previous_id if candidate_id.blank?
+    return candidate_id if previous_id.blank? || candidate_id == previous_id
+
+    chronologically_newer_id(candidate_id, previous_id)
+  end
+
+  def chronologically_newer_id(candidate_id, previous_id)
+    cursors = @conversation.messages.where(id: [candidate_id, previous_id]).pluck(:id, :created_at).to_h
+    return candidate_id unless cursors.key?(candidate_id) && cursors.key?(previous_id)
+
+    comparison = [cursors[candidate_id], candidate_id] <=> [cursors[previous_id], previous_id]
+    comparison.nil? || comparison >= 0 ? candidate_id : previous_id
   end
 
   def unchanged_result

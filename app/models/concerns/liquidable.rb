@@ -20,7 +20,7 @@ module Liquidable
   end
 
   def liquid_processable_message?
-    content.present? && (message_type == 'outgoing' || message_type == 'template')
+    !historical_import? && content.present? && (message_type == 'outgoing' || message_type == 'template')
   end
 
   def process_liquid_in_content
@@ -85,7 +85,7 @@ module Liquidable
   end
 
   def liquid_processable_template_params?
-    message_type == 'outgoing' || message_type == 'template'
+    !historical_import? && (message_type == 'outgoing' || message_type == 'template')
   end
 
   def template_params_data

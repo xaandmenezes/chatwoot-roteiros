@@ -132,5 +132,38 @@ RSpec.describe Psr::Ai::MessageContent do
 
       expect(entries.pluck(:content)).to eq(['Item 1', 'Item 2', 'Item 3', 'Item 4', 'Item 5'])
     end
+
+    it 'orders retroactive historical messages with higher ids chronologically before live messages' do
+      live_first = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                    message_type: :incoming, content: 'Live 1', created_at: Time.utc(2026, 12, 14, 15, 0, 0))
+      live_second = create(:message, account: account, inbox: inbox, conversation: conversation, sender: agent,
+                                     message_type: :outgoing, content: 'Live 2', created_at: Time.utc(2026, 12, 14, 15, 5, 0))
+      historical_oldest = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                           message_type: :incoming, content: 'Hist 1', created_at: Time.utc(2026, 12, 10, 10, 0, 0),
+                                           historical_import: true, additional_attributes: { 'ryze_historical_sync' => true })
+      historical_mid = create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                                        message_type: :incoming, content: 'Hist 2', created_at: Time.utc(2026, 12, 11, 10, 0, 0),
+                                        historical_import: true, additional_attributes: { 'ryze_historical_sync' => true })
+
+      expect(historical_oldest.id).to be > live_second.id
+
+      default_entries = described_class.transcript_entries(conversation, limit: 10)
+      expect(default_entries.pluck(:id)).to eq([historical_oldest.id, historical_mid.id, live_first.id, live_second.id])
+
+      windowed_entries = described_class.transcript_entries(
+        conversation,
+        limit: 2,
+        max_chars: 1_000,
+        preserve_head: true,
+        head_limit: 1,
+        head_max_chars: 500
+      )
+      expect(windowed_entries.pluck(:content)).to eq([
+                                                       'Hist 1',
+                                                       Psr::Ai::TranscriptWindow::GAP_MARKER_CONTENT,
+                                                       'Live 1',
+                                                       'Live 2'
+                                                     ])
+    end
   end
 end

@@ -37,7 +37,8 @@ class MessageFinder
   end
 
   def messages_after(after_id)
-    messages.reorder('created_at asc').where('id > ?', after_id).limit(100)
+    scope = after_filter_scope(after_id)
+    scope.reorder(created_at: :asc, id: :asc).limit(100)
   end
 
   def messages_before(before_id)
@@ -47,28 +48,50 @@ class MessageFinder
     scope.reorder(created_at: :desc, id: :desc).limit(20).reverse
   end
 
-  def before_filter_scope(before_id)
-    cursor = @conversation.messages.select(:id, :created_at).find_by(id: before_id)
-    return messages.where(Message.arel_table[:id].lt(before_id)) if cursor.blank?
+  def messages_between(after_id, before_id)
+    normalized_before_id = normalized_message_id(before_id) unless oversized_message_id?(before_id)
+    cursors = load_cursors([after_id, normalized_before_id].compact)
 
-    messages.where(cursor_condition(cursor))
+    scope = messages.where(after_condition(after_id, cursors[after_id], inclusive: true))
+    scope = scope.where(before_condition(normalized_before_id, cursors[normalized_before_id])) if normalized_before_id
+    scope.reorder(created_at: :asc, id: :asc).limit(1000)
   end
 
-  def cursor_condition(cursor)
+  def messages_latest
+    messages.reorder(created_at: :desc, id: :desc).limit(20).reverse
+  end
+
+  def before_filter_scope(before_id)
+    cursor = load_cursors([before_id])[before_id]
+    messages.where(before_condition(before_id, cursor))
+  end
+
+  def after_filter_scope(after_id)
+    cursor = load_cursors([after_id])[after_id]
+    messages.where(after_condition(after_id, cursor, inclusive: false))
+  end
+
+  def load_cursors(ids)
+    @conversation.messages.select(:id, :created_at).where(id: ids.uniq).index_by(&:id)
+  end
+
+  def before_condition(before_id, cursor)
     arel = Message.arel_table
+    return arel[:id].lt(before_id) if cursor.blank?
+
     arel[:created_at].lt(cursor.created_at).or(
       arel[:created_at].eq(cursor.created_at).and(arel[:id].lt(cursor.id))
     )
   end
 
-  def messages_between(after_id, before_id)
-    message_scope = messages.reorder('created_at asc').where('id >= ?', after_id)
-    message_scope = message_scope.where('id < ?', normalized_message_id(before_id)) unless oversized_message_id?(before_id)
-    message_scope.limit(1000)
-  end
+  def after_condition(after_id, cursor, inclusive:)
+    arel = Message.arel_table
+    id_comparison = inclusive ? :gteq : :gt
+    return arel[:id].public_send(id_comparison, after_id) if cursor.blank?
 
-  def messages_latest
-    messages.reorder(created_at: :desc, id: :desc).limit(20).reverse
+    arel[:created_at].gt(cursor.created_at).or(
+      arel[:created_at].eq(cursor.created_at).and(arel[:id].public_send(id_comparison, cursor.id))
+    )
   end
 
   def normalized_message_id(value)

@@ -26,7 +26,10 @@ class Psr::Ai::MessageContent
     time_zone = options.fetch(:time_zone, DEFAULT_TIME_ZONE)
 
     collect_entries(
-      preload_for(eligible_messages_scope(conversation, include_private: include_private)).reorder(id: :desc).limit(limit).to_a,
+      preload_for(eligible_messages_scope(conversation, include_private: include_private))
+        .reorder(created_at: :desc, id: :desc)
+        .limit(limit)
+        .to_a,
       max_chars,
       time_zone
     )
@@ -79,6 +82,21 @@ class Psr::Ai::MessageContent
     scope = conversation.messages.where(message_type: ELIGIBLE_MESSAGE_TYPES).not_forwarded
     scope = scope.where(private: false) unless include_private
     scope
+  end
+
+  def self.delta_messages_scope(conversation, after_message_id:)
+    scope = eligible_messages_scope(conversation, include_private: false).without_history_imports
+    return scope if after_message_id.blank?
+
+    cursor = conversation.messages.select(:id, :created_at).find_by(id: after_message_id)
+    arel = Message.arel_table
+    return scope.where(arel[:id].gt(after_message_id)) if cursor.blank?
+
+    scope.where(
+      arel[:created_at].gt(cursor.created_at).or(
+        arel[:created_at].eq(cursor.created_at).and(arel[:id].gt(cursor.id))
+      )
+    )
   end
 
   def self.build_entry(message, limit, time_zone)
