@@ -49,6 +49,7 @@ class Psr::Ai::SettingsPayloadNormalizer
       'provider_type' => provider_type,
       'base_url' => base_url,
       'default_model' => validate_text!(entry['default_model'], field_key: :default_model, max: MAX_MODEL_LENGTH),
+      'reasoning_effort' => validate_optional_reasoning_effort!(entry['reasoning_effort']),
       'enabled' => ActiveModel::Type::Boolean.new.cast(entry.fetch('enabled', true)) == true,
       'encrypted_api_key' => @encryptor.encrypt(api_key, id)
     }
@@ -116,8 +117,10 @@ class Psr::Ai::SettingsPayloadNormalizer
     normalized = {
       'provider_id' => primary_id,
       'model' => validate_optional_model!(data['model']),
+      'reasoning_effort' => validate_optional_reasoning_effort!(data['reasoning_effort']),
       'fallback_provider_id' => fallback_id,
-      'fallback_model' => fallback_id.present? ? validate_optional_model!(data['fallback_model']) : ''
+      'fallback_model' => fallback_id.present? ? validate_optional_model!(data['fallback_model']) : '',
+      'fallback_reasoning_effort' => fallback_id.present? ? validate_optional_reasoning_effort!(data['fallback_reasoning_effort']) : ''
     }
     validate_distinct_fallback!(normalized, valid_ids)
     normalized
@@ -136,7 +139,14 @@ class Psr::Ai::SettingsPayloadNormalizer
   end
 
   def empty_route
-    { 'provider_id' => '', 'model' => '', 'fallback_provider_id' => '', 'fallback_model' => '' }
+    {
+      'provider_id' => '',
+      'model' => '',
+      'reasoning_effort' => '',
+      'fallback_provider_id' => '',
+      'fallback_model' => '',
+      'fallback_reasoning_effort' => ''
+    }
   end
 
   def normalize_route_provider_id(raw_id, valid_ids)
@@ -152,6 +162,14 @@ class Psr::Ai::SettingsPayloadNormalizer
     raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.model_name_too_long') if model.length > MAX_MODEL_LENGTH
 
     model
+  end
+
+  def validate_optional_reasoning_effort!(value)
+    effort = value.to_s.strip.downcase
+    return '' if effort.blank?
+    return effort if Psr::Ai::ProviderConfig::REASONING_EFFORTS.include?(effort)
+
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.unsupported_reasoning_effort', effort: effort)
   end
 
   def normalize_automation(raw)

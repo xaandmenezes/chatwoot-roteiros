@@ -19,6 +19,15 @@ const DEFAULT_PROVIDER_TYPES = [
   'gemini',
   'anthropic',
 ];
+const DEFAULT_REASONING_EFFORTS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
 const FALLBACK_BASE_URLS = {
   openai_compatible: '',
   openai: 'https://api.openai.com/v1',
@@ -37,31 +46,40 @@ const store = useStore();
 const providers = ref([]);
 const unreadableProviderIds = ref([]);
 const providerTypes = ref([...DEFAULT_PROVIDER_TYPES]);
+const reasoningEfforts = ref([...DEFAULT_REASONING_EFFORTS]);
 const defaultBaseUrls = ref({ ...FALLBACK_BASE_URLS });
 const routing = reactive({
   composer: {
     provider_id: '',
     model: '',
+    reasoning_effort: '',
     fallback_provider_id: '',
     fallback_model: '',
+    fallback_reasoning_effort: '',
   },
   travel_dates: {
     provider_id: '',
     model: '',
+    reasoning_effort: '',
     fallback_provider_id: '',
     fallback_model: '',
+    fallback_reasoning_effort: '',
   },
   copilot: {
     provider_id: '',
     model: '',
+    reasoning_effort: '',
     fallback_provider_id: '',
     fallback_model: '',
+    fallback_reasoning_effort: '',
   },
   recap: {
     provider_id: '',
     model: '',
+    reasoning_effort: '',
     fallback_provider_id: '',
     fallback_model: '',
+    fallback_reasoning_effort: '',
   },
 });
 const automation = reactive({
@@ -96,6 +114,16 @@ const providerTypeLabels = computed(() => ({
   anthropic: t('PSR_AI.PROVIDER_TYPES.anthropic'),
 }));
 
+const reasoningEffortLabels = computed(() => ({
+  none: t('PSR_AI.REASONING_EFFORT_OPTIONS.none'),
+  minimal: t('PSR_AI.REASONING_EFFORT_OPTIONS.minimal'),
+  low: t('PSR_AI.REASONING_EFFORT_OPTIONS.low'),
+  medium: t('PSR_AI.REASONING_EFFORT_OPTIONS.medium'),
+  high: t('PSR_AI.REASONING_EFFORT_OPTIONS.high'),
+  xhigh: t('PSR_AI.REASONING_EFFORT_OPTIONS.xhigh'),
+  max: t('PSR_AI.REASONING_EFFORT_OPTIONS.max'),
+}));
+
 const featureCopy = computed(() => ({
   composer: {
     title: t('PSR_AI.FEATURES.composer.TITLE'),
@@ -123,6 +151,9 @@ const applyLoadedSettings = data => {
   if (Array.isArray(data.provider_types) && data.provider_types.length) {
     providerTypes.value = data.provider_types;
   }
+  if (Array.isArray(data.reasoning_efforts) && data.reasoning_efforts.length) {
+    reasoningEfforts.value = data.reasoning_efforts;
+  }
   if (data.default_base_urls && typeof data.default_base_urls === 'object') {
     defaultBaseUrls.value = {
       ...FALLBACK_BASE_URLS,
@@ -136,6 +167,7 @@ const applyLoadedSettings = data => {
     provider_type: item.provider_type || 'openai_compatible',
     base_url: item.base_url || '',
     default_model: item.default_model || '',
+    reasoning_effort: item.reasoning_effort || '',
     api_key: '',
     has_api_key: Boolean(item.has_api_key),
     enabled: item.enabled !== false,
@@ -149,8 +181,10 @@ const applyLoadedSettings = data => {
     routing[feature] = {
       provider_id: route.provider_id || '',
       model: route.model || '',
+      reasoning_effort: route.reasoning_effort || '',
       fallback_provider_id: route.fallback_provider_id || '',
       fallback_model: route.fallback_model || '',
+      fallback_reasoning_effort: route.fallback_reasoning_effort || '',
     };
   });
 
@@ -192,6 +226,7 @@ const addProvider = () => {
     provider_type: 'openai_compatible',
     base_url: '',
     default_model: '',
+    reasoning_effort: '',
     api_key: '',
     has_api_key: false,
     enabled: true,
@@ -217,11 +252,14 @@ const removeProvider = index => {
     if (routing[feature].provider_id === removed.id) {
       routing[feature].provider_id = '';
       routing[feature].model = '';
+      routing[feature].reasoning_effort = '';
       routing[feature].fallback_provider_id = '';
       routing[feature].fallback_model = '';
+      routing[feature].fallback_reasoning_effort = '';
     } else if (routing[feature].fallback_provider_id === removed.id) {
       routing[feature].fallback_provider_id = '';
       routing[feature].fallback_model = '';
+      routing[feature].fallback_reasoning_effort = '';
     }
   });
 };
@@ -230,14 +268,17 @@ const onPrimaryProviderChange = feature => {
   const route = routing[feature];
   if (!route.provider_id) {
     route.model = '';
+    route.reasoning_effort = '';
     route.fallback_provider_id = '';
     route.fallback_model = '';
+    route.fallback_reasoning_effort = '';
   }
 };
 
 const onFallbackProviderChange = feature => {
   if (!routing[feature].fallback_provider_id) {
     routing[feature].fallback_model = '';
+    routing[feature].fallback_reasoning_effort = '';
   }
 };
 
@@ -295,6 +336,7 @@ const testProvider = async provider => {
       provider_type: provider.provider_type,
       base_url: provider.base_url.trim(),
       default_model: provider.default_model.trim(),
+      reasoning_effort: provider.reasoning_effort,
       api_key: provider.api_key.trim(),
     });
     testResultsById[provider.id] = {
@@ -331,6 +373,7 @@ const saveSettings = async () => {
       provider_type: provider.provider_type,
       base_url: provider.base_url.trim(),
       default_model: provider.default_model.trim(),
+      reasoning_effort: provider.reasoning_effort,
       api_key: provider.api_key.trim(),
       enabled: provider.enabled,
     })),
@@ -340,8 +383,10 @@ const saveSettings = async () => {
         {
           provider_id: routing[feature].provider_id,
           model: routing[feature].model.trim(),
+          reasoning_effort: routing[feature].reasoning_effort,
           fallback_provider_id: routing[feature].fallback_provider_id,
           fallback_model: routing[feature].fallback_model.trim(),
+          fallback_reasoning_effort: routing[feature].fallback_reasoning_effort,
         },
       ])
     ),
@@ -569,25 +614,52 @@ onMounted(loadSettings);
               </label>
             </div>
 
-            <label class="flex flex-col gap-1.5">
-              <span class="text-xs font-medium text-n-slate-12">
-                {{ t('PSR_AI.API_KEY') }}
-              </span>
-              <input
-                v-model="provider.api_key"
-                type="password"
-                autocomplete="new-password"
-                data-testid="provider-key-input"
-                :required="!provider.has_api_key"
-                :placeholder="
-                  provider.has_api_key ? MASKED_KEY_PLACEHOLDER : ''
-                "
-                class="h-10 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-3 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
-              />
-              <span class="text-xs text-n-slate-11">
-                {{ t('PSR_AI.API_KEY_HINT') }}
-              </span>
-            </label>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <label class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-n-slate-12">
+                  {{ t('PSR_AI.API_KEY') }}
+                </span>
+                <input
+                  v-model="provider.api_key"
+                  type="password"
+                  autocomplete="new-password"
+                  data-testid="provider-key-input"
+                  :required="!provider.has_api_key"
+                  :placeholder="
+                    provider.has_api_key ? MASKED_KEY_PLACEHOLDER : ''
+                  "
+                  class="h-10 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-3 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
+                />
+                <span class="text-xs text-n-slate-11">
+                  {{ t('PSR_AI.API_KEY_HINT') }}
+                </span>
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="text-xs font-medium text-n-slate-12">
+                  {{ t('PSR_AI.REASONING_EFFORT') }}
+                </span>
+                <select
+                  v-model="provider.reasoning_effort"
+                  data-testid="provider-reasoning-effort-select"
+                  class="h-10 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-3 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
+                >
+                  <option value="">
+                    {{ t('PSR_AI.REASONING_EFFORT_DEFAULT_OPTION') }}
+                  </option>
+                  <option
+                    v-for="effort in reasoningEfforts"
+                    :key="effort"
+                    :value="effort"
+                  >
+                    {{ reasoningEffortLabels[effort] || effort }}
+                  </option>
+                </select>
+                <span class="text-xs text-n-slate-11">
+                  {{ t('PSR_AI.REASONING_EFFORT_HINT') }}
+                </span>
+              </label>
+            </div>
 
             <p
               v-if="testResultsById[provider.id]"
@@ -632,7 +704,7 @@ onMounted(loadSettings);
               </p>
             </div>
 
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
               <label class="flex flex-col gap-1">
                 <span class="text-xs font-medium text-n-slate-11">
                   {{ t('PSR_AI.PRIMARY_PROVIDER') }}
@@ -673,6 +745,29 @@ onMounted(loadSettings);
                   :placeholder="t('PSR_AI.MODEL_OVERRIDE_PLACEHOLDER')"
                   class="h-9 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none disabled:opacity-50"
                 />
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs font-medium text-n-slate-11">
+                  {{ t('PSR_AI.REASONING_EFFORT_OVERRIDE') }}
+                </span>
+                <select
+                  v-model="routing[feature].reasoning_effort"
+                  :disabled="!routing[feature].provider_id"
+                  :data-testid="`routing-${feature}-reasoning-effort`"
+                  class="h-9 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none disabled:opacity-50"
+                >
+                  <option value="">
+                    {{ t('PSR_AI.REASONING_EFFORT_INHERIT_OPTION') }}
+                  </option>
+                  <option
+                    v-for="effort in reasoningEfforts"
+                    :key="effort"
+                    :value="effort"
+                  >
+                    {{ reasoningEffortLabels[effort] || effort }}
+                  </option>
+                </select>
               </label>
 
               <label class="flex flex-col gap-1">
@@ -731,6 +826,29 @@ onMounted(loadSettings);
                 >
                   {{ t('PSR_AI.SAME_PROVIDER_FALLBACK_HINT') }}
                 </span>
+              </label>
+
+              <label class="flex flex-col gap-1">
+                <span class="text-xs font-medium text-n-slate-11">
+                  {{ t('PSR_AI.FALLBACK_REASONING_EFFORT_OVERRIDE') }}
+                </span>
+                <select
+                  v-model="routing[feature].fallback_reasoning_effort"
+                  :disabled="!routing[feature].fallback_provider_id"
+                  :data-testid="`routing-${feature}-fallback-reasoning-effort`"
+                  class="h-9 w-full rounded-lg border border-n-weak bg-n-alpha-black2 px-2.5 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none disabled:opacity-50"
+                >
+                  <option value="">
+                    {{ t('PSR_AI.REASONING_EFFORT_INHERIT_OPTION') }}
+                  </option>
+                  <option
+                    v-for="effort in reasoningEfforts"
+                    :key="effort"
+                    :value="effort"
+                  >
+                    {{ reasoningEffortLabels[effort] || effort }}
+                  </option>
+                </select>
               </label>
             </div>
 

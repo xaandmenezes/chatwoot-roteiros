@@ -20,8 +20,9 @@ class Psr::Ai::ConnectionTester
       'ok' => true,
       'latency_ms' => ((Time.current - started_at) * 1000).round,
       'model' => result[:model],
-      'provider_type' => provider.provider_type
-    }
+      'provider_type' => provider.provider_type,
+      'reasoning_effort' => provider.reasoning_effort.presence
+    }.compact
   rescue Psr::Ai::EndpointValidator::InvalidEndpointError, Psr::Ai::Settings::ValidationError, Psr::Ai::Client::Error => e
     { 'ok' => false, 'error' => e.message }
   end
@@ -34,6 +35,7 @@ class Psr::Ai::ConnectionTester
     model = payload['default_model'].to_s.strip
     raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model')) if model.blank?
 
+    reasoning_effort = validate_reasoning_effort!(payload['reasoning_effort'])
     api_key = resolve_api_key!(payload, base_url)
     Psr::Ai::ProviderConfig.new(
       id: payload['id'].presence || 'test',
@@ -42,8 +44,17 @@ class Psr::Ai::ConnectionTester
       base_url: base_url,
       api_key: api_key,
       model: model,
+      reasoning_effort: reasoning_effort,
       enabled: true
     )
+  end
+
+  def validate_reasoning_effort!(raw_effort)
+    effort = raw_effort.to_s.strip.downcase
+    return '' if effort.blank?
+    return effort if Psr::Ai::ProviderConfig::REASONING_EFFORTS.include?(effort)
+
+    raise Psr::Ai::Settings::ValidationError, I18n.t('psr_ai.errors.unsupported_reasoning_effort', effort: effort)
   end
 
   def validate_provider_type!(raw_type)

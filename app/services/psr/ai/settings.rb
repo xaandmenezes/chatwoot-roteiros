@@ -23,6 +23,7 @@ class Psr::Ai::Settings
       'automation' => public_automation,
       'features' => FEATURES,
       'provider_types' => Psr::Ai::ProviderConfig::PROVIDER_TYPES,
+      'reasoning_efforts' => Psr::Ai::ProviderConfig::REASONING_EFFORTS,
       'default_base_urls' => Psr::Ai::ProviderConfig::DEFAULT_BASE_URLS
     }
   end
@@ -43,11 +44,11 @@ class Psr::Ai::Settings
     return [] unless route.is_a?(Hash)
 
     candidates = [
-      resolve_candidate(route['provider_id'], route['model']),
-      resolve_candidate(route['fallback_provider_id'], route['fallback_model'])
+      resolve_candidate(route['provider_id'], route['model'], route['reasoning_effort']),
+      resolve_candidate(route['fallback_provider_id'], route['fallback_model'], route['fallback_reasoning_effort'])
     ].compact
 
-    candidates.uniq { |candidate| [candidate.id, candidate.model] }
+    candidates.uniq { |candidate| [candidate.id, candidate.model, candidate.reasoning_effort] }
   end
 
   def configured_for?(feature)
@@ -139,8 +140,10 @@ class Psr::Ai::Settings
       acc[feature] = {
         'provider_id' => route['provider_id'].to_s,
         'model' => route['model'].to_s,
+        'reasoning_effort' => route['reasoning_effort'].to_s,
         'fallback_provider_id' => route['fallback_provider_id'].to_s,
-        'fallback_model' => route['fallback_model'].to_s
+        'fallback_model' => route['fallback_model'].to_s,
+        'fallback_reasoning_effort' => route['fallback_reasoning_effort'].to_s
       }
     end
   end
@@ -181,13 +184,13 @@ class Psr::Ai::Settings
     nil
   end
 
-  def resolve_candidate(provider_id, model_override)
+  def resolve_candidate(provider_id, model_override, reasoning_effort_override = nil)
     return if provider_id.blank?
 
     provider = find_provider(provider_id)
     return unless provider&.ready?
 
-    candidate = provider.with_model(model_override)
+    candidate = provider.with_overrides(model: model_override, reasoning_effort: reasoning_effort_override)
     candidate if candidate.ready?
   end
 end

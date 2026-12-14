@@ -41,6 +41,8 @@ RSpec.describe Psr::Ai::Client do
     allow(Llm::Config).to receive(:initialize!)
     allow(mock_chat).to receive(:with_instructions).and_return(mock_chat)
     allow(mock_chat).to receive(:with_temperature).and_return(mock_chat)
+    allow(mock_chat).to receive(:with_thinking).and_return(mock_chat)
+    allow(mock_chat).to receive(:with_provider_options).and_return(mock_chat)
     allow(mock_chat).to receive(:with_schema).and_return(mock_chat)
     allow(mock_chat).to receive(:with_tools).and_return(mock_chat)
     allow(mock_chat).to receive(:add_message).and_return(mock_chat)
@@ -183,6 +185,55 @@ RSpec.describe Psr::Ai::Client do
       expect(raised_error).to be_a(described_class::RequestError)
       expect(raised_error.message).to include('[REDACTED]')
       expect(raised_error.message).not_to include('sk-secret-primary-token')
+    end
+
+    it 'omits thinking configuration when reasoning_effort is blank and applies it when configured' do
+      allow(RubyLLM).to receive(:context).and_return(mock_context)
+
+      default_client = described_class.new(account: account, feature: 'recap', providers: [primary_provider])
+      default_client.chat(messages: [{ role: 'user', content: 'Oi' }])
+      expect(mock_chat).not_to have_received(:with_thinking)
+      expect(mock_chat).not_to have_received(:with_provider_options)
+
+      none_provider = primary_provider.with_overrides(reasoning_effort: 'none')
+      none_client = described_class.new(account: account, feature: 'recap', providers: [none_provider])
+      none_client.chat(messages: [{ role: 'user', content: 'Oi' }])
+      expect(mock_chat).to have_received(:with_thinking).with(effort: :none)
+    end
+
+    it 'disables Gemini thinking via thinkingBudget 0 when reasoning_effort is none and uses effort otherwise' do
+      allow(RubyLLM).to receive(:context).and_return(mock_context)
+
+      gemini_off = fallback_provider.with_overrides(reasoning_effort: 'none')
+      described_class.new(account: account, feature: 'recap', providers: [gemini_off]).chat(
+        messages: [{ role: 'user', content: 'Oi' }]
+      )
+      expect(mock_chat).to have_received(:with_provider_options).with(
+        generationConfig: { thinkingConfig: { includeThoughts: false, thinkingBudget: 0 } }
+      )
+      expect(mock_chat).not_to have_received(:with_thinking)
+
+      gemini_low = fallback_provider.with_overrides(reasoning_effort: 'low')
+      described_class.new(account: account, feature: 'copilot', providers: [gemini_low]).chat(
+        messages: [{ role: 'user', content: 'Oi' }]
+      )
+      expect(mock_chat).to have_received(:with_thinking).with(effort: :low)
+    end
+
+    it 'renders wire payloads with reasoning_effort for OpenAI-compatible and thinkingBudget 0 for Gemini none' do
+      client = described_class.new(account: account, feature: 'recap', providers: [primary_provider])
+
+      openai_provider = primary_provider.with_overrides(model: 'gpt-6-luna', reasoning_effort: 'none')
+      openai_ctx = client.send(:build_context, openai_provider, 'https://openrouter.ai/api/v1', 30)
+      openai_chat = client.send(:build_chat, openai_ctx, openai_provider, {})
+      openai_chat.add_message(role: :user, content: 'Oi')
+      expect(openai_chat.render[:reasoning_effort]).to eq('none')
+
+      gemini_provider = fallback_provider.with_overrides(model: 'gemini-4-hydrogen', reasoning_effort: 'none')
+      gemini_ctx = client.send(:build_context, gemini_provider, 'https://generativelanguage.googleapis.com/v1beta', 30)
+      gemini_chat = client.send(:build_chat, gemini_ctx, gemini_provider, {})
+      gemini_chat.add_message(role: :user, content: 'Oi')
+      expect(gemini_chat.render.dig(:generationConfig, :thinkingConfig)).to eq(includeThoughts: false, thinkingBudget: 0)
     end
   end
 end

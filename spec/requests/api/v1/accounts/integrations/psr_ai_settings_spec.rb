@@ -55,6 +55,36 @@ RSpec.describe 'PSR AI settings API', type: :request do
       expect(response.body).not_to include('sk-super-secret')
     end
 
+    it 'exposes reasoning_efforts and persists provider and routing reasoning_effort' do
+      get path, headers: admin.create_new_auth_token
+      expect(response.parsed_body['reasoning_efforts']).to eq(Psr::Ai::ProviderConfig::REASONING_EFFORTS)
+
+      patch path,
+            headers: admin.create_new_auth_token,
+            params: {
+              providers: [
+                {
+                  id: provider_id,
+                  name: 'OpenAI PSR',
+                  provider_type: 'openai',
+                  base_url: 'https://api.openai.com/v1',
+                  default_model: 'gpt-6-luna',
+                  reasoning_effort: 'none',
+                  api_key: 'sk-super-secret',
+                  enabled: true
+                }
+              ],
+              routing: {
+                composer: { provider_id: provider_id, model: '', reasoning_effort: 'low' }
+              }
+            },
+            as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['providers'].first['reasoning_effort']).to eq('none')
+      expect(response.parsed_body['routing']['composer']).to include('reasoning_effort' => 'low', 'fallback_reasoning_effort' => '')
+    end
+
     it 'exposes psr_ai feature flags on account show JSON via fast check' do
       Psr::Ai::Settings.new(account).save(
         providers: [
@@ -177,10 +207,33 @@ RSpec.describe 'PSR AI settings API', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body['error']).to be_present
     end
+
+    it 'returns 422 when reasoning_effort is unsupported' do
+      patch path,
+            headers: admin.create_new_auth_token,
+            params: {
+              providers: [
+                {
+                  id: provider_id,
+                  name: 'OpenAI PSR',
+                  provider_type: 'openai',
+                  base_url: 'https://api.openai.com/v1',
+                  default_model: 'gpt-6-luna',
+                  reasoning_effort: 'ultra',
+                  api_key: 'sk-test',
+                  enabled: true
+                }
+              ]
+            },
+            as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to include('ultra')
+    end
   end
 
   describe 'POST /test_connection' do
-    it 'tests provider credentials and returns latency on success' do
+    it 'tests provider credentials with reasoning_effort and returns latency on success' do
       tester = instance_double(Psr::Ai::ConnectionTester)
       allow(Psr::Ai::ConnectionTester).to receive(:new).with(account).and_return(tester)
       allow(tester).to receive(:call).and_return({ 'ok' => true, 'latency_ms' => 240, 'model' => 'gpt-6-luna', 'provider_type' => 'openai' })
@@ -191,12 +244,14 @@ RSpec.describe 'PSR AI settings API', type: :request do
              provider_type: 'openai',
              base_url: 'https://api.openai.com/v1',
              default_model: 'gpt-6-luna',
+             reasoning_effort: 'none',
              api_key: 'sk-test'
            },
            as: :json
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).to include('ok' => true, 'latency_ms' => 240)
+      expect(tester).to have_received(:call).with(hash_including('reasoning_effort' => 'none'))
     end
   end
 end

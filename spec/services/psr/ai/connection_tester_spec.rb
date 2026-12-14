@@ -100,4 +100,34 @@ RSpec.describe Psr::Ai::ConnectionTester do
       expect(result['error']).to eq(I18n.t('psr_ai.errors.field_required', field: I18n.t('psr_ai.fields.default_model')))
     end
   end
+
+  it 'forwards valid reasoning_effort and rejects unsupported values during connection test' do
+    captured_provider = nil
+    allow(Psr::Ai::Client).to receive(:new) do |args|
+      captured_provider = args[:providers].first
+      mock_client
+    end
+    allow(mock_client).to receive(:chat).and_return({ content: 'OK', model: 'gpt-6-luna' })
+
+    result = tester.call(
+      provider_type: 'openai_compatible',
+      base_url: 'https://gateway.example.com/v1',
+      default_model: 'gpt-6-luna',
+      reasoning_effort: 'none',
+      api_key: 'sk-test'
+    )
+
+    expect(result).to include('ok' => true, 'reasoning_effort' => 'none')
+    expect(captured_provider.reasoning_effort).to eq('none')
+
+    invalid = tester.call(
+      provider_type: 'openai',
+      base_url: 'https://api.openai.com/v1',
+      default_model: 'gpt-6-luna',
+      reasoning_effort: 'extreme',
+      api_key: 'sk-test'
+    )
+    expect(invalid['ok']).to be(false)
+    expect(invalid['error']).to include('extreme')
+  end
 end
