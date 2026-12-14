@@ -58,8 +58,8 @@ describe OnlineStatusTracker do
   context 'when checking user presence duration' do
     it 'keeps agents active for 1 hour by default after their last presence ping' do
       with_modified_env(PRESENCE_DURATION: nil) do
-        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), (Time.zone.now - 59.minutes).to_i, user1.id)
-        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), (Time.zone.now - 61.minutes).to_i, user2.id)
+        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), 59.minutes.ago.to_i, user1.id)
+        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), 61.minutes.ago.to_i, user2.id)
 
         expect(described_class.presence_duration).to eq(3600.seconds)
         expect(described_class.get_presence(account.id, 'User', user1.id)).to be(true)
@@ -70,8 +70,8 @@ describe OnlineStatusTracker do
 
     it 'respects a valid PRESENCE_DURATION override and falls back to 1 hour when blank or invalid' do
       with_modified_env(PRESENCE_DURATION: '120') do
-        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), (Time.zone.now - 90.seconds).to_i, user1.id)
-        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), (Time.zone.now - 150.seconds).to_i, user2.id)
+        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), 90.seconds.ago.to_i, user1.id)
+        Redis::Alfred.zadd(described_class.presence_key(account.id, 'User'), 150.seconds.ago.to_i, user2.id)
 
         expect(described_class.presence_duration).to eq(120.seconds)
         expect(described_class.get_presence(account.id, 'User', user1.id)).to be(true)
