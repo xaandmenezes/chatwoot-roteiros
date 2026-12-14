@@ -640,14 +640,7 @@ describe('ActionCableConnector - Copilot Tests', () => {
       expect(mockDispatch).toHaveBeenCalledWith('psrRecap/upsert', recapData);
     });
 
-    it('syncs and clears pending_travel_dates_suggestion on the matching conversation', () => {
-      const conversation = {
-        id: 71,
-        additional_attributes: { tag: 'vip' },
-      };
-      actionCable.app.$store.getters.getConversationById = vi.fn(id =>
-        id === 71 ? conversation : null
-      );
+    it('commits SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION without dispatching updateConversation', () => {
       const pendingSuggestion = {
         status: 'suggestion',
         source: 'auto_suggestion',
@@ -666,16 +659,13 @@ describe('ActionCableConnector - Copilot Tests', () => {
         },
       });
 
-      expect(mockDispatch).toHaveBeenCalledWith('updateConversation', {
-        id: 71,
-        additional_attributes: {
-          tag: 'vip',
-          psr_travel_dates_pending_suggestion: pendingSuggestion,
-        },
-      });
-
-      conversation.additional_attributes.psr_travel_dates_pending_suggestion =
-        pendingSuggestion;
+      expect(store.$store.commit).toHaveBeenCalledWith(
+        'SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION',
+        {
+          conversationId: 71,
+          suggestion: pendingSuggestion,
+        }
+      );
 
       actionCable.onReceived({
         event: 'psr_recap.updated',
@@ -687,12 +677,17 @@ describe('ActionCableConnector - Copilot Tests', () => {
         },
       });
 
-      expect(mockDispatch).toHaveBeenCalledWith('updateConversation', {
-        id: 71,
-        additional_attributes: {
-          tag: 'vip',
-        },
-      });
+      expect(store.$store.commit).toHaveBeenCalledWith(
+        'SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION',
+        {
+          conversationId: 71,
+          suggestion: null,
+        }
+      );
+      expect(mockDispatch).not.toHaveBeenCalledWith(
+        'updateConversation',
+        expect.anything()
+      );
     });
   });
 });

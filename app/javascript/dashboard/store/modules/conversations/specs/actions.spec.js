@@ -90,4 +90,40 @@ describe('conversations store customAttributes and funnel stage sync', () => {
     });
     expect(state.allConversations[0].psr_funnel_stage_id).toBeNull();
   });
+
+  it('updates and clears psr_travel_dates_pending_suggestion without replacing the conversation', () => {
+    const originalAttrs = { tag: 'vip' };
+    const state = {
+      allConversations: [{ id: 42, additional_attributes: originalAttrs }],
+    };
+    const suggestion = {
+      status: 'suggestion',
+      source: 'auto_suggestion',
+      conflict: false,
+      extracted: { data_de_chegada: '2027-01-10', fim_da_viagem: null },
+    };
+
+    mutations[types.SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION](state, {
+      conversationId: 42,
+      suggestion: null,
+    });
+    expect(state.allConversations[0].additional_attributes).toBe(originalAttrs);
+
+    mutations[types.SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION](state, {
+      conversationId: 42,
+      suggestion,
+    });
+    expect(state.allConversations[0].additional_attributes).toEqual({
+      tag: 'vip',
+      psr_travel_dates_pending_suggestion: suggestion,
+    });
+
+    mutations[types.SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION](state, {
+      conversationId: 42,
+      suggestion: null,
+    });
+    expect(state.allConversations[0].additional_attributes).toEqual({
+      tag: 'vip',
+    });
+  });
 });

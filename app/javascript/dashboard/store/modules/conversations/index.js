@@ -245,6 +245,35 @@ export const mutations = {
     }
   },
 
+  [types.SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION](
+    _state,
+    { conversationId, suggestion }
+  ) {
+    const conversation = _state.allConversations.find(
+      c => Number(c.id) === Number(conversationId)
+    );
+    if (!conversation) return;
+
+    const currentAttrs = conversation.additional_attributes || {};
+    if (
+      !suggestion &&
+      !Object.prototype.hasOwnProperty.call(
+        currentAttrs,
+        'psr_travel_dates_pending_suggestion'
+      )
+    ) {
+      return;
+    }
+
+    const nextAttrs = { ...currentAttrs };
+    if (suggestion) {
+      nextAttrs.psr_travel_dates_pending_suggestion = suggestion;
+    } else {
+      delete nextAttrs.psr_travel_dates_pending_suggestion;
+    }
+    conversation.additional_attributes = nextAttrs;
+  },
+
   [types.CHANGE_CONVERSATION_STATUS](
     _state,
     { conversationId, status, snoozedUntil }
