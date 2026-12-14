@@ -319,5 +319,31 @@ RSpec.describe Psr::TravelDatesExtractionJob do
         'extracted' => { 'data_de_chegada' => nil, 'fim_da_viagem' => new_end }
       )
     end
+
+    it 'ignores extracted past dates during reschedule when contact already has future dates' do
+      future_start = (Date.current + 20.days).iso8601
+      future_end = (Date.current + 25.days).iso8601
+      Psr::TravelDates::ContactUpdater.new(contact).update(
+        dates: { data_de_chegada: future_start, fim_da_viagem: future_end },
+        source: 'manual',
+        force: true
+      )
+      allow(extractor).to receive(:call).and_return(
+        {
+          data_de_chegada: (Date.current - 30.days).iso8601,
+          fim_da_viagem: (Date.current - 25.days).iso8601,
+          confidence: 'high',
+          evidence: 'Viagem antiga',
+          interests: []
+        }
+      )
+
+      with_modified_env(PSR_AI_AUTO_TRAVEL_DATES_ENABLED: 'true') do
+        described_class.perform_now(conversation.id, allow_existing_dates: true)
+      end
+
+      expect(contact.reload.custom_attributes['data_de_chegada']).to eq("#{future_start}T12:00:00.000Z")
+      expect(Psr::TravelDates::PendingSuggestionStore.fetch(conversation.reload)).to be_nil
+    end
   end
 end

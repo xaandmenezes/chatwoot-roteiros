@@ -28,6 +28,7 @@ class Psr::ConversationRecapJob < ApplicationJob
     state[:recap] ||= Psr::Recap::TriggerService.find_or_create_recap!(conversation)
     result = Psr::Recap::GeneratorService.new(conversation: conversation, recap: state[:recap], mode: mode).call
     persist_result!(state[:recap], result, force: force)
+    sync_travel_dates(conversation, result, force: force)
     state[:broadcast] = true
   end
 
@@ -103,6 +104,23 @@ class Psr::ConversationRecapJob < ApplicationJob
     today = Date.current
     count = recap.daily_updates_date == today ? recap.daily_updates_count + 1 : 1
     { daily_updates_date: today, daily_updates_count: count }
+  end
+
+  def sync_travel_dates(conversation, result, force:)
+    travel_dates = result[:travel_dates]
+    return unless travel_dates.is_a?(Hash) && Psr::TravelDates::AutoTriggerService.enabled?(conversation.account)
+    return unless should_sync_travel_dates?(conversation.contact, result, force: force)
+
+    Psr::TravelDates::AutoApplier.new(conversation, allow_existing_dates: true).apply(travel_dates)
+  rescue StandardError => e
+    Rails.logger.warn("[PSR::Recap] Travel dates sync failed for conversation #{conversation.id}: #{e.class} - #{e.message}")
+  end
+
+  def should_sync_travel_dates?(contact, result, force:)
+    return true if force || result[:changed]
+    return true unless Psr::TravelDates::DateNormalizer.dates_present?(contact)
+
+    Psr::TravelDates::AutoTriggerService.past_trip_dates?(contact)
   end
 
   def handle_failure(conversation, state, error_code:, error:)
