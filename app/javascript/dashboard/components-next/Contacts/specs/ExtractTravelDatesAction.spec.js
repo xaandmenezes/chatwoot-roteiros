@@ -47,6 +47,7 @@ const mountComponent = ({
   conversations = [],
   selectedChat = null,
   dispatch = vi.fn(),
+  commit = vi.fn(),
 } = {}) => {
   const store = createStore({
     state: () => ({
@@ -68,6 +69,7 @@ const mountComponent = ({
     },
   });
   store.dispatch = dispatch;
+  store.commit = commit;
 
   return mount(ExtractTravelDatesAction, {
     props: {
@@ -492,6 +494,7 @@ describe('ExtractTravelDatesAction', () => {
 
   it('applies persisted pending suggestion, clears it in Vuex, and keeps it hidden', async () => {
     const dispatch = vi.fn();
+    const commit = vi.fn();
     const conversation = {
       id: 42,
       updated_at: 1700000000,
@@ -517,6 +520,7 @@ describe('ExtractTravelDatesAction', () => {
     const wrapper = mountComponent({
       conversations: [conversation],
       dispatch,
+      commit,
     });
 
     await wrapper
@@ -539,13 +543,17 @@ describe('ExtractTravelDatesAction', () => {
       id: 7,
       custom_attributes: updatedAttrs,
     });
-    expect(dispatch).toHaveBeenCalledWith('updateConversation', {
-      id: 42,
-      updated_at: 1700000000,
-      additional_attributes: {
-        other_key: 'keep-me',
-      },
-    });
+    expect(commit).toHaveBeenCalledWith(
+      'SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION',
+      {
+        conversationId: 42,
+        suggestion: null,
+      }
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      'updateConversation',
+      expect.anything()
+    );
     expect(
       wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
     ).toBe(false);
@@ -562,6 +570,7 @@ describe('ExtractTravelDatesAction', () => {
 
   it('dismisses persisted pending suggestion via API and clears it from Vuex', async () => {
     const dispatch = vi.fn();
+    const commit = vi.fn();
     const conversation = {
       id: 42,
       additional_attributes: {
@@ -576,6 +585,7 @@ describe('ExtractTravelDatesAction', () => {
     const wrapper = mountComponent({
       conversations: [conversation],
       dispatch,
+      commit,
     });
 
     await wrapper
@@ -586,12 +596,17 @@ describe('ExtractTravelDatesAction', () => {
     expect(psrTravelDatesAPI.dismissPending).toHaveBeenCalledWith(42, {
       signal: expect.any(AbortSignal),
     });
-    expect(dispatch).toHaveBeenCalledWith('updateConversation', {
-      id: 42,
-      additional_attributes: {
-        preserved: true,
-      },
-    });
+    expect(commit).toHaveBeenCalledWith(
+      'SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION',
+      {
+        conversationId: 42,
+        suggestion: null,
+      }
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(
+      'updateConversation',
+      expect.anything()
+    );
     expect(
       wrapper.find('[data-testid="travel-dates-suggestion-card"]').exists()
     ).toBe(false);
