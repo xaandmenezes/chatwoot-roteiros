@@ -1,7 +1,9 @@
 class Psr::TravelDates::ExtractorService
-  DEFAULT_LIMIT = 30
+  DEFAULT_LIMIT = 300
   AUTO_LIMIT = 12
-  MAX_CHARS = 16_000
+  MAX_CHARS = 48_000
+  HEAD_MESSAGE_LIMIT = 20
+  HEAD_MAX_CHARS = 6_000
   TIME_ZONE = 'America/Bahia'.freeze
   FEATURE = 'travel_dates'.freeze
   MAX_INTERESTS = 10
@@ -16,7 +18,8 @@ class Psr::TravelDates::ExtractorService
     - NUNCA chute um dia quando citarem apenas mês ou período vago (ex.: "em janeiro", "nas férias", "no carnaval" sem dia): retorne "".
     - Respeite sempre fim_da_viagem >= data_de_chegada. Se houver remarcação na conversa, use as datas mais recentes confirmadas.
     - Considere transcrições de áudio ([Voice Message]) como falas reais do cliente.
-    - Defina confidence como "high" (datas exatas explícitas), "medium" (datas inferidas/parciais) ou "low" (incerto ou sem datas).
+    - Defina confidence como "high" quando as datas preenchidas forem explícitas ou calculáveis (mesmo informando só chegada ou só saída).
+    - Use confidence "medium" apenas quando as datas forem inferidas ou incertas, e "low" quando estiver incerto ou sem datas exatas.
     - Preencha evidence com justificativa curta em português e interests com tags curtas (passeios, perfil do grupo, hospedagem ou necessidades).
   PROMPT
 
@@ -55,6 +58,9 @@ class Psr::TravelDates::ExtractorService
       @conversation,
       limit: @limit,
       max_chars: MAX_CHARS,
+      preserve_head: @limit >= DEFAULT_LIMIT,
+      head_limit: HEAD_MESSAGE_LIMIT,
+      head_max_chars: HEAD_MAX_CHARS,
       time_zone: TIME_ZONE
     )
   end

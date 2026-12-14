@@ -164,6 +164,42 @@ RSpec.describe Psr::Recap::GeneratorService do
       )
     end
 
+    it 'reads conversations longer than 45 messages completely in full mode so initial dates are preserved' do
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                       message_type: :incoming, content: 'Do dia 30 ao dia 04, dezembro e janeiro')
+      55.times do |idx|
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: agent,
+                         message_type: :outgoing, content: "Detalhe #{idx + 1}")
+      end
+
+      captured_prompt = nil
+      allow(ai_client).to receive(:chat) do |args|
+        captured_prompt = args
+        {
+          content: {
+            'changed' => true,
+            'summary' => 'Cliente viaja de 30/12 a 04/01.',
+            'data_de_chegada' => '2026-12-30',
+            'fim_da_viagem' => '2027-01-04',
+            'dates_confidence' => 'high',
+            'dates_evidence' => 'Cliente informou do dia 30 ao dia 04 (dezembro e janeiro)',
+            'interests' => []
+          },
+          provider_id: 'prov-1',
+          model: 'gpt-4.1-mini',
+          usage: {}
+        }
+      end
+
+      result = described_class.new(conversation: conversation, mode: :full, client: ai_client).call
+
+      expect(described_class::FULL_MESSAGE_LIMIT).to eq(300)
+      expect(described_class::FULL_MAX_CHARS).to eq(48_000)
+      expect(captured_prompt[:system]).to include('mesmo informando só chegada ou só saída')
+      expect(captured_prompt[:messages].first[:content]).to include('Do dia 30 ao dia 04, dezembro e janeiro', 'Detalhe 55')
+      expect(result[:travel_dates]).to include(data_de_chegada: '2026-12-30', fim_da_viagem: '2027-01-04', confidence: 'high')
+    end
+
     it 'raises NotConfiguredError when no AI provider is configured for recap' do
       unconfigured_client = instance_double(Psr::Ai::Client, configured?: false)
 

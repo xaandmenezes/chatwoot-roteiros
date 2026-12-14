@@ -55,5 +55,82 @@ RSpec.describe Psr::Ai::MessageContent do
       expect(entries[1][:content]).to eq('[Voice Message] Chego dia 24 e volto dia 31')
       expect(entries.first[:created_at]).to include('-03:00')
     end
+
+    it 'returns all chronological messages without a gap marker when preserve_head fits within limits' do
+      6.times do |idx|
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                         message_type: :incoming, content: "Mensagem #{idx + 1}")
+      end
+
+      entries = described_class.transcript_entries(conversation, limit: 10, max_chars: 1_000, preserve_head: true, head_limit: 2)
+
+      expect(entries.pluck(:content)).to eq((1..6).map { |idx| "Mensagem #{idx}" })
+    end
+
+    it 'preserves head and tail with a gap marker when preserve_head exceeds the message limit' do
+      10.times do |idx|
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                         message_type: :incoming, content: "Msg #{idx + 1}")
+      end
+
+      entries = described_class.transcript_entries(
+        conversation,
+        limit: 4,
+        max_chars: 1_000,
+        preserve_head: true,
+        head_limit: 2,
+        head_max_chars: 500
+      )
+
+      expected = [
+        'Msg 1',
+        'Msg 2',
+        Psr::Ai::TranscriptWindow::GAP_MARKER_CONTENT,
+        'Msg 7',
+        'Msg 8',
+        'Msg 9',
+        'Msg 10'
+      ]
+      expect(entries.pluck(:content)).to eq(expected)
+    end
+
+    it 'preserves head and tail with a gap marker when preserve_head exceeds the character budget' do
+      8.times do |idx|
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                         message_type: :incoming, content: "Bloco #{idx + 1}: #{'x' * 50}")
+      end
+
+      entries = described_class.transcript_entries(
+        conversation,
+        limit: 20,
+        max_chars: 250,
+        preserve_head: true,
+        head_limit: 2,
+        head_max_chars: 130
+      )
+
+      expect(entries.first[:content]).to start_with('Bloco 1:')
+      expect(entries.second[:content]).to start_with('Bloco 2:')
+      expect(entries.pluck(:content)).to include(Psr::Ai::TranscriptWindow::GAP_MARKER_CONTENT)
+      expect(entries.last[:content]).to start_with('Bloco 8:')
+    end
+
+    it 'omits the gap marker when head and tail overlap with zero missing messages' do
+      5.times do |idx|
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: contact,
+                         message_type: :incoming, content: "Item #{idx + 1}")
+      end
+
+      entries = described_class.transcript_entries(
+        conversation,
+        limit: 4,
+        max_chars: 1_000,
+        preserve_head: true,
+        head_limit: 2,
+        head_max_chars: 500
+      )
+
+      expect(entries.pluck(:content)).to eq(['Item 1', 'Item 2', 'Item 3', 'Item 4', 'Item 5'])
+    end
   end
 end

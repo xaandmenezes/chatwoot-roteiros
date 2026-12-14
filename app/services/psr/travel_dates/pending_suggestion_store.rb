@@ -1,6 +1,7 @@
 class Psr::TravelDates::PendingSuggestionStore
   ATTR_KEY = 'psr_travel_dates_pending_suggestion'.freeze
   SOURCE = 'auto_reschedule'.freeze
+  AUTO_SUGGESTION_SOURCE = 'auto_suggestion'.freeze
   START_KEY = Psr::TravelDates::DateNormalizer::START_KEY
   END_KEY = Psr::TravelDates::DateNormalizer::END_KEY
 
@@ -9,8 +10,8 @@ class Psr::TravelDates::PendingSuggestionStore
     raw.is_a?(Hash) ? raw : nil
   end
 
-  def self.save!(conversation, extraction:, update_result:)
-    payload = build_payload(conversation, extraction: extraction, update_result: update_result)
+  def self.save!(conversation, extraction:, update_result: {}, **)
+    payload = build_payload(conversation, extraction: extraction, update_result: update_result, **)
     with_locked_conversation(conversation) do |locked|
       attrs = (locked.additional_attributes || {}).deep_dup
       attrs[ATTR_KEY] = payload
@@ -40,15 +41,16 @@ class Psr::TravelDates::PendingSuggestionStore
     locked.with_lock { yield locked }
   end
 
-  def self.build_payload(conversation, extraction:, update_result:)
+  def self.build_payload(conversation, extraction:, update_result:, **options)
+    result = update_result.is_a?(Hash) ? update_result : {}
     {
       'status' => 'suggestion',
-      'source' => SOURCE,
-      'conflict' => true,
-      'incoherent_with_existing' => incoherent_update?(update_result),
-      'conflicts' => serialize_conflicts(update_result[:conflicts]),
+      'source' => options.fetch(:source, SOURCE).to_s,
+      'conflict' => options.fetch(:conflict, true) == true,
+      'incoherent_with_existing' => incoherent_update?(result),
+      'conflicts' => serialize_conflicts(result[:conflicts]),
       'extracted' => { START_KEY => extraction[:data_de_chegada], END_KEY => extraction[:fim_da_viagem] },
-      'existing' => serialize_existing(update_result[:existing], conversation.contact),
+      'existing' => serialize_existing(result[:existing], conversation.contact),
       'confidence' => extraction[:confidence].to_s,
       'evidence' => extraction[:evidence],
       'interests' => Array(extraction[:interests]),

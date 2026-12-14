@@ -493,6 +493,39 @@ class ActionCableConnector extends BaseActionCableConnector {
 
   onPsrRecapUpdated = data => {
     this.app.$store.dispatch('psrRecap/upsert', data);
+    if (
+      data &&
+      Object.prototype.hasOwnProperty.call(
+        data,
+        'pending_travel_dates_suggestion'
+      )
+    ) {
+      this.syncPsrPendingTravelDatesSuggestion(
+        data.conversation_id,
+        data.pending_travel_dates_suggestion
+      );
+    }
+  };
+
+  syncPsrPendingTravelDatesSuggestion = (conversationId, suggestion) => {
+    const conversation = this.app.$store.getters?.getConversationById?.(
+      Number(conversationId)
+    );
+    if (!conversation) return;
+
+    const nextAdditionalAttributes = {
+      ...(conversation.additional_attributes || {}),
+    };
+    if (suggestion) {
+      nextAdditionalAttributes.psr_travel_dates_pending_suggestion = suggestion;
+    } else {
+      delete nextAdditionalAttributes.psr_travel_dates_pending_suggestion;
+    }
+
+    this.app.$store.dispatch('updateConversation', {
+      ...conversation,
+      additional_attributes: nextAdditionalAttributes,
+    });
   };
 
   // eslint-disable-next-line class-methods-use-this
