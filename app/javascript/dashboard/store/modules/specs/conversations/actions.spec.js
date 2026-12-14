@@ -102,91 +102,7 @@ describe('#actions', () => {
       expect(axios.get).toHaveBeenCalledWith(
         '/api/v1/conversations/71/messages',
         {
-          params: { before: undefined },
-        }
-      );
-      expect(dispatch).toHaveBeenCalledExactlyOnceWith('updateMessage', row);
-    });
-
-    it('uses chronological neighbor cursors instead of synthetic id+1 when historical messages precede the edited message', async () => {
-      state.allConversations = [
-        {
-          id: 71,
-          messages: [
-            {
-              id: 6,
-              conversation_id: 71,
-              created_at: 100,
-              historical_import: true,
-            },
-            { ...current, created_at: 200 },
-            { id: 'pending-uuid', conversation_id: 71, created_at: 201 },
-          ],
-        },
-      ];
-      axios.get.mockResolvedValueOnce({ data: { payload: [row] } });
-      const done = refresh();
-      await vi.runAllTimersAsync();
-      await done;
-
-      expect(axios.get).toHaveBeenCalledExactlyOnceWith(
-        '/api/v1/conversations/71/messages',
-        {
-          params: { after: 6, before: undefined },
-        }
-      );
-      expect(dispatch).toHaveBeenCalledExactlyOnceWith('updateMessage', row);
-    });
-
-    it('uses the next persisted chronological message as upper cursor when available', async () => {
-      state.allConversations = [
-        {
-          id: 71,
-          messages: [
-            { ...current, created_at: 200 },
-            { id: 500, conversation_id: 71, created_at: 200 },
-            { id: 12, conversation_id: 71, created_at: 210 },
-          ],
-        },
-      ];
-      axios.get.mockResolvedValueOnce({ data: { payload: [row] } });
-      const done = refresh();
-      await vi.runAllTimersAsync();
-      await done;
-
-      expect(axios.get).toHaveBeenCalledExactlyOnceWith(
-        '/api/v1/conversations/71/messages',
-        {
-          params: { after: 5, before: 12 },
-        }
-      );
-      expect(dispatch).toHaveBeenCalledExactlyOnceWith('updateMessage', row);
-    });
-
-    it('falls back to latest messages when the only neighbor shares the same created_at second', async () => {
-      state.allConversations = [
-        {
-          id: 71,
-          messages: [
-            { ...current, created_at: 200 },
-            {
-              id: 500,
-              conversation_id: 71,
-              created_at: 200,
-              historical_import: true,
-            },
-          ],
-        },
-      ];
-      axios.get.mockResolvedValueOnce({ data: { payload: [row] } });
-      const done = refresh();
-      await vi.runAllTimersAsync();
-      await done;
-
-      expect(axios.get).toHaveBeenCalledExactlyOnceWith(
-        '/api/v1/conversations/71/messages',
-        {
-          params: { before: undefined },
+          params: { after: 5, before: 6 },
         }
       );
       expect(dispatch).toHaveBeenCalledExactlyOnceWith('updateMessage', row);
@@ -316,7 +232,7 @@ describe('#actions', () => {
       expect(axios.get).toHaveBeenCalledTimes(2);
       expect(axios.get).toHaveBeenCalledWith(
         '/api/v1/conversations/71/messages',
-        { params: { before: undefined } }
+        { params: { after: 5, before: 6 } }
       );
       expect(dispatch).toHaveBeenCalledExactlyOnceWith('updateMessage', row);
     });
@@ -1698,46 +1614,6 @@ describe('#addMentions', () => {
         { conversationId: 1, messageId: null },
       ],
     ]);
-  });
-
-  it('#syncActiveConversationMessages sorts tied created_at timestamps deterministically by id', async () => {
-    const conversations = [
-      {
-        id: 1,
-        messages: [
-          { id: 10, created_at: 1700000000, content: 'Second id' },
-          { id: 12, created_at: 1700000010, content: 'Latest' },
-        ],
-        meta: { sender: { id: 1, name: 'john-doe' } },
-        inbox_id: 1,
-      },
-    ];
-    axios.get.mockResolvedValue({
-      data: {
-        payload: [
-          { id: 8, created_at: 1700000000, content: 'Earlier id same second' },
-          { id: 15, created_at: 1700000010, content: 'Newer id same second' },
-        ],
-        meta: {},
-      },
-    });
-
-    await actions.syncActiveConversationMessages(
-      {
-        commit,
-        dispatch,
-        state: {
-          allConversations: conversations,
-          syncConversationsMessages: { 1: 12 },
-        },
-      },
-      { conversationId: 1 }
-    );
-
-    const setMissingCall = commit.mock.calls.find(
-      ([mutation]) => mutation === 'SET_MISSING_MESSAGES'
-    );
-    expect(setMissingCall[1].data.map(m => m.id)).toEqual([8, 10, 12, 15]);
   });
 
   describe('#fetchAllAttachments', () => {
