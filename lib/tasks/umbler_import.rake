@@ -13,7 +13,7 @@ namespace :umbler do
       phone: ENV.fetch('PHONE', nil), channel_name: ENV.fetch('CHANNEL_NAME', nil), channel_id: ENV.fetch('CHANNEL_ID', nil),
       require_new_contact: ENV.fetch('REQUIRE_NEW_CONTACT', 'true') != 'false',
       dry_run: ENV.fetch('DRY_RUN', 'true') != 'false', batch_id: ENV.fetch('BATCH_ID', nil),
-      max_media_bytes: max_media_mb.megabytes
+      conversation_status: ENV.fetch('CONVERSATION_STATUS', nil).presence, max_media_bytes: max_media_mb.megabytes
     ).perform
     puts UmblerImport::SummaryBuilder.format_import_lines(result, account: account, inbox: inbox)
   end

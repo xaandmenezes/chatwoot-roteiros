@@ -3,13 +3,13 @@ require 'securerandom'
 class UmblerImport::SingleChatImporter
   ALLOWED_OPTIONS = %i[
     token organization_id chat_id phone channel_name channel_id
-    require_new_contact dry_run batch_id max_media_bytes
+    require_new_contact dry_run batch_id max_media_bytes conversation_status
   ].freeze
 
   Result = Struct.new(
     :dry_run, :batch_id, :organization_id, :channel_id, :channel_name, :umbler_chat_id,
     :selection_mode, :masked_phone, :contact_name_present,
-    :contact_id, :contact_inbox_id, :conversation_id, :conversation_display_id,
+    :contact_id, :contact_inbox_id, :conversation_id, :conversation_display_id, :conversation_status,
     :chat_created_at, :first_message_at, :last_message_at,
     :messages_total, :messages_imported, :messages_deduped, :messages_by_type, :messages_by_direction,
     :media_total, :media_downloaded, :media_fallback, :media_exceeds_limit, :media_failed_source,
@@ -25,6 +25,7 @@ class UmblerImport::SingleChatImporter
     @inbox = inbox
     @options = options
     @token = options[:token].to_s.strip.presence
+    @conversation_status = UmblerImport::RecordWriter.normalize_conversation_status!(options[:conversation_status])
     @client = client || UmblerImport::Client.new(token: @token, organization_id: options[:organization_id])
     @require_new_contact = options.fetch(:require_new_contact, true)
     @dry_run = options.fetch(:dry_run, true)
@@ -99,7 +100,8 @@ class UmblerImport::SingleChatImporter
 
   def write_and_summarize(context:, label_applier:, uploaded_blobs:)
     writer = UmblerImport::RecordWriter.new(
-      account: @account, inbox: @inbox, batch_id: @batch_id, require_new_contact: @require_new_contact
+      account: @account, inbox: @inbox, batch_id: @batch_id,
+      require_new_contact: @require_new_contact, conversation_status: @conversation_status
     )
     outcome = writer.write!(
       selection: context[:selection], mapped_messages: context[:mapped_messages],
@@ -115,6 +117,7 @@ class UmblerImport::SingleChatImporter
       dry_run: @dry_run,
       batch_id: @batch_id,
       organization_id: @client.organization_id,
+      conversation_status: @conversation_status,
       selection: selection,
       mapped_messages: mapped_messages,
       label_resolution: label_resolution,

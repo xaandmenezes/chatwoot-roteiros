@@ -36,7 +36,7 @@ class AutoAssignment::AssignmentService
   end
 
   def unassigned_conversations(limit)
-    scope = inbox.conversations.unassigned.open
+    scope = inbox.conversations.unassigned.open.without_dormant_umbler_imports
 
     # Skip stale backlog with no activity beyond the age threshold
     policy = inbox.assignment_policy

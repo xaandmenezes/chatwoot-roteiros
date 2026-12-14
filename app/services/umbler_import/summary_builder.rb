@@ -66,7 +66,8 @@ class UmblerImport::SummaryBuilder
 
     def format_contact_line(result)
       "  contact_phone=#{result.masked_phone} name_present=#{result.contact_name_present} " \
-        "contact_id=#{result.contact_id || 'dry-run'} conversation_display_id=#{result.conversation_display_id || 'dry-run'}"
+        "contact_id=#{result.contact_id || 'dry-run'} conversation_display_id=#{result.conversation_display_id || 'dry-run'} " \
+        "conversation_status=#{result.conversation_status}"
     end
 
     def format_dates_line(result)
@@ -93,16 +94,24 @@ class UmblerImport::SummaryBuilder
         channel_id: channel['id'], channel_name: channel['name'], umbler_chat_id: selection.chat.fetch('id'),
         selection_mode: selection.selection_mode, masked_phone: UmblerImport::PhoneMatcher.mask(selection.phone_number),
         contact_name_present: selection.chat.dig('contact', 'name').to_s.strip.present?,
-        **record_id_fields(outcome), **timestamp_fields(timestamps)
+        **record_id_fields(context, outcome), **timestamp_fields(timestamps)
       }
     end
 
-    def record_id_fields(outcome)
+    def record_id_fields(context, outcome)
+      unless outcome
+        return {
+          contact_id: nil, contact_inbox_id: nil, conversation_id: nil,
+          conversation_display_id: nil, conversation_status: context.fetch(:conversation_status)
+        }
+      end
+
       {
-        contact_id: outcome&.contact&.id,
-        contact_inbox_id: outcome&.contact_inbox&.id,
-        conversation_id: outcome&.conversation&.id,
-        conversation_display_id: outcome&.conversation&.display_id
+        contact_id: outcome.contact.id,
+        contact_inbox_id: outcome.contact_inbox.id,
+        conversation_id: outcome.conversation.id,
+        conversation_display_id: outcome.conversation.display_id,
+        conversation_status: outcome.conversation.status
       }
     end
 

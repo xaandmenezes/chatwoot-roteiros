@@ -1,4 +1,6 @@
 class UmblerImport::PilotRollback
+  CONVERSATION_ACTIVITY_MODELS = [Psr::SalesTask, Psr::ConversationStageTransition, Psr::ConversationRecap, Psr::ConversationAttribution].freeze
+
   Result = Struct.new(
     :dry_run, :account_id, :batch_id, :messages_deleted, :attachments_deleted, :blobs_purged,
     :conversations_deleted, :conversations_preserved_with_other_messages,
@@ -110,12 +112,13 @@ class UmblerImport::PilotRollback
   def partition_conversations(batch_conversation_ids, batch_message_ids)
     return [[], []] if batch_conversation_ids.empty?
 
-    foreign_msg_conversation_ids = Message.reorder(nil)
-                                          .where(account_id: @account.id, conversation_id: batch_conversation_ids)
-                                          .where.not(id: batch_message_ids)
-                                          .distinct
-                                          .pluck(:conversation_id)
-    [batch_conversation_ids - foreign_msg_conversation_ids, foreign_msg_conversation_ids]
+    preserved = Message.reorder(nil).where(account_id: @account.id, conversation_id: batch_conversation_ids)
+                       .where.not(id: batch_message_ids).distinct.pluck(:conversation_id)
+    CONVERSATION_ACTIVITY_MODELS.each do |model|
+      preserved.concat(model.where(account_id: @account.id, conversation_id: batch_conversation_ids).distinct.pluck(:conversation_id))
+    end
+    preserved.uniq!
+    [batch_conversation_ids - preserved, preserved]
   end
 
   def partition_contacts(batch_contact_ids, removable_conversation_ids, batch_message_ids)
@@ -127,16 +130,12 @@ class UmblerImport::PilotRollback
 
   def preserved_contact_ids(batch_contact_ids, removable_conversation_ids, batch_message_ids)
     with_other_conversations = Conversation.where(account_id: @account.id, contact_id: batch_contact_ids)
-                                           .where.not(id: removable_conversation_ids)
-                                           .distinct
-                                           .pluck(:contact_id)
-    with_other_messages = Message.reorder(nil)
-                                 .where(account_id: @account.id, sender_type: 'Contact', sender_id: batch_contact_ids)
-                                 .where.not(id: batch_message_ids)
-                                 .distinct
-                                 .pluck(:sender_id)
+                                           .where.not(id: removable_conversation_ids).distinct.pluck(:contact_id)
+    with_other_messages = Message.reorder(nil).where(account_id: @account.id, sender_type: 'Contact', sender_id: batch_contact_ids)
+                                 .where.not(id: batch_message_ids).distinct.pluck(:sender_id)
     with_notes = Note.where(account_id: @account.id, contact_id: batch_contact_ids).distinct.pluck(:contact_id)
-    (with_other_conversations + with_other_messages + with_notes).uniq
+    with_tasks = Psr::SalesTask.where(account_id: @account.id, contact_id: batch_contact_ids).distinct.pluck(:contact_id)
+    (with_other_conversations + with_other_messages + with_notes + with_tasks).uniq
   end
 
   def removable_contact_inbox_ids(removable_conversation_ids, removable_contact_ids)

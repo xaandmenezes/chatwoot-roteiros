@@ -3,16 +3,28 @@ require 'securerandom'
 class UmblerImport::RecordWriter
   class LockAcquisitionError < StandardError; end
 
-  MESSAGE_INSERT_BATCH_SIZE = 250
+  ALLOWED_CONVERSATION_STATUSES = %w[open resolved].freeze
+  DEFAULT_CONVERSATION_STATUS = 'open'.freeze
+  MESSAGE_INSERT_BATCH_SIZE = UmblerImport::MessagePersister::BATCH_SIZE
   PHONE_LOCK_TTL_SECONDS = 30
 
   WriteOutcome = Struct.new(:contact, :contact_inbox, :conversation, :imported_count, :deduped_count, keyword_init: true)
 
-  def initialize(account:, inbox:, batch_id:, require_new_contact:)
+  def self.normalize_conversation_status!(value)
+    return DEFAULT_CONVERSATION_STATUS if value.nil?
+
+    normalized = value.to_s.strip.downcase if value.is_a?(String) || value.is_a?(Symbol)
+    return normalized if ALLOWED_CONVERSATION_STATUSES.include?(normalized)
+
+    raise ArgumentError, "Invalid conversation_status #{value.inspect}; allowed values: #{ALLOWED_CONVERSATION_STATUSES.join(', ')}"
+  end
+
+  def initialize(account:, inbox:, batch_id:, require_new_contact:, conversation_status: DEFAULT_CONVERSATION_STATUS)
     @account = account
     @inbox = inbox
     @batch_id = batch_id
     @require_new_contact = require_new_contact
+    @conversation_status = self.class.normalize_conversation_status!(conversation_status)
   end
 
   def write!(selection:, mapped_messages:, label_applier:, label_resolution:, timestamps:)
@@ -63,6 +75,11 @@ class UmblerImport::RecordWriter
     # Use insert_all! to avoid Contact callbacks (CONTACT_CREATED, webhooks, ContactIpLookupJob).
     id = Contact.insert_all!([attrs], returning: %w[id]).rows.first.first # rubocop:disable Rails/SkipsModelValidations
     Contact.find(id)
+  rescue ActiveRecord::RecordNotUnique
+    raise unless @require_new_contact
+
+    raise UmblerImport::ChatSelector::ExistingContactError,
+          "Contact #{UmblerImport::PhoneMatcher.mask(selection.phone_number)} already exists in account #{@account.id}; refusing to import"
   end
 
   def build_contact_attributes(selection, timestamps)
@@ -70,8 +87,8 @@ class UmblerImport::RecordWriter
     name = raw_contact['name'].to_s.strip.presence || selection.phone_number
     {
       account_id: @account.id, name: name.truncate(ApplicationRecord::MAX_STRING_COLUMN_LENGTH, omission: ''),
-      phone_number: selection.phone_number, contact_type: Contact.contact_types[:lead],
-      last_activity_at: timestamps[:last_activity_at], custom_attributes: {},
+      phone_number: selection.phone_number, identifier: UmblerImport::PhoneMatcher.primary_source_id(selection.phone_number),
+      contact_type: Contact.contact_types[:lead], last_activity_at: timestamps[:last_activity_at], custom_attributes: {},
       created_at: timestamps[:contact_created_at], updated_at: timestamps[:last_activity_at],
       additional_attributes: {
         'umbler_historical_import' => true, 'umbler_import_batch_id' => @batch_id,
@@ -118,7 +135,7 @@ class UmblerImport::RecordWriter
   def build_conversation_attributes(selection, contact, contact_inbox, identifier, timestamps)
     {
       account_id: @account.id, inbox_id: @inbox.id, contact_id: contact.id, contact_inbox_id: contact_inbox.id,
-      status: Conversation.statuses['resolved'], assignee_id: nil, waiting_since: nil, identifier: identifier,
+      status: Conversation.statuses.fetch(@conversation_status), assignee_id: nil, waiting_since: nil, identifier: identifier,
       first_reply_created_at: timestamps[:first_reply_at], status_changed_at: timestamps[:last_activity_at],
       last_activity_at: timestamps[:last_activity_at], created_at: timestamps[:chat_created_at],
       updated_at: timestamps[:last_activity_at], additional_attributes: conversation_additional_attributes(selection),
@@ -141,67 +158,10 @@ class UmblerImport::RecordWriter
   end
 
   def persist_messages!(conversation, contact, mapped_messages)
-    source_ids = mapped_messages.map(&:source_id)
-    existing_by_source_id = conversation.messages.where(source_id: source_ids).pluck(:source_id, :id).to_h
-    new_entries = mapped_messages.reject { |entry| existing_by_source_id.key?(entry.source_id) }
-    deduped_count = mapped_messages.size - new_entries.size
-
-    inserted_by_source_id = insert_message_batches!(conversation, contact, new_entries)
-    all_by_source_id = existing_by_source_id.merge(inserted_by_source_id)
-    link_in_reply_to!(new_entries, all_by_source_id)
-    insert_attachments!(new_entries, inserted_by_source_id)
-
-    [new_entries.size, deduped_count]
-  end
-
-  def insert_message_batches!(conversation, contact, entries)
-    inserted_by_source_id = {}
-    entries.each_slice(MESSAGE_INSERT_BATCH_SIZE) do |slice|
-      rows = slice.map { |entry| finalize_message_row(entry, conversation, contact) }
-      # Bypass Message callbacks, Liquidable, ConversationMonitors, SendReplyJob, webhooks, and broadcasts.
-      result = Message.insert_all!(rows, returning: %w[id source_id]) # rubocop:disable Rails/SkipsModelValidations
-      result.rows.each { |id, source_id| inserted_by_source_id[source_id] = id }
-    end
-    inserted_by_source_id
-  end
-
-  def finalize_message_row(entry, conversation, contact)
-    row = entry.attributes.merge(conversation_id: conversation.id)
-    row[:sender_id] = contact.id if entry.direction == :incoming
-    row
-  end
-
-  def link_in_reply_to!(entries, id_by_source_id)
-    entries.each do |entry|
-      next if entry.in_reply_to_umbler_id.blank?
-
-      target_id = id_by_source_id["umbler:#{entry.in_reply_to_umbler_id}"]
-      message_id = id_by_source_id[entry.source_id]
-      next unless target_id && message_id
-
-      updated_attrs = entry.attributes[:content_attributes].merge('in_reply_to' => target_id)
-      Message.where(id: message_id).update_all(content_attributes: updated_attrs) # rubocop:disable Rails/SkipsModelValidations
-    end
-  end
-
-  def insert_attachments!(entries, id_by_source_id)
-    attachable = entries.select { |entry| entry.attachment_attributes.present? && entry.blob.present? }
-    return if attachable.empty?
-
-    attachment_rows = attachable.map do |entry|
-      entry.attachment_attributes.merge(message_id: id_by_source_id.fetch(entry.source_id))
-    end
-    # Bypass Attachment callbacks (Enterprise AudioTranscriptionJob, broadcast_message_update_for_audio, Ryze::AudioTranscription).
-    result = Attachment.insert_all!(attachment_rows, returning: %w[id]) # rubocop:disable Rails/SkipsModelValidations
-    attachment_ids = result.rows.map(&:first)
-
-    storage_rows = attachable.zip(attachment_ids).map do |entry, attachment_id|
-      {
-        name: 'file', record_type: 'Attachment', record_id: attachment_id,
-        blob_id: entry.blob.id, created_at: entry.attributes[:created_at]
-      }
-    end
-    # Bypass ActiveStorage::Attachment after_create_commit (AnalyzeJob / MirrorJob).
-    ActiveStorage::Attachment.insert_all!(storage_rows) # rubocop:disable Rails/SkipsModelValidations
+    UmblerImport::MessagePersister.new.persist!(
+      conversation: conversation,
+      contact: contact,
+      mapped_messages: mapped_messages
+    )
   end
 end

@@ -9,11 +9,12 @@ RSpec.describe UmblerImport::PilotRollback do
   let(:batch_id) { 'umbler-pilot-rollback-1' }
 
   def seed_imported_batch(target_account: account, target_inbox: inbox, batch: batch_id, phone: '+5573999887766', suffix: '1')
+    digits = phone.delete_prefix('+')
     attrs = { 'umbler_historical_import' => true, 'umbler_import_batch_id' => batch }
-    contact = create(:contact, account: target_account, phone_number: phone, additional_attributes: attrs)
-    contact_inbox = create(:contact_inbox, contact: contact, inbox: target_inbox, source_id: "#{phone.delete_prefix('+')}@s.whatsapp.net")
+    contact = create(:contact, account: target_account, phone_number: phone, identifier: digits, additional_attributes: attrs)
+    contact_inbox = create(:contact_inbox, contact: contact, inbox: target_inbox, source_id: digits)
     conversation = create(:conversation, account: target_account, inbox: target_inbox, contact: contact,
-                                         contact_inbox: contact_inbox, status: :resolved, additional_attributes: attrs)
+                                         contact_inbox: contact_inbox, status: :open, additional_attributes: attrs)
     message = create(
       :message, account: target_account, inbox: target_inbox, conversation: conversation, sender: contact,
                 message_type: :incoming, source_id: "umbler:msg-#{suffix}",
@@ -173,6 +174,28 @@ RSpec.describe UmblerImport::PilotRollback do
 
     expect(result).to have_attributes(conversations_deleted: 1, contacts_deleted: 0, contacts_preserved_with_other_conversations: 1)
     expect(Contact.exists?(seeded[:contact].id)).to be(true)
+  ensure
+    ActiveStorage::Blob.find_each(&:purge)
+  end
+
+  it 'preserves an open batch conversation and contact if a Psr::SalesTask was created on it' do
+    seeded = seed_imported_batch
+    user = create(:user, account: account)
+    task = Psr::SalesTask.create!(
+      account: account, user: user, conversation: seeded[:conversation],
+      title: 'Retornar orçamento', due_at: 1.day.from_now
+    )
+    clear_enqueued_jobs
+
+    result = described_class.new(account: account, batch_id: batch_id, dry_run: false).perform
+
+    expect(result).to have_attributes(
+      conversations_deleted: 0, conversations_preserved_with_other_messages: 1,
+      contacts_deleted: 0, contacts_preserved_with_other_conversations: 1
+    )
+    expect(Conversation.exists?(seeded[:conversation].id)).to be(true)
+    expect(Contact.exists?(seeded[:contact].id)).to be(true)
+    expect(Psr::SalesTask.exists?(task.id)).to be(true)
   ensure
     ActiveStorage::Blob.find_each(&:purge)
   end

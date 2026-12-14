@@ -30,22 +30,25 @@ class UmblerImport::PhoneMatcher
     normalized = normalize(e164_phone)
     raise ArgumentError, 'Invalid E.164 phone number' unless normalized
 
-    "#{normalized.delete_prefix('+')}@s.whatsapp.net"
+    normalized.delete_prefix('+')
   end
 
   def self.source_id_candidates(e164_phone)
-    candidates(e164_phone).map { |phone| "#{phone.delete_prefix('+')}@s.whatsapp.net" }.uniq
+    candidates(e164_phone).flat_map do |phone|
+      digits = phone.delete_prefix('+')
+      [digits, phone, "#{digits}@s.whatsapp.net"]
+    end.uniq
   end
 
   def self.existing_contacts(account, e164_phone, inbox: nil)
     phones = candidates(e164_phone)
     return Contact.none if phones.empty?
 
-    jids = source_id_candidates(e164_phone)
-    scope = account.contacts.where(phone_number: phones).or(account.contacts.where(identifier: jids))
+    identifiers = source_id_candidates(e164_phone)
+    scope = account.contacts.where(phone_number: phones).or(account.contacts.where(identifier: identifiers))
     return scope unless inbox
 
-    contact_ids_in_inbox = inbox.contact_inboxes.where(source_id: jids).select(:contact_id)
+    contact_ids_in_inbox = inbox.contact_inboxes.where(source_id: identifiers).select(:contact_id)
     scope.or(account.contacts.where(id: contact_ids_in_inbox))
   end
 
