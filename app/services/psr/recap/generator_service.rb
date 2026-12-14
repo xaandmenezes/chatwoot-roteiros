@@ -17,12 +17,15 @@ class Psr::Recap::GeneratorService
     - NUNCA inclua números de telefone, WhatsApp, e-mail ou documentos pessoais no Recap.
     - Em modo incremental (Recap anterior + novas mensagens): se não houver mudança relevante, retorne changed: false repetindo o resumo anterior.
     - Se houver novidades relevantes, integre em ordem cronológica priorizando as decisões mais recentes do cliente e retorne changed: true.
+    - Extraia também data_de_chegada e fim_da_viagem em YYYY-MM-DD (America/Bahia) APENAS com dia exato explícito ou calculável.
+    - Se citarem só mês ou período vago sem dia (ex.: "em julho", "no carnaval"), retorne "" nas datas.
+    - Respeite fim_da_viagem >= data_de_chegada e use as datas mais recentes em remarcações.
+    - Defina dates_confidence ("high", "medium" ou "low"), dates_evidence curta e interests com tags curtas.
   PROMPT
 
   def initialize(conversation:, recap: nil, mode: :full, client: nil)
     @conversation = conversation
     @account = conversation.account
-    @contact = conversation.contact
     @recap = recap
     @mode = resolve_mode(mode)
     @client = client
@@ -105,58 +108,7 @@ class Psr::Recap::GeneratorService
   end
 
   def build_user_prompt(entries)
-    sections = [metadata_section]
-    sections << "Recap anterior:\n#{@recap.summary_text}" if @mode == :incremental
-    sections << transcript_section(entries)
-    if @mode == :incremental
-      sections << 'Atualize o Recap anterior somente se as novas mensagens trouxerem mudanças relevantes; caso contrário retorne changed: false.'
-    end
-    sections.join("\n\n")
-  end
-
-  def metadata_section
-    now = Time.current.in_time_zone(TIME_ZONE).strftime('%Y-%m-%d %H:%M (%A)')
-    labels = @conversation.cached_label_list_array.join(', ').presence || 'nenhuma'
-
-    [
-      "Data/hora atual (America/Bahia): #{now}",
-      "Etapa do funil: #{funnel_stage_label}",
-      "Temperatura do lead: #{lead_temperature}",
-      *travel_date_lines,
-      "Etiquetas: #{labels}",
-      "Cliente: #{safe_contact_name}"
-    ].join("\n")
-  end
-
-  def funnel_stage_label
-    @conversation.psr_funnel_stage&.name.presence || 'não definida'
-  end
-
-  def travel_date_lines
-    dates = Psr::TravelDates::DateNormalizer.contact_dates(@contact)
-    [
-      "Data de chegada: #{dates[Psr::TravelDates::DateNormalizer::START_KEY] || 'não informada'}",
-      "Fim da viagem: #{dates[Psr::TravelDates::DateNormalizer::END_KEY] || 'não informada'}"
-    ]
-  end
-
-  def lead_temperature
-    attrs = @conversation.custom_attributes
-    return 'não definida' unless attrs.is_a?(Hash)
-
-    attrs[Psr::CommercialSetupService::TEMPERATURE_ATTRIBUTE_KEY].to_s.strip.presence || 'não definida'
-  end
-
-  def safe_contact_name
-    return 'não identificado' unless @contact
-
-    Contacts::PiiRedactor.safe_name(@contact.name, contact_id: @contact.id, phone_number: @contact.phone_number).presence || 'não identificado'
-  end
-
-  def transcript_section(entries)
-    header = @mode == :incremental ? 'Novas mensagens desde o último Recap:' : 'Mensagens recentes da conversa:'
-    formatted = entries.map { |entry| "[#{entry[:created_at]}] #{entry[:sender]}: #{entry[:content]}" }.join("\n")
-    "#{header}\n#{formatted}"
+    Psr::Recap::PromptBuilder.new(conversation: @conversation, recap: @recap, mode: @mode).build(entries)
   end
 
   def normalize_result(response, latest_message_id:)
@@ -167,6 +119,11 @@ class Psr::Recap::GeneratorService
     {
       changed: summary.present? ? resolve_changed(payload, summary) : false,
       summary: summary || previous_summary,
+      travel_dates: Psr::TravelDates::PayloadNormalizer.normalize(
+        payload,
+        confidence_key: 'dates_confidence',
+        evidence_key: 'dates_evidence'
+      ),
       latest_message_id: [latest_message_id, @recap&.last_message_id].compact.max,
       mode: @mode,
       provider_id: response[:provider_id],
@@ -197,6 +154,7 @@ class Psr::Recap::GeneratorService
     {
       changed: false,
       summary: @recap&.summary_text,
+      travel_dates: nil,
       latest_message_id: @recap&.last_message_id,
       mode: @mode,
       provider_id: nil,
