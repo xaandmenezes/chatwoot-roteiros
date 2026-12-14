@@ -47,7 +47,12 @@ module Captain::PsrComposerSupport
     provider = psr_primary_composer_provider
     return {} unless provider
 
-    { psr_provider_id: provider.id, psr_provider_name: provider.name, psr_provider_type: provider.provider_type }.compact
+    {
+      psr_provider_id: provider.id,
+      psr_provider_name: provider.name,
+      psr_provider_type: provider.provider_type,
+      reasoning_effort: provider.reasoning_effort.presence
+    }.compact
   end
 
   def psr_composer_formatter_options(extra = {})

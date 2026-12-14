@@ -28,7 +28,7 @@ class Api::V1::Accounts::Integrations::PsrAiSettingsController < Api::V1::Accoun
 
   def settings_params
     params.permit(
-      providers: [:id, :name, :provider_type, :base_url, :default_model, :api_key, :enabled],
+      providers: [:id, :name, :provider_type, :base_url, :default_model, :reasoning_effort, :api_key, :enabled],
       routing: routing_permitted_keys,
       automation: [:auto_travel_dates_enabled, :auto_recap_enabled, :recap_daily_account_limit]
     ).to_h
@@ -36,12 +36,12 @@ class Api::V1::Accounts::Integrations::PsrAiSettingsController < Api::V1::Accoun
 
   def routing_permitted_keys
     Psr::Ai::Settings::FEATURES.index_with do
-      [:provider_id, :model, :fallback_provider_id, :fallback_model]
+      [:provider_id, :model, :reasoning_effort, :fallback_provider_id, :fallback_model, :fallback_reasoning_effort]
     end
   end
 
   def test_connection_params
-    params.permit(:id, :name, :provider_type, :base_url, :default_model, :api_key).to_h
+    params.permit(:id, :name, :provider_type, :base_url, :default_model, :reasoning_effort, :api_key).to_h
   end
 
   def require_administrator

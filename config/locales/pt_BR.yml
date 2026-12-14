@@ -1241,6 +1241,7 @@ pt_BR:
       invalid_provider_id: 'ID do provedor inválido'
       duplicate_provider_id: 'ID do provedor duplicado'
       unsupported_provider_type: 'Tipo de provedor não suportado: %{type}'
+      unsupported_reasoning_effort: 'Esforço de raciocínio não suportado: %{effort}'
       api_key_required: 'A chave de API é obrigatória ao adicionar um provedor ou alterar o host'
       api_key_required_for_test: 'A chave de API é obrigatória para testar este provedor'
       field_required: '%{field} é obrigatório'
