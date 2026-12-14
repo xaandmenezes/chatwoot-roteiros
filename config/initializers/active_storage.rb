@@ -71,6 +71,22 @@ module ActiveStorageBareDirectUploadGuard
   end
 end
 
+# ActiveStorage::DiskController delegates to Rack::Files without setting Cache-Control.
+# Because Rack::Files sets Last-Modified and Rails falls back to max-age=0, browsers
+# revalidate the signed /disk/ URL within the 5-minute redirect cache window and hit
+# Rack::Files' bare [304, {}, []] response (missing Last-Modified/Content-Type and
+# emitted with Cache-Control: no-cache and Content-Length: 0), which causes Safari to
+# render broken images until the redirect expires. Strip conditional request headers
+# and cache successful responses privately for the signed URL lifetime.
+module ActiveStorageDiskCacheControl
+  def show
+    request.delete_header('HTTP_IF_MODIFIED_SINCE')
+    request.delete_header('HTTP_IF_NONE_MATCH')
+    super
+    expires_in(ActiveStorage.service_urls_expire_in, public: false, immutable: true) if response.successful?
+  end
+end
+
 Rails.application.config.to_prepare do
   unless ActiveStorage::DirectUploadsController < ActiveStorageDirectUploadMetadataFilter
     ActiveStorage::DirectUploadsController.prepend(ActiveStorageDirectUploadMetadataFilter)
@@ -78,6 +94,10 @@ Rails.application.config.to_prepare do
 
   unless ActiveStorage::DirectUploadsController.include?(ActiveStorageBareDirectUploadGuard)
     ActiveStorage::DirectUploadsController.include(ActiveStorageBareDirectUploadGuard)
+  end
+
+  unless ActiveStorage::DiskController < ActiveStorageDiskCacheControl
+    ActiveStorage::DiskController.prepend(ActiveStorageDiskCacheControl)
   end
 
   [ActiveStorage::Blobs::ProxyController, ActiveStorage::Blobs::RedirectController].each do |controller|
