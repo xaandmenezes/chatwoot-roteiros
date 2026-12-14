@@ -27,19 +27,21 @@ class UmblerImport::MediaDownloader
     end
   end
 
-  def initialize(token: nil, max_media_bytes: DEFAULT_MAX_MEDIA_BYTES, dry_run: true,
-                 open_timeout: DEFAULT_OPEN_TIMEOUT, read_timeout: DEFAULT_READ_TIMEOUT)
+  def initialize(token: nil, max_media_bytes: DEFAULT_MAX_MEDIA_BYTES, dry_run: true, skip_media: false, timeouts: {})
     @token = token.to_s.strip.presence
     @max_media_bytes = max_media_bytes
     @dry_run = dry_run
-    @open_timeout = open_timeout
-    @read_timeout = read_timeout
+    @skip_media = skip_media
+    @open_timeout = timeouts.fetch(:open, DEFAULT_OPEN_TIMEOUT)
+    @read_timeout = timeouts.fetch(:read, DEFAULT_READ_TIMEOUT)
   end
 
   def fetch(raw_message)
     return unless UmblerImport::MediaDescriptor.media_message?(raw_message)
 
     metadata = UmblerImport::MediaDescriptor.extract(raw_message)
+    return build_fallback(metadata, :media_skipped) if @skip_media
+
     early_result = check_preconditions(metadata)
     return early_result if early_result
     return dry_run_result(metadata) if @dry_run

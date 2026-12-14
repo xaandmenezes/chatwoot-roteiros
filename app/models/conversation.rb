@@ -262,6 +262,24 @@ class Conversation < ApplicationRecord
     where(unread_incoming_query.project(1).exists)
   end
 
+  def self.without_dormant_umbler_imports
+    umbler_import = Arel::Nodes::InfixOperation.new(
+      '->>', arel_table[:additional_attributes], Arel::Nodes.build_quoted('umbler_historical_import')
+    )
+    where(umbler_import.is_distinct_from('true').or(live_chat_message_query.project(1).exists))
+  end
+
+  def self.live_chat_message_query
+    messages = Message.arel_table
+    chat_types = Message.message_types.values_at(:incoming, :outgoing)
+    messages.where(messages[:conversation_id].eq(arel_table[:id]))
+            .where(messages[:account_id].eq(arel_table[:account_id]))
+            .where(messages[:message_type].in(chat_types))
+            .where(messages[:private].eq(false))
+            .where(Message.not_historical_condition)
+  end
+  private_class_method :live_chat_message_query
+
   def self.unread_incoming_query
     messages = Message.arel_table
     # Keep created_at as an index range even when the conversation has never been seen.

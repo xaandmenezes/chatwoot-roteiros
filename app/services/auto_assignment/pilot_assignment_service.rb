@@ -95,6 +95,7 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
     inbox.conversations.unassigned.open
          .where(account_id: inbox.account_id, ai_assignee_type: nil)
          .where(after_cutoff)
+         .without_dormant_umbler_imports
          .where.not(id: groups.select(:id))
   end
 

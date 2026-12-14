@@ -16,11 +16,12 @@ class UmblerImport::MessageMapper
     keyword_init: true
   )
 
-  def initialize(account:, inbox:, batch_id:, fallback_time:)
+  def initialize(account:, inbox:, batch_id:, fallback_time:, chat_id: nil)
     @account = account
     @inbox = inbox
     @batch_id = batch_id
     @fallback_time = fallback_time
+    @chat_id = chat_id.to_s.strip.presence
   end
 
   def map(raw_message, media_result: nil)
@@ -106,6 +107,7 @@ class UmblerImport::MessageMapper
       'ryze_historical_sync' => true,
       'umbler_historical_import' => true,
       'umbler_import_batch_id' => @batch_id,
+      'umbler_chat_id' => @chat_id,
       'umbler_message_id' => context[:umbler_id],
       'umbler_source' => raw_message['source'].to_s.presence,
       'umbler_message_type' => raw_message['messageType'].to_s.presence

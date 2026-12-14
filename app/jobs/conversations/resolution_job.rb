@@ -21,7 +21,7 @@ class Conversations::ResolutionJob < ApplicationJob
                  else
                    account.conversations.resolvable_all(account.auto_resolve_after)
                  end
-    # Exclude orphan conversations where contact was deleted but conversation cleanup is pending
-    base_scope.where.not(contact_id: nil)
+    # Exclude orphan conversations where contact was deleted and dormant Umbler historical imports
+    base_scope.where.not(contact_id: nil).without_dormant_umbler_imports
   end
 end

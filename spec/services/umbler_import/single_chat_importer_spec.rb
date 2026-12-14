@@ -135,9 +135,11 @@ RSpec.describe UmblerImport::SingleChatImporter do
         .and not_change(ActiveStorage::Blob, :count)
 
       expect(result).to have_attributes(
-        dry_run: true, messages_total: 8, messages_imported: 0, media_total: 5, media_exceeds_limit: 1,
+        dry_run: true, conversation_status: 'open', messages_total: 8, messages_imported: 0, media_total: 5, media_exceeds_limit: 1,
         masked_phone: '+5573****2233', contact_labels: ['cliente-vip'], conversation_labels: ['cotação-trancoso']
       )
+      expect(UmblerImport::SummaryBuilder.format_import_lines(result, account: account, inbox: inbox).join("\n"))
+        .to include('conversation_status=open')
       expect(enqueued_jobs).to be_empty
     end
   end
@@ -157,8 +159,8 @@ RSpec.describe UmblerImport::SingleChatImporter do
       expect(account.messages.count).to eq(0)
     end
 
-    it 'refuses to import when a contact matches by identifier or inbox source_id' do
-      create(:contact, account: account, phone_number: nil, identifier: '5573999112233@s.whatsapp.net')
+    it 'refuses to import when a contact matches by pure-digit identifier, JID identifier, or inbox source_id' do
+      create(:contact, account: account, phone_number: nil, identifier: '5573999112233')
       stub_full_chat_endpoints
 
       expect do
@@ -166,6 +168,20 @@ RSpec.describe UmblerImport::SingleChatImporter do
           account: account, inbox: inbox, token: token, organization_id: org_id, chat_id: chat_id, dry_run: false
         ).perform
       end.to raise_error(UmblerImport::ChatSelector::ExistingContactError, /already exists/)
+    end
+
+    it 'refuses invalid conversation_status values before making external requests' do
+      expect(UmblerImport::RecordWriter.normalize_conversation_status!(:resolved)).to eq('resolved')
+      expect(UmblerImport::RecordWriter.normalize_conversation_status!(' OPEN ')).to eq('open')
+
+      %w[pending snoozed].push('', 123, false).each do |invalid_status|
+        expect do
+          described_class.new(
+            account: account, inbox: inbox, token: token, organization_id: org_id,
+            chat_id: chat_id, conversation_status: invalid_status, dry_run: true
+          ).perform
+        end.to raise_error(ArgumentError, /Invalid conversation_status.*open, resolved/)
+      end
     end
 
     it 'refuses to import when chat_id does not belong to an explicitly provided channel_name' do
@@ -256,16 +272,16 @@ RSpec.describe UmblerImport::SingleChatImporter do
       }
     end
 
-    def run_full_import(batch_id: 'pilot-batch-001', env: ryze_env)
+    def run_full_import(batch_id: 'pilot-batch-001', env: ryze_env, **extra_options)
       with_modified_env(**env) do
         described_class.new(
           account: account, inbox: inbox, token: token, organization_id: org_id,
-          chat_id: chat_id, batch_id: batch_id, dry_run: false
+          chat_id: chat_id, batch_id: batch_id, dry_run: false, **extra_options
         ).perform
       end
     end
 
-    it 'imports contact, conversation, and labels with Ryze compatibility and zero dispatched events or jobs' do
+    it 'imports contact, conversation, and labels with Ryze parity and zero dispatched events or jobs' do
       create(:webhook, account: account, url: 'https://account-hook.example.test/events')
       clear_enqueued_jobs
       stub_full_chat_endpoints
@@ -285,16 +301,129 @@ RSpec.describe UmblerImport::SingleChatImporter do
       contact_inbox = ContactInbox.find(result.contact_inbox_id)
       conversation = Conversation.find(result.conversation_id)
 
-      expect(contact).to have_attributes(name: 'Maria Turismo', phone_number: phone, contact_type: 'lead')
-      expect(contact.label_list).to contain_exactly('cliente-vip')
-      expect(contact_inbox).to have_attributes(source_id: '5573999112233@s.whatsapp.net')
+      expect(contact).to have_attributes(name: 'Maria Turismo', phone_number: phone, identifier: '5573999112233', contact_type: 'lead')
+      expect(contact_inbox).to have_attributes(source_id: '5573999112233')
+      expect(result).to have_attributes(conversation_status: 'open', contact_labels: ['cliente-vip'])
       expect(conversation).to have_attributes(
-        status: 'resolved', assignee_id: nil, waiting_since: nil,
+        status: 'open', assignee_id: nil, waiting_since: nil,
         created_at: Time.iso8601('2026-02-01T10:00:00Z'),
         last_activity_at: Time.iso8601('2026-02-01T10:20:00Z'),
         first_reply_created_at: Time.iso8601('2026-02-01T10:03:00Z'),
         cached_label_list_array: ['cotação-trancoso']
       )
+    ensure
+      ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'keeps open historical conversations at zero unread across Conversation queries and Psr::CommercialKanbanQuery' do
+      admin = create(:user, account: account, role: :administrator)
+      stub_full_chat_endpoints
+      stub_media_endpoints
+
+      result = run_full_import(batch_id: 'pilot-unread-check')
+      conversation = Conversation.find(result.conversation_id)
+      kanban = Psr::CommercialKanbanQuery.new(account: account, user: admin).call(inbox_id: inbox.id)
+      kanban_row = kanban[:conversations].find { |row| row[:internal_id] == conversation.id }
+
+      expect(conversation.status).to eq('open')
+      expect(conversation.unread_messages.count).to eq(0)
+      expect(conversation.unread_incoming_messages.count).to eq(0)
+      expect(account.conversations.open.with_unread_incoming.where(id: conversation.id)).to be_empty
+      expect(kanban_row).to include(status: 'open', unread_count: 0)
+      expect(UmblerImport::SummaryBuilder.format_import_lines(result, account: account, inbox: inbox).join("\n"))
+        .to include('conversation_status=open')
+    ensure
+      ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'supports explicitly importing with conversation_status: resolved and reports persisted status on idempotent re-runs' do
+      stub_full_chat_endpoints
+      stub_media_endpoints
+
+      result = run_full_import(batch_id: 'pilot-resolved', conversation_status: 'resolved')
+      conversation = Conversation.find(result.conversation_id)
+
+      expect(result.conversation_status).to eq('resolved')
+      expect(conversation.status).to eq('resolved')
+      expect(UmblerImport::SummaryBuilder.format_import_lines(result, account: account, inbox: inbox).join("\n"))
+        .to include('conversation_status=resolved')
+
+      rerun = run_full_import(batch_id: 'pilot-resolved', require_new_contact: false, conversation_status: 'open')
+      expect(rerun.conversation_status).to eq('resolved')
+      expect(conversation.reload.status).to eq('resolved')
+    ensure
+      ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'excludes dormant open historical imports from Conversations::ResolutionJob until a live message arrives' do
+      account.update!(auto_resolve_after: 10, auto_resolve_message: 'Conversa encerrada automaticamente')
+      stub_full_chat_endpoints
+      stub_media_endpoints
+
+      result = run_full_import(batch_id: 'pilot-no-autoresolve')
+      conversation = Conversation.find(result.conversation_id)
+
+      create(:message, account: account, inbox: inbox, conversation: conversation,
+                       message_type: :activity, content: 'Etiqueta adicionada')
+      Conversations::ResolutionJob.perform_now(account: account)
+      expect(conversation.reload.status).to eq('open')
+      expect(conversation.messages.where(message_type: :template)).to be_empty
+
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: conversation.contact,
+                       message_type: :incoming, content: 'Oi ao vivo', created_at: 20.minutes.ago)
+      conversation.update_columns(last_activity_at: 20.minutes.ago) # rubocop:disable Rails/SkipsModelValidations
+
+      Conversations::ResolutionJob.perform_now(account: account)
+      expect(conversation.reload.status).to eq('resolved')
+    ensure
+      ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'excludes dormant open historical imports from PilotAssignmentService and AssignmentService until a live message arrives' do
+      agent = create(:user, account: account, role: :agent)
+      create(:inbox_member, inbox: inbox, user: agent)
+      allow(OnlineStatusTracker).to receive(:get_available_users).and_return({ agent.id.to_s => 'online' })
+
+      stub_full_chat_endpoints
+      stub_media_endpoints
+      result = run_full_import(batch_id: 'pilot-no-autoassign')
+      conversation = Conversation.find(result.conversation_id)
+
+      pilot_env = { PSR_RANDOM_ASSIGNMENT_INBOX_ID: inbox.id.to_s, PSR_RANDOM_ASSIGNMENT_START_AT: '2026-01-01T00:00:00Z' }
+      with_modified_env(**pilot_env) do
+        expect(AutoAssignment::PilotAssignmentService.new(inbox: inbox).perform_bulk_assignment).to eq(0)
+        expect(conversation.reload.assignee_id).to be_nil
+
+        create(:message, account: account, inbox: inbox, conversation: conversation, sender: conversation.contact,
+                         message_type: :incoming, content: 'Chegou mensagem ao vivo')
+        expect(AutoAssignment::PilotAssignmentService.new(inbox: inbox).perform_bulk_assignment).to eq(1)
+        expect(conversation.reload.assignee_id).to eq(agent.id)
+      end
+    ensure
+      ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'excludes dormant open historical imports from Assignment V2 bulk assignment even with recent last_activity_at' do
+      account.enable_features!('assignment_v2')
+      create(:inbox_assignment_policy, inbox: inbox, assignment_policy: create(:assignment_policy, account: account, enabled: true))
+      inbox.reload
+      agent = create(:user, account: account, role: :agent, availability: :online)
+      create(:inbox_member, inbox: inbox, user: agent)
+      allow(OnlineStatusTracker).to receive(:get_available_users).and_return({ agent.id.to_s => 'online' })
+
+      stub_full_chat_endpoints
+      stub_media_endpoints
+      result = run_full_import(batch_id: 'pilot-no-v2-assign')
+      conversation = Conversation.find(result.conversation_id)
+      conversation.update_columns(last_activity_at: 1.hour.ago) # rubocop:disable Rails/SkipsModelValidations
+
+      expect(AutoAssignment::AssignmentService.new(inbox: inbox).perform_bulk_assignment).to eq(0)
+      expect(conversation.reload.assignee_id).to be_nil
+
+      create(:message, account: account, inbox: inbox, conversation: conversation, sender: conversation.contact,
+                       message_type: :incoming, content: 'Mensagem ao vivo V2')
+      expect(AutoAssignment::AssignmentService.new(inbox: inbox).perform_bulk_assignment).to eq(1)
+      expect(conversation.reload.assignee_id).to eq(agent.id)
     ensure
       ActiveStorage::Blob.find_each(&:purge)
     end
@@ -309,10 +438,10 @@ RSpec.describe UmblerImport::SingleChatImporter do
 
       expect(conversation.additional_attributes).to include('umbler_historical_import' => true, 'umbler_import_batch_id' => 'pilot-batch-001')
       expect(conversation.additional_attributes).not_to have_key('whatsapp_jid')
-      expect(conversation.unread_incoming_messages.count).to eq(0)
 
       resolved = Ryze::ConversationResolver.new(inbox: inbox, chat_ids: ['5573999112233@s.whatsapp.net']).resolve
       expect(resolved.contact).to eq(contact)
+      expect(resolved.conversation).to eq(conversation)
 
       with_modified_env(**ryze_env) do
         live = create(
@@ -425,6 +554,27 @@ RSpec.describe UmblerImport::SingleChatImporter do
       expect(enqueued_jobs).to be_empty
     ensure
       ActiveStorage::Blob.find_each(&:purge)
+    end
+
+    it 'converts Contact RecordNotUnique identifier races into ExistingContactError when require_new_contact is true' do
+      stub_full_chat_endpoints
+      stub_media_endpoints
+      allow(Contact).to receive(:insert_all!).and_raise(ActiveRecord::RecordNotUnique, 'uniq_identifier_per_account_contact')
+
+      expect { run_full_import(batch_id: 'pilot-contact-race') }.to raise_error(UmblerImport::ChatSelector::ExistingContactError, /already exists/)
+      expect(account.contacts.count).to eq(0)
+      expect(ActiveStorage::Blob.count).to eq(0)
+    end
+
+    it 're-raises Contact RecordNotUnique when require_new_contact is false and still purges uploaded blobs' do
+      stub_full_chat_endpoints
+      stub_media_endpoints
+      allow(Contact).to receive(:insert_all!).and_raise(ActiveRecord::RecordNotUnique, 'uniq_identifier_per_account_contact')
+
+      expect { run_full_import(batch_id: 'pilot-contact-race-reuse', require_new_contact: false) }
+        .to raise_error(ActiveRecord::RecordNotUnique)
+      expect(account.contacts.count).to eq(0)
+      expect(ActiveStorage::Blob.count).to eq(0)
     end
 
     it 'converts ContactInbox RecordNotUnique races into ExistingContactError and purges uploaded blobs' do

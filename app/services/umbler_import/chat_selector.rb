@@ -155,40 +155,11 @@ class UmblerImport::ChatSelector
   end
 
   def resolve_channel!(channel_name:, channel_id:)
-    channels = @client.channels
-    matches = filter_channels(channels, channel_name: channel_name, channel_id: channel_id)
-    return matches.first if matches.one?
-
-    raise ChatNotFoundError, 'No matching Umbler channel found' if matches.empty?
-
-    raise SelectionError, "Multiple Umbler channels matched (#{matches.size}); specify CHANNEL_ID or exact CHANNEL_NAME"
-  end
-
-  def filter_channels(channels, channel_name:, channel_id:)
-    return channels.select { |ch| ch['id'].to_s == channel_id.to_s.strip } if channel_id.present?
-    return channels if channel_name.blank? && channels.one?
-    raise ArgumentError, 'Specify CHANNEL_NAME or CHANNEL_ID when multiple Umbler channels exist' if channel_name.blank?
-
-    normalized_target = channel_name.to_s.strip.downcase
-    channels.select { |ch| ch['name'].to_s.strip.downcase == normalized_target }
+    UmblerImport::ChannelMatcher.resolve!(@client.channels, channel_name: channel_name, channel_id: channel_id)
   end
 
   def validate_chat_channel!(chat, channel_name:, channel_id:)
-    chat_channel = chat['channel'].is_a?(Hash) ? chat['channel'] : {}
-    check_channel_id!(chat, chat_channel, channel_id) if channel_id.present?
-    check_channel_name!(chat, chat_channel, channel_name) if channel_name.present?
-  end
-
-  def check_channel_id!(chat, chat_channel, channel_id)
-    return if chat_channel['id'].to_s == channel_id.to_s.strip
-
-    raise InvalidChatError, "Umbler chat '#{chat['id']}' does not belong to channel_id '#{channel_id}'"
-  end
-
-  def check_channel_name!(chat, chat_channel, channel_name)
-    return if chat_channel['name'].to_s.strip.casecmp(channel_name.to_s.strip).zero?
-
-    raise InvalidChatError, "Umbler chat '#{chat['id']}' does not belong to channel '#{channel_name}'"
+    UmblerImport::ChannelMatcher.validate_chat!(chat, channel_name: channel_name, channel_id: channel_id)
   end
 
   def validate_direct_chat!(chat)
