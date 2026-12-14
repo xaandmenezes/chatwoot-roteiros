@@ -508,23 +508,11 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   syncPsrPendingTravelDatesSuggestion = (conversationId, suggestion) => {
-    const conversation = this.app.$store.getters?.getConversationById?.(
-      Number(conversationId)
-    );
-    if (!conversation) return;
+    if (typeof this.app.$store.commit !== 'function') return;
 
-    const nextAdditionalAttributes = {
-      ...(conversation.additional_attributes || {}),
-    };
-    if (suggestion) {
-      nextAdditionalAttributes.psr_travel_dates_pending_suggestion = suggestion;
-    } else {
-      delete nextAdditionalAttributes.psr_travel_dates_pending_suggestion;
-    }
-
-    this.app.$store.dispatch('updateConversation', {
-      ...conversation,
-      additional_attributes: nextAdditionalAttributes,
+    this.app.$store.commit('SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION', {
+      conversationId: Number(conversationId),
+      suggestion: suggestion || null,
     });
   };
 

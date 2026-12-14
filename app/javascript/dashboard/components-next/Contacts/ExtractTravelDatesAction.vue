@@ -212,16 +212,11 @@ const clearPendingSuggestionInStore = () => {
   if (currentPending) {
     dismissedPendingKey.value = pendingSuggestionKey(currentPending);
   }
-  if (!conversation || !currentPending || !store?.dispatch) return;
+  if (!conversation || !currentPending || !store?.commit) return;
 
-  const nextAdditionalAttributes = {
-    ...(conversation.additional_attributes || {}),
-  };
-  delete nextAdditionalAttributes.psr_travel_dates_pending_suggestion;
-
-  store.dispatch('updateConversation', {
-    ...conversation,
-    additional_attributes: nextAdditionalAttributes,
+  store.commit('SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION', {
+    conversationId: conversation.id,
+    suggestion: null,
   });
 };
 
