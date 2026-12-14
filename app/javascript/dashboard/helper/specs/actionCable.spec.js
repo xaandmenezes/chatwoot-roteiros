@@ -639,5 +639,60 @@ describe('ActionCableConnector - Copilot Tests', () => {
       });
       expect(mockDispatch).toHaveBeenCalledWith('psrRecap/upsert', recapData);
     });
+
+    it('syncs and clears pending_travel_dates_suggestion on the matching conversation', () => {
+      const conversation = {
+        id: 71,
+        additional_attributes: { tag: 'vip' },
+      };
+      actionCable.app.$store.getters.getConversationById = vi.fn(id =>
+        id === 71 ? conversation : null
+      );
+      const pendingSuggestion = {
+        status: 'suggestion',
+        source: 'auto_suggestion',
+        conflict: false,
+        confidence: 'medium',
+        extracted: { data_de_chegada: '2027-01-10', fim_da_viagem: null },
+      };
+
+      actionCable.onReceived({
+        event: 'psr_recap.updated',
+        data: {
+          account_id: 1,
+          conversation_id: 71,
+          status: 'idle',
+          pending_travel_dates_suggestion: pendingSuggestion,
+        },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith('updateConversation', {
+        id: 71,
+        additional_attributes: {
+          tag: 'vip',
+          psr_travel_dates_pending_suggestion: pendingSuggestion,
+        },
+      });
+
+      conversation.additional_attributes.psr_travel_dates_pending_suggestion =
+        pendingSuggestion;
+
+      actionCable.onReceived({
+        event: 'psr_recap.updated',
+        data: {
+          account_id: 1,
+          conversation_id: 71,
+          status: 'idle',
+          pending_travel_dates_suggestion: null,
+        },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith('updateConversation', {
+        id: 71,
+        additional_attributes: {
+          tag: 'vip',
+        },
+      });
+    });
   });
 });

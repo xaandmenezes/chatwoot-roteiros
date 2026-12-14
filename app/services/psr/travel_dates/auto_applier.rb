@@ -6,7 +6,9 @@ class Psr::TravelDates::AutoApplier
   end
 
   def apply(result)
-    return { status: :skipped } unless applicable?(result)
+    return { status: :skipped } unless eligible_result?(result)
+    return save_medium_suggestion(result) if result[:confidence] == 'medium'
+    return { status: :skipped } unless result[:confidence] == 'high'
     return apply_past_trip_replacement(result) if replacing_past_trip?(result)
     return apply_reschedule(result) if @allow_existing_dates
 
@@ -15,11 +17,24 @@ class Psr::TravelDates::AutoApplier
 
   private
 
-  def applicable?(result)
+  def eligible_result?(result)
     return false unless @contact
     return false if Psr::MessageEligibility.group_conversation?(@conversation)
 
-    high_confidence_dates?(result)
+    extracted_dates_present?(result)
+  end
+
+  def save_medium_suggestion(result)
+    return { status: :skipped } if existing_future_dates? || extracted_dates_past?(result)
+
+    pending = Psr::TravelDates::PendingSuggestionStore.save!(
+      @conversation,
+      extraction: result,
+      update_result: {},
+      source: Psr::TravelDates::PendingSuggestionStore::AUTO_SUGGESTION_SOURCE,
+      conflict: false
+    )
+    { status: :suggested, pending_suggestion: pending }
   end
 
   def apply_past_trip_replacement(result)
@@ -35,7 +50,8 @@ class Psr::TravelDates::AutoApplier
     if applied_status?(update_result)
       Psr::TravelDates::PendingSuggestionStore.clear!(@conversation)
     elsif suggestable_conflict?(update_result)
-      Psr::TravelDates::PendingSuggestionStore.save!(@conversation, extraction: result, update_result: update_result)
+      pending = Psr::TravelDates::PendingSuggestionStore.save!(@conversation, extraction: result, update_result: update_result)
+      return update_result.merge(pending_suggestion: pending)
     end
     update_result
   end
@@ -91,9 +107,7 @@ class Psr::TravelDates::AutoApplier
       (update_result[:status] == :invalid && update_result[:reason] == :incoherent_dates)
   end
 
-  def high_confidence_dates?(result)
-    result.is_a?(Hash) &&
-      result[:confidence] == 'high' &&
-      (result[:data_de_chegada].present? || result[:fim_da_viagem].present?)
+  def extracted_dates_present?(result)
+    result.is_a?(Hash) && (result[:data_de_chegada].present? || result[:fim_da_viagem].present?)
   end
 end

@@ -60,7 +60,7 @@ class Psr::Recap::PromptBuilder
   end
 
   def transcript_section(entries)
-    header = @mode == :incremental ? 'Novas mensagens desde o último Recap:' : 'Mensagens recentes da conversa:'
+    header = @mode == :incremental ? 'Novas mensagens desde o último Recap:' : 'Histórico da conversa (mais antiga para mais recente):'
     formatted = entries.map { |entry| "[#{entry[:created_at]}] #{entry[:sender]}: #{entry[:content]}" }.join("\n")
     "#{header}\n#{formatted}"
   end

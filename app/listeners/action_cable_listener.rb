@@ -164,7 +164,7 @@ class ActionCableListener < BaseListener
     conv, recap = event.data.values_at(:conversation, :recap)
     return unless conv && recap
 
-    broadcast(conv.account, inbox_user_tokens(conv), PSR_RECAP_UPDATED, Psr::Recap::PayloadBuilder.broadcast(conv, recap), conversation: conv)
+    broadcast(conv.account, inbox_user_tokens(conv), PSR_RECAP_UPDATED, Psr::Recap::PayloadBuilder.broadcast_event(event), conversation: conv)
   end
 
   private

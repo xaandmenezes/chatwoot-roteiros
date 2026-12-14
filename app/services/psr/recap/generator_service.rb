@@ -1,8 +1,10 @@
 class Psr::Recap::GeneratorService
   FEATURE = 'recap'.freeze
   TIME_ZONE = 'America/Bahia'.freeze
-  FULL_MESSAGE_LIMIT = 45
-  FULL_MAX_CHARS = 18_000
+  FULL_MESSAGE_LIMIT = 300
+  FULL_MAX_CHARS = 48_000
+  FULL_HEAD_MESSAGE_LIMIT = 20
+  FULL_HEAD_MAX_CHARS = 6_000
   INCREMENTAL_MESSAGE_LIMIT = 30
   INCREMENTAL_MAX_CHARS = 10_000
   MAX_SUMMARY_LENGTH = 500
@@ -20,7 +22,8 @@ class Psr::Recap::GeneratorService
     - Extraia também data_de_chegada e fim_da_viagem em YYYY-MM-DD (America/Bahia) APENAS com dia exato explícito ou calculável.
     - Se citarem só mês ou período vago sem dia (ex.: "em julho", "no carnaval"), retorne "" nas datas.
     - Respeite fim_da_viagem >= data_de_chegada e use as datas mais recentes em remarcações.
-    - Defina dates_confidence ("high", "medium" ou "low"), dates_evidence curta e interests com tags curtas.
+    - Defina dates_confidence como "high" quando as datas preenchidas forem explícitas ou calculáveis (mesmo informando só chegada ou só saída).
+    - Use dates_confidence "medium" apenas para datas inferidas/incertas e "low" sem datas exatas; preencha dates_evidence curta e interests curtas.
   PROMPT
 
   def initialize(conversation:, recap: nil, mode: :full, client: nil)
@@ -44,7 +47,8 @@ class Psr::Recap::GeneratorService
       messages: [{ role: 'user', content: build_user_prompt(entries) }]
     )
 
-    normalize_result(response, latest_message_id: entries.last[:id])
+    latest_message_id = entries.reverse_each.find { |entry| entry[:id].present? }&.dig(:id)
+    normalize_result(response, latest_message_id: latest_message_id)
   end
 
   private
@@ -62,6 +66,9 @@ class Psr::Recap::GeneratorService
       @conversation,
       limit: FULL_MESSAGE_LIMIT,
       max_chars: FULL_MAX_CHARS,
+      preserve_head: true,
+      head_limit: FULL_HEAD_MESSAGE_LIMIT,
+      head_max_chars: FULL_HEAD_MAX_CHARS,
       include_private: false,
       time_zone: TIME_ZONE
     )
