@@ -54,6 +54,111 @@ RSpec.describe UmblerImport::Client do
     end
   end
 
+  describe '#list_chats_page' do
+    let(:since_at) { Time.iso8601('2026-06-14T00:00:00Z') }
+    let(:until_at) { Time.iso8601('2026-12-14T00:00:00Z') }
+
+    it 'uses RelativeStartFromEventUTC and LastMessage in activity mode and exposes max_take' do
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/')
+        .with(
+          query: {
+            'organizationId' => 'org-1', 'ChatState' => 'All', 'Channels.Rule' => 'ContainsAny',
+            'Channels.Values' => 'ch-1', 'ContactTypes' => 'DirectMessage', 'ChatOrderBy' => 'LastMessage',
+            'Order' => 'Desc', 'RelativeStartFromEventUTC' => '2026-06-14T00:00:00Z',
+            'RelativeTakeDirection' => 'TakeAfter', 'Behavior' => 'CountAllAndGetSlice',
+            'Skip' => '0', 'Take' => '250'
+          },
+          headers: auth_headers
+        )
+        .to_return(body: { page: { totalItems: 250, maxTake: 100 }, items: [{ id: 'chat-1' }] }.to_json)
+
+      page = client.list_chats_page(
+        channel_id: 'ch-1', skip: 0, take: 250, filter_mode: 'activity',
+        window: { since_at: since_at, until_at: until_at }
+      )
+
+      expect(page).to eq(items: [{ 'id' => 'chat-1' }], total: 250, max_take: 100)
+    end
+
+    it 'uses DateStartCreatedAtUTC, DateEndCreatedAtUTC, CreatedAtUTC, and Asc order in created mode' do
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/')
+        .with(
+          query: {
+            'organizationId' => 'org-1', 'ChatState' => 'All', 'Channels.Rule' => 'ContainsAny',
+            'Channels.Values' => 'ch-1', 'ContactTypes' => 'DirectMessage', 'ChatOrderBy' => 'CreatedAtUTC',
+            'Order' => 'Asc', 'DateStartCreatedAtUTC' => '2026-06-14T00:00:00Z',
+            'DateEndCreatedAtUTC' => '2026-12-14T00:00:00Z', 'Behavior' => 'CountAllAndGetSlice',
+            'Skip' => '100', 'Take' => '100'
+          },
+          headers: auth_headers
+        )
+        .to_return(body: { page: { totalItems: 101, maxTake: 100 }, items: [{ id: 'chat-101' }] }.to_json)
+
+      page = client.list_chats_page(
+        channel_id: 'ch-1', skip: 100, take: 100, filter_mode: 'created',
+        window: { since_at: since_at, until_at: until_at }
+      )
+
+      expect(page).to eq(items: [{ 'id' => 'chat-101' }], total: 101, max_take: 100)
+    end
+  end
+
+  describe 'retry and rate limiting' do
+    it 'retries HTTP 429 and 5xx with exponential backoff up to max_attempts and respects Retry-After' do
+      slept = []
+      retrying_client = described_class.new(
+        token: 'secret-umbler-token', organization_id: 'org-1',
+        retry_options: { max_attempts: 3, base_delay: 0.5 },
+        transport_options: { sleeper: ->(seconds) { slept << seconds } }
+      )
+
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/chat-retry/')
+        .with(query: { organizationId: 'org-1', includeMessages: '0', includeMetadata: 'false' })
+        .to_return(
+          { status: 429, headers: { 'Retry-After' => '2' }, body: 'rate limited' },
+          { status: 503, body: 'unavailable' },
+          { status: 200, body: { id: 'chat-retry' }.to_json }
+        )
+
+      expect(retrying_client.fetch_chat('chat-retry')['id']).to eq('chat-retry')
+      expect(slept).to eq([2.0, 1.0])
+    end
+
+    it 'raises RateLimitError after exhausting max_attempts on persistent HTTP 429' do
+      slept = []
+      retrying_client = described_class.new(
+        token: 'secret-umbler-token', organization_id: 'org-1',
+        retry_options: { max_attempts: 3, base_delay: 0.25 },
+        transport_options: { sleeper: ->(seconds) { slept << seconds } }
+      )
+
+      req = stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/chat-429/')
+            .with(query: { organizationId: 'org-1', includeMessages: '0', includeMetadata: 'false' })
+            .to_return(status: 429, body: 'still limited')
+
+      expect { retrying_client.fetch_chat('chat-429') }.to raise_error(described_class::RateLimitError, /HTTP 429/)
+      expect(req).to have_been_requested.times(3)
+      expect(slept).to eq([0.25, 0.5])
+    end
+
+    it 'retries transient network timeouts and throttles requests by request_interval_ms' do
+      slept = []
+      throttled_client = described_class.new(
+        token: 'secret-umbler-token', organization_id: 'org-1',
+        request_interval_ms: 120, retry_options: { max_attempts: 2, base_delay: 0.2 },
+        transport_options: { sleeper: ->(seconds) { slept << seconds } }
+      )
+
+      stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/chat-net/')
+        .with(query: { organizationId: 'org-1', includeMessages: '0', includeMetadata: 'false' })
+        .to_timeout.then
+        .to_return(status: 200, body: { id: 'chat-net' }.to_json)
+
+      expect(throttled_client.fetch_chat('chat-net')['id']).to eq('chat-net')
+      expect(slept).to include(0.2)
+    end
+  end
+
   describe '#fetch_chat' do
     it 'fetches chat metadata without messages and rejects unsafe path segments' do
       stub_request(:get, 'https://app-utalk.umbler.com/api/v1/chats/chat-42/')

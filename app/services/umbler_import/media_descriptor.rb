@@ -102,6 +102,7 @@ class UmblerImport::MediaDescriptor
   def self.reason_label(reason, max_media_bytes)
     case reason
     when :exceeds_size_limit then "excede o limite de #{format_size(max_media_bytes)}"
+    when :media_skipped then 'mídia ignorada por configuração (SKIP_MEDIA)'
     when :source_download_failed then 'falha de download registrada no Umbler'
     when :unsafe_url, :invalid_url then 'URL de mídia bloqueada ou inválida'
     when :empty_file then 'arquivo vazio'
