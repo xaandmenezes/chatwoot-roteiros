@@ -10,8 +10,8 @@ class Psr::TravelDates::PendingSuggestionStore
     raw.is_a?(Hash) ? raw : nil
   end
 
-  def self.save!(conversation, extraction:, update_result: {}, **options)
-    payload = build_payload(conversation, extraction: extraction, update_result: update_result, **options)
+  def self.save!(conversation, extraction:, update_result: {}, **)
+    payload = build_payload(conversation, extraction: extraction, update_result: update_result, **)
     with_locked_conversation(conversation) do |locked|
       attrs = (locked.additional_attributes || {}).deep_dup
       attrs[ATTR_KEY] = payload
