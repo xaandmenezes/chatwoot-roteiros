@@ -603,7 +603,8 @@ class Message < ApplicationRecord
   def assign_default_team_on_incoming_message
     return unless should_assign_default_team?
 
-    Conversation.find(conversation_id).with_lock do |locked_conversation|
+    locked_conversation = Conversation.find(conversation_id)
+    locked_conversation.with_lock do
       next if locked_conversation.team_id.present?
 
       locked_conversation.update!(team_id: locked_conversation.inbox.default_team_id)
