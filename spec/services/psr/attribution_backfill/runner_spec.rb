@@ -6,14 +6,20 @@ RSpec.describe Psr::AttributionBackfill::Runner do
   let(:inbox) { channel_api.reload.inbox }
   let(:track_client) { instance_double(Psr::TrackClient, enabled?: true) }
 
-  def create_historical_conversation(created_at:, **opts)
+  def create_historical_conversation(created_at:, **overrides)
+    opts = { custom_attributes: {}, additional_attributes: {}, labels: [] }.merge(overrides)
     contact = create(:contact, account: account, identifier: opts[:identifier])
     contact_inbox = create(:contact_inbox, contact: contact, inbox: inbox, source_id: opts[:identifier] || SecureRandom.hex(6))
     conv = create(
-      :conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox,
-      custom_attributes: opts[:custom_attributes] || {}, additional_attributes: opts[:additional_attributes] || {}
+      :conversation,
+      account: account,
+      inbox: inbox,
+      contact: contact,
+      contact_inbox: contact_inbox,
+      custom_attributes: opts[:custom_attributes],
+      additional_attributes: opts[:additional_attributes]
     )
-    conv.update_labels(opts[:labels]) if opts[:labels]&.any?
+    conv.update_labels(opts[:labels]) if opts[:labels].any?
     attach_historical_message(conv, contact, opts[:inbound_text], created_at) if opts[:inbound_text]
     stamp_conversation_times(conv, created_at, opts[:last_activity_at] || (created_at + 2.hours))
   end

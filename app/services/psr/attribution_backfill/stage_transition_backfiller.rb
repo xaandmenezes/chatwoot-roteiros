@@ -29,7 +29,7 @@ class Psr::AttributionBackfill::StageTransitionBackfiller
 
   def missing_stages(normalized_labels, active_stage_ids)
     existing_ids = active_stage_ids || Set.new
-    @stages.select { |stage| !existing_ids.include?(stage.id) && stage.label_titles.intersect?(normalized_labels) }
+    @stages.select { |stage| existing_ids.exclude?(stage.id) && stage.label_titles.intersect?(normalized_labels) }
   end
 
   def create_missing_transitions!(conversation, missing, normalized_labels)
