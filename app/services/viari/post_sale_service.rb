@@ -40,11 +40,37 @@ class Viari::PostSaleService
   end
 
   def send_manual_message(conversation:, content:, stage_attrs:, private_note: false)
+    claim_conversation!(conversation)
     is_private = ActiveModel::Type::Boolean.new.cast(private_note)
     message = create_outgoing_message(conversation, content, is_private)
     mark_result = is_private ? nil : record_sent_stage(conversation, stage_attrs)
 
-    { message_id: message.id, created_at: message.created_at.iso8601, mark: mark_result }
+    {
+      message_id: message.id,
+      created_at: message.created_at.iso8601,
+      mark: mark_result,
+      team_id: conversation.team_id,
+      team_name: conversation.team&.name
+    }
+  end
+
+  def claim_conversation!(conversation)
+    raise Pundit::NotAuthorizedError unless user_can_access_inbox?(conversation)
+
+    if Conversations::TeamVisibility.enabled?(conversation.inbox)
+      target_team = resolve_post_sale_team(conversation.inbox)
+      if target_team.present? && conversation.team_id != target_team.id
+        conversation.with_lock do
+          conversation.update!(team: target_team) if conversation.team_id != target_team.id
+        end
+      end
+    end
+
+    {
+      conversation_id: conversation.display_id,
+      team_id: conversation.team_id,
+      team_name: conversation.team&.name
+    }
   end
 
   private
@@ -122,5 +148,21 @@ class Viari::PostSaleService
     @account.labels.create!(title: title, color: color, show_on_sidebar: true)
   rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
     nil
+  end
+
+  def user_can_access_inbox?(conversation)
+    Conversations::TeamVisibility.administrator?(@account.id, @user) ||
+      conversation.inbox.inbox_members.exists?(user_id: @user.id)
+  end
+
+  def resolve_post_sale_team(inbox)
+    configured_id = Viari::Settings.new(@account).post_sale_team_id
+    return @account.teams.find_by(id: configured_id) if configured_id.present?
+
+    user_non_default_teams = @user.teams.where(account_id: @account.id).where.not(id: inbox.default_team_id).to_a
+    return user_non_default_teams.first if user_non_default_teams.one?
+
+    manual_teams = @account.teams.where(allow_auto_assign: false).where.not(id: inbox.default_team_id).to_a
+    manual_teams.first if manual_teams.one?
   end
 end

@@ -120,6 +120,7 @@ class ActionCableListener < BaseListener
   end
 
   def team_changed(event)
+    notify_revoked_team_members(event)
     broadcast_to_inbox_members(event, TEAM_CHANGED)
   end
 

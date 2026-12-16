@@ -10,13 +10,52 @@ module ActionCableListener::ConversationBroadcasts
   def notify_previous_assignee(event)
     conversation = event.data.fetch(:conversation)
     previous_id = event.data[:changed_attributes]&.dig('assignee_id', 0)
-    return unless previous_id && Conversations::AssignmentAccess.enabled?(conversation.inbox)
+    return unless previous_id
 
+    if Conversations::AssignmentAccess.enabled?(conversation.inbox)
+      notify_previous_assignment_access_assignee(conversation, previous_id)
+    elsif Conversations::TeamVisibility.enabled?(conversation.inbox)
+      notify_previous_team_visibility_assignee(conversation, previous_id)
+    end
+  end
+
+  def notify_previous_assignment_access_assignee(conversation, previous_id)
     previous = conversation.account.users.find_by(id: previous_id)
     return unless previous && !Conversations::AssignmentAccess.allowed?(conversation, previous)
 
     broadcast(conversation.account, [previous.pubsub_token], 'conversation.access_revoked',
               { conversation_id: conversation.display_id })
+  end
+
+  def notify_previous_team_visibility_assignee(conversation, previous_id)
+    revoked_tokens = Conversations::TeamVisibility.revoked_users(
+      conversation,
+      previous_assignee_id: previous_id
+    ).pluck(:pubsub_token)
+    return if revoked_tokens.blank?
+
+    broadcast(conversation.account, revoked_tokens, 'conversation.access_revoked',
+              { conversation_id: conversation.display_id, soft: true })
+  end
+
+  def notify_revoked_team_members(event)
+    conversation = event.data.fetch(:conversation)
+    return unless Conversations::TeamVisibility.enabled?(conversation.inbox)
+
+    changed = event.data[:changed_attributes] || {}
+    previous_team_id = changed.dig('team_id', 0)
+    previous_assignee_id = changed.dig('assignee_id', 0)
+    return if previous_team_id.blank? && previous_assignee_id.blank?
+
+    revoked_tokens = Conversations::TeamVisibility.revoked_users(
+      conversation,
+      previous_team_id: previous_team_id,
+      previous_assignee_id: previous_assignee_id
+    ).pluck(:pubsub_token)
+    return if revoked_tokens.blank?
+
+    broadcast(conversation.account, revoked_tokens, 'conversation.access_revoked',
+              { conversation_id: conversation.display_id, soft: true })
   end
 
   def broadcast_contact_group_classification_changed(contact)

@@ -100,7 +100,13 @@ class AutoAssignment::AssignmentService
   end
 
   def filter_agents_by_team(agents, conversation)
-    return agents if conversation&.team_id.blank?
+    return agents if conversation.nil?
+
+    if conversation.team_id.blank?
+      return nil if inbox.restrict_visibility_by_team?
+
+      return agents
+    end
 
     team = conversation.team
     return nil if team.blank? || team.allow_auto_assign.blank?
