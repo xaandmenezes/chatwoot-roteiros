@@ -1,7 +1,7 @@
 require 'rails_helper'
 require 'rake'
 
-RSpec.describe Psr::AttributionBackfill::RakeRunner do
+RSpec.describe Psr::AttributionBackfill do
   let!(:account) { create(:account) }
   let!(:channel_api) { create(:channel_api, account: account) }
   let!(:inbox) { channel_api.reload.inbox }
