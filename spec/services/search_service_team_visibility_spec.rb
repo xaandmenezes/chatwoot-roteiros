@@ -9,9 +9,14 @@ RSpec.describe SearchService do
   let(:pos_venda_agent) { create(:user, account: account, role: :agent) }
 
   before do
+    Current.account = account
     [atendimento_agent, pos_venda_agent].each { |agent| create(:inbox_member, inbox: inbox, user: agent) }
     create(:team_member, team: atendimento_team, user: atendimento_agent)
     create(:team_member, team: pos_venda_team, user: pos_venda_agent)
+  end
+
+  after do
+    Current.reset
   end
 
   it 'restricts conversation and message search results to visible teams' do

@@ -60,9 +60,10 @@ class Viari::PostSaleService
     if Conversations::TeamVisibility.enabled?(conversation.inbox)
       target_team = resolve_post_sale_team(conversation.inbox)
       if target_team.present? && conversation.team_id != target_team.id
-        conversation.with_lock do
-          conversation.update!(team: target_team) if conversation.team_id != target_team.id
+        Conversation.find(conversation.id).with_lock do |locked_conversation|
+          locked_conversation.update!(team: target_team) if locked_conversation.team_id != target_team.id
         end
+        conversation.reload
       end
     end
 
