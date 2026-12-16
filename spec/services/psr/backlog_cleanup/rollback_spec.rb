@@ -63,25 +63,23 @@ RSpec.describe Psr::BacklogCleanup::Rollback do
 
   it 'skips conversations reopened, messaged, manually reassigned, given a funnel stage, or with corrupt metadata' do
     reopened = seed_cleaned_conversation(assignee: agent)
-    reopened.update_columns(status: Conversation.statuses.fetch('open')) # rubocop:disable Rails/SkipsModelValidations
-
     messaged = seed_cleaned_conversation(assignee: agent)
+    reassigned = seed_cleaned_conversation(assignee: agent)
+    staged = seed_cleaned_conversation
+    corrupt = seed_cleaned_conversation
+
     cleaned_at = Time.iso8601(messaged.additional_attributes.dig('psr_backlog_cleanup', 'cleaned_at'))
     new_msg = create(:message, account: account, inbox: inbox, conversation: messaged,
                                sender: messaged.contact, message_type: :incoming, private: false, content: 'Oi novamente')
+    other_agent = create(:user, account: account, role: :agent)
+    stage = Psr::FunnelStage.create!(account: account, name: 'Venda', slug: 'venda', role: 'converted', position: 0)
+
     # rubocop:disable Rails/SkipsModelValidations
+    reopened.update_columns(status: Conversation.statuses.fetch('open'))
     new_msg.update_columns(created_at: cleaned_at + 5.seconds)
     messaged.update_columns(status: Conversation.statuses.fetch('resolved'))
-
-    reassigned = seed_cleaned_conversation(assignee: agent)
-    other_agent = create(:user, account: account, role: :agent)
     reassigned.update_columns(assignee_id: other_agent.id)
-
-    stage = Psr::FunnelStage.create!(account: account, name: 'Venda', slug: 'venda', role: 'converted', position: 0)
-    staged = seed_cleaned_conversation
     staged.update_columns(psr_funnel_stage_id: stage.id)
-
-    corrupt = seed_cleaned_conversation
     corrupt.update_columns(additional_attributes: { 'psr_backlog_cleanup_batch_id' => batch_id, 'psr_backlog_cleanup' => { 'batch_id' => batch_id } })
     # rubocop:enable Rails/SkipsModelValidations
 

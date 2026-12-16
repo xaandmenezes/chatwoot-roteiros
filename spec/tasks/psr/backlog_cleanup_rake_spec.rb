@@ -13,9 +13,11 @@ RSpec.describe Psr::BacklogCleanup do
     Rake::Task['psr:rollback_backlog_cleanup'].reenable
   end
 
-  def create_stale_conversation(age_days:, message_type: :outgoing, label: nil)
+  def create_stale_conversation(age_days:, message_type: :outgoing, label: nil, phone: nil)
     ts = (reference_at - age_days.days).change(usec: 0)
-    contact = create(:contact, account: account, name: 'Cliente Confidencial', phone_number: '+5573999887766')
+    @phone_seq = (@phone_seq || 0) + 1
+    phone ||= "+557399988#{format('%04d', @phone_seq)}"
+    contact = create(:contact, account: account, name: 'Cliente Confidencial', phone_number: phone)
     contact.update_labels([label]) if label
     contact_inbox = create(:contact_inbox, contact: contact, inbox: inbox)
     conv = create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox,
@@ -31,8 +33,8 @@ RSpec.describe Psr::BacklogCleanup do
   end
 
   it 'defaults psr:cleanup_backlog to DRY_RUN=true, ignores blank optional ENV vars, and prints PII-free output' do
-    stale = create_stale_conversation(age_days: 10, message_type: :incoming)
-    create_stale_conversation(age_days: 20, message_type: :outgoing, label: 'dez2026')
+    stale = create_stale_conversation(age_days: 10, message_type: :incoming, phone: '+5573999887766')
+    create_stale_conversation(age_days: 20, message_type: :outgoing, label: 'dez2026', phone: '+5573999887767')
     env = {
       ACCOUNT_ID: account.id.to_s, INBOX_ID: inbox.id.to_s, BATCH_ID: 'rake-cleanup-dry',
       REFERENCE_AT: reference_at.iso8601, PROTECT_LABELS: '', AGENT_LAST_OLDER_THAN_DAYS: ''
