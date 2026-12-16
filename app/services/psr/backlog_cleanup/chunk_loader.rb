@@ -32,19 +32,19 @@ class Psr::BacklogCleanup::ChunkLoader
     return {} if max_timestamps.empty?
 
     result = {}
-    rows = latest_message_rows(max_timestamps)
-    rows.each do |conv_id, message_type, created_at|
+    latest_message_rows(max_timestamps).each do |conv_id, message_type, created_at|
+      next unless max_timestamps[conv_id] == created_at
+
       result[conv_id] ||= { message_type: message_type.to_s, created_at: created_at }
     end
     result
   end
 
   def latest_message_rows(max_timestamps)
-    Message.reorder(nil)
-           .where(account_id: @account.id, message_type: CHAT_MESSAGE_TYPES, private: false)
-           .where(%i[conversation_id created_at] => max_timestamps.to_a)
-           .order(conversation_id: :asc, id: :desc)
-           .pluck(:conversation_id, :message_type, :created_at)
+    chat_messages_scope(max_timestamps.keys)
+      .where(created_at: max_timestamps.values.uniq)
+      .order(conversation_id: :asc, id: :desc)
+      .pluck(:conversation_id, :message_type, :created_at)
   end
 
   def chat_messages_scope(conversation_ids)

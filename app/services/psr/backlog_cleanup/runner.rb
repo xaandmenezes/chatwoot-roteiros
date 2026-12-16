@@ -1,6 +1,7 @@
 class Psr::BacklogCleanup::Runner
-  BATCH_ID_ATTR = 'psr_backlog_cleanup_batch_id'.freeze
-  METADATA_ATTR = 'psr_backlog_cleanup'.freeze
+  BATCH_ID_ATTR = Psr::BacklogCleanup::BatchApplier::BATCH_ID_ATTR
+  METADATA_ATTR = Psr::BacklogCleanup::BatchApplier::METADATA_ATTR
+  WRITE_SLICE_SIZE = Psr::BacklogCleanup::BatchApplier::WRITE_SLICE_SIZE
   SAMPLE_DISPLAY_ID_LIMIT = 20
 
   Result = Struct.new(
@@ -19,16 +20,21 @@ class Psr::BacklogCleanup::Runner
 
   def perform
     Psr::BacklogCleanup::Config.validate!(account: @account, inbox: @inbox, config: @config)
-    @reference_date = Psr::BacklogCleanup::Config.reference_date(account: @account, reference_at: @config[:reference_at])
-    @loader = Psr::BacklogCleanup::ChunkLoader.new(account: @account)
-    @classifier = Psr::BacklogCleanup::Classifier.new(inbox: @inbox, config: @config, reference_date: @reference_date)
-    @stats = initial_stats
-
+    prepare_collaborators!
     process_open_conversations!
+    Psr::BacklogCleanup::CacheInvalidator.invalidate!(@account) if !@config[:dry_run] && @stats[:resolved].positive?
     build_result
   end
 
   private
+
+  def prepare_collaborators!
+    @reference_date = Psr::BacklogCleanup::Config.reference_date(account: @account, reference_at: @config[:reference_at])
+    @loader = Psr::BacklogCleanup::ChunkLoader.new(account: @account)
+    @classifier = Psr::BacklogCleanup::Classifier.new(config: @config, reference_date: @reference_date)
+    @applier = Psr::BacklogCleanup::BatchApplier.new(account: @account, inbox: @inbox, config: @config, loader: @loader)
+    @stats = initial_stats
+  end
 
   def initial_stats
     {
@@ -40,7 +46,7 @@ class Psr::BacklogCleanup::Runner
   def process_open_conversations!
     open_conversations_scope.find_in_batches(batch_size: @config[:chunk_size]) do |chunk|
       candidates = classify_chunk(chunk)
-      apply_chunk!(candidates) if !@config[:dry_run] && candidates.any?
+      merge_apply_outcome!(@applier.apply_chunk!(candidates)) if !@config[:dry_run] && candidates.any?
       break if limit_reached?
     end
   end
@@ -48,7 +54,7 @@ class Psr::BacklogCleanup::Runner
   def open_conversations_scope
     @account.conversations
             .where(inbox_id: @inbox.id, status: :open)
-            .includes(:contact, :contact_inbox)
+            .includes(:inbox, :contact, :contact_inbox)
   end
 
   def classify_chunk(chunk)
@@ -76,92 +82,22 @@ class Psr::BacklogCleanup::Runner
 
   def record_resolve_candidate!(conversation, decision, candidates)
     @stats[:eligible] += 1
-    @stats[:unassigned] += 1 if @config[:dry_run] && will_unassign?(conversation)
-    if @stats[:sample_resolved_display_ids].size < SAMPLE_DISPLAY_ID_LIMIT
-      @stats[:sample_resolved_display_ids] << conversation.display_id
+    if @config[:dry_run]
+      @stats[:unassigned] += 1 if @config[:unassign] && conversation.assignee_id.present?
+      record_sample_display_id!(conversation.display_id)
     end
     candidates << [conversation, decision]
   end
 
-  def apply_chunk!(candidates)
-    @applied_at = Time.current.utc
-    candidate_ids = candidates.map { |conversation, _| conversation.id }
-
-    ActiveRecord::Base.transaction do
-      locked_by_id = lock_conversations(candidate_ids)
-      live_max_by_conv = @loader.max_chat_timestamps(locked_by_id.keys)
-      candidates.each { |original, decision| apply_single!(locked_by_id[original.id], original, decision, live_max_by_conv[original.id]) }
-    end
+  def merge_apply_outcome!(outcome)
+    @stats[:resolved] += outcome.resolved
+    @stats[:unassigned] += outcome.unassigned
+    @stats[:skipped_changed_concurrently] += outcome.skipped_changed_concurrently
+    outcome.resolved_display_ids.each { |display_id| record_sample_display_id!(display_id) }
   end
 
-  def lock_conversations(candidate_ids)
-    @account.conversations
-            .where(inbox_id: @inbox.id, id: candidate_ids)
-            .order(:id)
-            .lock
-            .index_by(&:id)
-  end
-
-  def apply_single!(locked, original, decision, live_max_at)
-    if changed_concurrently?(locked, original, decision, live_max_at)
-      @stats[:skipped_changed_concurrently] += 1
-      return
-    end
-
-    updates = build_resolution_updates(locked, decision)
-    # Bypass callbacks so mass backlog cleanup never triggers webhooks, Sidekiq storms, activity spam, or ReportingEvent distortion.
-    locked.update_columns(updates) # rubocop:disable Rails/SkipsModelValidations
-    @stats[:resolved] += 1
-    @stats[:unassigned] += 1 if updates.key?(:assignee_id)
-  end
-
-  def changed_concurrently?(locked, original, decision, live_max_at)
-    return true unless locked&.open?
-    return true if locked.psr_funnel_stage_id.present? || locked.assignee_id != original.assignee_id
-    return true if newer_timestamp?(locked.last_activity_at, original.last_activity_at)
-
-    newer_timestamp?(live_max_at, decision.last_chat_message_at)
-  end
-
-  def newer_timestamp?(current_time, previous_time)
-    return false if current_time.nil?
-    return true if previous_time.nil?
-
-    current_time > previous_time
-  end
-
-  def build_resolution_updates(conversation, decision)
-    unassigning = will_unassign?(conversation)
-    updates = {
-      status: Conversation.statuses.fetch('resolved'),
-      waiting_since: nil,
-      status_changed_at: decision.activity_at || conversation.last_activity_at || @applied_at,
-      additional_attributes: stamped_additional_attributes(conversation, decision, unassigning)
-    }
-    updates[:assignee_id] = nil if unassigning
-    updates
-  end
-
-  def will_unassign?(conversation)
-    @config[:unassign] && conversation.assignee_id.present?
-  end
-
-  def stamped_additional_attributes(conversation, decision, unassigning)
-    attrs = conversation.additional_attributes.is_a?(Hash) ? conversation.additional_attributes.deep_dup : {}
-    attrs[BATCH_ID_ATTR] = @config[:batch_id]
-    attrs[METADATA_ATTR] = cleanup_metadata(conversation, decision, unassigning)
-    attrs
-  end
-
-  def cleanup_metadata(conversation, decision, unassigning)
-    {
-      'batch_id' => @config[:batch_id], 'reason' => decision.reason, 'unassigned' => unassigning,
-      'cleaned_at' => @applied_at.utc.iso8601(6), 'reference_at' => @config[:reference_at].utc.iso8601,
-      'previous_status' => conversation.status, 'previous_assignee_id' => conversation.assignee_id,
-      'previous_waiting_since' => conversation.waiting_since&.utc&.iso8601(6),
-      'previous_status_changed_at' => conversation.status_changed_at&.utc&.iso8601(6),
-      'previous_last_activity_at' => conversation.last_activity_at&.utc&.iso8601(6)
-    }
+  def record_sample_display_id!(display_id)
+    @stats[:sample_resolved_display_ids] << display_id if @stats[:sample_resolved_display_ids].size < SAMPLE_DISPLAY_ID_LIMIT
   end
 
   def limit_reached?

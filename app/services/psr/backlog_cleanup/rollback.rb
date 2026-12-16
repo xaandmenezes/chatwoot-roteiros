@@ -4,6 +4,7 @@ class Psr::BacklogCleanup::Rollback
   BATCH_ID_ATTR = Psr::BacklogCleanup::Runner::BATCH_ID_ATTR
   METADATA_ATTR = Psr::BacklogCleanup::Runner::METADATA_ATTR
   CHUNK_SIZE = Psr::BacklogCleanup::Config::DEFAULT_CHUNK_SIZE
+  WRITE_SLICE_SIZE = Psr::BacklogCleanup::Runner::WRITE_SLICE_SIZE
 
   Result = Struct.new(
     :dry_run, :account_id, :batch_id, :matched, :restored, :reassigned, :skipped_changed_after_cleanup,
@@ -13,7 +14,7 @@ class Psr::BacklogCleanup::Rollback
   def initialize(account:, batch_id:, dry_run: true)
     @account = account
     @batch_id = batch_id.to_s.strip
-    @dry_run = dry_run.is_a?(String) ? dry_run.strip.downcase != 'false' : dry_run != false
+    @dry_run = Psr::BacklogCleanup::Config.parse_boolean!(dry_run, 'dry_run')
   end
 
   def perform
@@ -23,6 +24,7 @@ class Psr::BacklogCleanup::Rollback
     @stats = { matched: 0, restored: 0, reassigned: 0, skipped_changed_after_cleanup: 0 }
 
     process_batch_chunks!
+    Psr::BacklogCleanup::CacheInvalidator.invalidate!(@account) if !@dry_run && @stats[:restored].positive?
     build_result
   end
 
@@ -36,8 +38,12 @@ class Psr::BacklogCleanup::Rollback
   end
 
   def process_batch_chunks!
-    batch_conversations_scope.find_in_batches(batch_size: CHUNK_SIZE) do |chunk|
-      @dry_run ? inspect_chunk!(chunk) : rollback_chunk!(chunk.map(&:id))
+    if @dry_run
+      batch_conversations_scope.find_in_batches(batch_size: CHUNK_SIZE) { |chunk| inspect_chunk!(chunk) }
+    else
+      batch_conversations_scope.select(:id).find_in_batches(batch_size: CHUNK_SIZE) do |chunk|
+        chunk.map(&:id).each_slice(WRITE_SLICE_SIZE) { |slice_ids| rollback_slice!(slice_ids) }
+      end
     end
   end
 
@@ -63,9 +69,9 @@ class Psr::BacklogCleanup::Rollback
     end
   end
 
-  def rollback_chunk!(chunk_ids)
+  def rollback_slice!(slice_ids)
     ActiveRecord::Base.transaction do
-      locked_convs = @account.conversations.where(id: chunk_ids).order(:id).lock.to_a
+      locked_convs = @account.conversations.where(id: slice_ids).order(:id).lock.to_a
       latest_chat_by_conv = @loader.max_chat_timestamps(locked_convs.map(&:id))
       locked_convs.each { |conversation| rollback_single!(conversation, latest_chat_by_conv[conversation.id]) }
     end
@@ -93,9 +99,23 @@ class Psr::BacklogCleanup::Rollback
   end
 
   def changed_after_cleanup?(conversation, meta, latest_chat_at)
-    return true unless conversation.resolved? && meta['batch_id'] == @batch_id
+    return true unless valid_rollback_target?(conversation, meta)
+    return true if triaged_after_cleanup?(conversation, meta)
 
     newer_chat_after_cleanup?(meta, latest_chat_at) || activity_bumped_after_cleanup?(conversation, meta)
+  end
+
+  def valid_rollback_target?(conversation, meta)
+    previous_status = meta['previous_status'].presence || 'open'
+    conversation.resolved? &&
+      meta['batch_id'] == @batch_id &&
+      parse_timestamp(meta['cleaned_at']).present? &&
+      Conversation.statuses.key?(previous_status)
+  end
+
+  def triaged_after_cleanup?(conversation, meta)
+    expected_assignee_id = meta['unassigned'] == true ? nil : parse_optional_int(meta['previous_assignee_id'])
+    conversation.assignee_id != expected_assignee_id || conversation.psr_funnel_stage_id.present?
   end
 
   def newer_chat_after_cleanup?(meta, latest_chat_at)
@@ -124,7 +144,7 @@ class Psr::BacklogCleanup::Rollback
   def restore_assignee_id(meta)
     return unless should_restore_assignee?(meta)
 
-    assignee_id = Integer(meta['previous_assignee_id'].to_s, 10, exception: false)
+    assignee_id = parse_optional_int(meta['previous_assignee_id'])
     assignee_id if assignee_id && @valid_user_ids.include?(assignee_id)
   end
 
@@ -132,6 +152,12 @@ class Psr::BacklogCleanup::Rollback
     return meta['unassigned'] == true if meta.key?('unassigned')
 
     meta['previous_assignee_id'].present?
+  end
+
+  def parse_optional_int(value)
+    return if value.nil?
+
+    Integer(value.to_s, 10, exception: false)
   end
 
   def cleaned_additional_attributes(conversation)

@@ -4,8 +4,7 @@ class Psr::BacklogCleanup::Classifier
 
   Decision = Data.define(:action, :reason, :activity_at, :last_message_type, :last_chat_message_at)
 
-  def initialize(inbox:, config:, reference_date:)
-    @inbox = inbox
+  def initialize(config:, reference_date:)
     @reference_date = reference_date
     @protected_labels = config[:protected_labels].to_set
     @older_than_cutoff = config[:reference_at] - config[:older_than_days].days
@@ -37,8 +36,6 @@ class Psr::BacklogCleanup::Classifier
   end
 
   def group_conversation?(conversation)
-    return true if Ryze::GroupConversations.group?(conversation, inbox_id: @inbox.id)
-
     group_identifiers(conversation).any? { |value| value.is_a?(String) && value.end_with?(GROUP_JID_SUFFIX) }
   end
 
@@ -54,7 +51,11 @@ class Psr::BacklogCleanup::Classifier
   def viari_protected?(conversation, chunk_data)
     return true if chunk_data.viari_contact_ids.include?(conversation.contact_id)
 
-    labels = chunk_data.conversation_labels[conversation.id]
+    viari_prefix?(chunk_data.conversation_labels[conversation.id]) ||
+      viari_prefix?(chunk_data.contact_labels[conversation.contact_id])
+  end
+
+  def viari_prefix?(labels)
     labels.present? && labels.any? { |label| label.start_with?(VIARI_LABEL_PREFIX) }
   end
 

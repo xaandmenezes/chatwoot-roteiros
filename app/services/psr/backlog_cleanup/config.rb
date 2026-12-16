@@ -10,6 +10,8 @@ class Psr::BacklogCleanup::Config
   DEFAULT_TIMEZONE = 'America/Sao_Paulo'.freeze
   BATCH_ID_PATTERN = /\A[a-zA-Z0-9._-]{1,80}\z/
   DISABLED_TOKENS = %w[off none false].freeze
+  TRUE_TOKENS = %w[true 1 yes].freeze
+  FALSE_TOKENS = %w[false 0 no].freeze
 
   ALLOWED_OPTIONS = %i[
     dry_run batch_id older_than_days agent_last_older_than_days
@@ -51,6 +53,16 @@ class Psr::BacklogCleanup::Config
     raise ArgumentError, "Invalid batch_id #{batch_id.inspect}; allowed pattern: #{BATCH_ID_PATTERN.source}"
   end
 
+  def self.parse_boolean!(value, name)
+    return value if [true, false].include?(value)
+
+    token = value.to_s.strip.downcase
+    return true if TRUE_TOKENS.include?(token)
+    return false if FALSE_TOKENS.include?(token)
+
+    raise ArgumentError, "Invalid #{name}: #{value.inspect}; expected true or false"
+  end
+
   def initialize(options)
     unknown_keys = options.keys - ALLOWED_OPTIONS
     raise ArgumentError, "Unknown options: #{unknown_keys.join(', ')}" if unknown_keys.any?
@@ -68,7 +80,7 @@ class Psr::BacklogCleanup::Config
   def window_options(reference_at)
     {
       reference_at: reference_at,
-      older_than_days: parse_non_negative_int!(@options.fetch(:older_than_days, DEFAULT_OLDER_THAN_DAYS), 'older_than_days'),
+      older_than_days: parse_positive_int!(@options.fetch(:older_than_days, DEFAULT_OLDER_THAN_DAYS), 'older_than_days'),
       agent_last_older_than_days: parse_agent_last_days(@options.fetch(:agent_last_older_than_days, DEFAULT_AGENT_LAST_OLDER_THAN_DAYS)),
       protected_labels: parse_protected_labels(@options.key?(:protected_labels) ? @options[:protected_labels] : DEFAULT_PROTECTED_LABELS)
     }
@@ -76,9 +88,9 @@ class Psr::BacklogCleanup::Config
 
   def runtime_options(reference_at)
     {
-      dry_run: parse_boolean(@options.fetch(:dry_run, true)),
+      dry_run: self.class.parse_boolean!(@options.fetch(:dry_run, true), 'dry_run'),
       batch_id: resolve_batch_id(reference_at),
-      unassign: parse_boolean(@options.fetch(:unassign, true)),
+      unassign: self.class.parse_boolean!(@options.fetch(:unassign, true), 'unassign'),
       limit: parse_optional_positive_int!(@options[:limit], 'limit'),
       chunk_size: parse_chunk_size!(@options.fetch(:chunk_size, DEFAULT_CHUNK_SIZE))
     }
@@ -103,7 +115,7 @@ class Psr::BacklogCleanup::Config
   def parse_agent_last_days(value)
     return if value.nil? || disabled_token?(value)
 
-    parse_non_negative_int!(value, 'agent_last_older_than_days')
+    parse_positive_int!(value, 'agent_last_older_than_days')
   end
 
   def parse_protected_labels(value)
@@ -114,41 +126,34 @@ class Psr::BacklogCleanup::Config
   end
 
   def disabled_token?(value)
+    return true if value == false
     return false unless value.is_a?(String) || value.is_a?(Symbol)
 
-    token = value.to_s.strip.downcase
-    token.empty? || DISABLED_TOKENS.include?(token)
-  end
-
-  def parse_boolean(value)
-    return value if [true, false].include?(value)
-
-    value.to_s.strip.downcase != 'false'
+    DISABLED_TOKENS.include?(value.to_s.strip.downcase)
   end
 
   def parse_optional_positive_int!(value, name)
     return if value.blank?
 
-    parsed = Integer(value.to_s.strip, 10)
+    parse_positive_int!(value, name)
+  end
+
+  def parse_positive_int!(value, name)
+    parsed = parse_integer!(value, name)
     raise ArgumentError, "#{name} must be positive" unless parsed.positive?
 
     parsed
-  rescue ArgumentError, TypeError
-    raise ArgumentError, "Invalid #{name}: #{value.inspect}"
   end
 
-  def parse_non_negative_int!(value, name)
-    parsed = Integer(value.to_s.strip, 10)
-    raise ArgumentError, "#{name} must be non-negative" if parsed.negative?
-
-    parsed
+  def parse_integer!(value, name)
+    Integer(value.to_s.strip, 10)
   rescue ArgumentError, TypeError
     raise ArgumentError, "Invalid #{name}: #{value.inspect}"
   end
 
   def parse_chunk_size!(value)
-    parsed = parse_optional_positive_int!(value, 'chunk_size')
-    return parsed if parsed && parsed <= MAX_CHUNK_SIZE
+    parsed = parse_positive_int!(value, 'chunk_size')
+    return parsed if parsed <= MAX_CHUNK_SIZE
 
     raise ArgumentError, "chunk_size must be between 1 and #{MAX_CHUNK_SIZE}"
   end
