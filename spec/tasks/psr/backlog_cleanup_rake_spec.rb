@@ -13,10 +13,8 @@ RSpec.describe Psr::BacklogCleanup do
     Rake::Task['psr:rollback_backlog_cleanup'].reenable
   end
 
-  def create_stale_conversation(age_days:, message_type: :outgoing, label: nil, phone: nil)
+  def create_stale_conversation(age_days:, phone:, message_type: :outgoing, label: nil)
     ts = (reference_at - age_days.days).change(usec: 0)
-    @phone_seq = (@phone_seq || 0) + 1
-    phone ||= "+557399988#{format('%04d', @phone_seq)}"
     contact = create(:contact, account: account, name: 'Cliente Confidencial', phone_number: phone)
     contact.update_labels([label]) if label
     contact_inbox = create(:contact_inbox, contact: contact, inbox: inbox)
@@ -48,8 +46,8 @@ RSpec.describe Psr::BacklogCleanup do
   end
 
   it 'applies cleanup with DRY_RUN=false and defaults rollback to DRY_RUN=true before applying' do
-    stale = create_stale_conversation(age_days: 10, message_type: :incoming)
-    protected_conv = create_stale_conversation(age_days: 20, message_type: :outgoing, label: 'dez2026')
+    stale = create_stale_conversation(age_days: 10, message_type: :incoming, phone: '+5573999887768')
+    protected_conv = create_stale_conversation(age_days: 20, message_type: :outgoing, label: 'dez2026', phone: '+5573999887769')
     env = { DRY_RUN: 'false', BATCH_ID: 'rake-cleanup-01', REFERENCE_AT: reference_at.iso8601 }
 
     apply_out = capture_stdout do
@@ -74,7 +72,7 @@ RSpec.describe Psr::BacklogCleanup do
   end
 
   it 'supports explicit off/none overrides and rejects missing INBOX_ID' do
-    conv = create_stale_conversation(age_days: 5, message_type: :outgoing, label: 'dez2026')
+    conv = create_stale_conversation(age_days: 5, message_type: :outgoing, label: 'dez2026', phone: '+5573999887770')
     env = {
       DRY_RUN: 'false', BATCH_ID: 'rake-cleanup-02', REFERENCE_AT: reference_at.iso8601,
       AGENT_LAST_OLDER_THAN_DAYS: 'off', PROTECT_LABELS: 'none'
