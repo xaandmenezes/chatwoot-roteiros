@@ -466,6 +466,9 @@ pt_BR:
         removed: '%{user_name} removeu a política de SLA %{sla_name}'
         reassigned_no_reply: 'Lead reatribuído de %{previous_assignee} para %{new_assignee} após %{hours}h úteis sem resposta'
         reassigned_inactive: 'Lead reatribuído de %{previous_assignee} para %{new_assignee} por inatividade da responsável'
+      follow_up:
+        migrated_to_post_sale: 'Conversa migrada automaticamente para %{team_name} após %{days} dias sem resposta do cliente'
+        auto_closed_inactive: 'Conversa encerrada automaticamente após %{days} dias sem retorno (dados do contato preservados para campanhas)'
       linear:
         issue_created: 'Problema linear %{issue_id} foi criado por %{user_name}'
         issue_linked: 'Problema linear %{issue_id} foi vinculado por %{user_name}'

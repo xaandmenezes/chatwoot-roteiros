@@ -558,6 +558,9 @@ en:
         removed: '%{user_name} removed SLA policy %{sla_name}'
         reassigned_no_reply: 'Lead reassigned from %{previous_assignee} to %{new_assignee} after %{hours} business hours without response'
         reassigned_inactive: 'Lead reassigned from %{previous_assignee} to %{new_assignee} due to agent inactivity'
+      follow_up:
+        migrated_to_post_sale: 'Conversation migrated automatically to %{team_name} after %{days} days without customer response'
+        auto_closed_inactive: 'Conversation resolved automatically after %{days} days without customer response (contact data preserved for campaigns)'
       auto_translate:
         disabled: '%{user_name} turned off auto-translate for this conversation'
         enabled: '%{user_name} turned on auto-translate for this conversation'

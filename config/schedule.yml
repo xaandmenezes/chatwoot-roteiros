@@ -129,3 +129,9 @@ psr_lead_reassignment_sla_job:
   cron: '*/5 * * * *'
   class: 'Psr::LeadReassignmentSlaJob'
   queue: scheduled_jobs
+
+# Migrate sales leads > 7d without customer response to post-sale and auto-close after 30d.
+psr_stale_lead_lifecycle_job:
+  cron: '15 * * * *'
+  class: 'Psr::StaleLeadLifecycleJob'
+  queue: scheduled_jobs

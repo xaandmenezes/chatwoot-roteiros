@@ -68,7 +68,8 @@ class Viari::FollowUpFunnelService
     opts = {
       min_hours: resolve_min_hours(filters),
       basis: filters[:basis].presence || 'last_activity',
-      direction: filters[:direction].presence || 'all'
+      direction: filters[:direction].presence || 'all',
+      mode: filters[:mode].presence || 'standard'
     }
     convs.filter_map { |conv| serialize_card(conv, last_msgs[conv.id], last_team_msgs[conv.id], opts) }
   end
@@ -85,7 +86,7 @@ class Viari::FollowUpFunnelService
     last_type = last_msg&.message_type&.to_s
     return nil if hours[:ref] < opts[:min_hours] || !matches_direction?(opts[:direction], last_type)
 
-    card_base(conv).merge(card_metrics(last_msg, hours))
+    card_base(conv).merge(card_metrics(last_msg, hours, opts[:mode]))
   end
 
   def compute_hours(conv, last_msg, last_team_msg, basis)
@@ -131,11 +132,14 @@ class Viari::FollowUpFunnelService
     Contacts::PiiVisibility.can_view_phone?(user: @user, account: @account)
   end
 
-  def card_metrics(last_msg, hours)
+  def card_metrics(last_msg, hours, mode = 'standard')
     last_type = last_msg&.message_type&.to_s
+    days_elapsed = (hours[:ref] / 24.0).floor
+    auto_close_days = Psr::StaleLeadLifecycleService.auto_close_days
     {
-      'bucket' => bucket_for_hours(hours[:ref]), 'horasSemAtividade' => hours[:activity],
+      'bucket' => bucket_for_hours(hours[:ref], mode), 'horasSemAtividade' => hours[:activity],
       'horasSemMsgEquipe' => hours[:team], 'horasReferencia' => hours[:ref],
+      'diasParaEncerrar' => [auto_close_days - days_elapsed, 0].max,
       'ultimaMsgTipo' => last_type, 'ultimaMsgConteudo' => last_msg&.content.to_s.truncate(200).presence,
       'aguardandoEquipe' => last_type == 'incoming'
     }
@@ -159,7 +163,14 @@ class Viari::FollowUpFunnelService
     [((Time.current - timestamp) / 3600.0).round(1), 0.0].max
   end
 
-  def bucket_for_hours(hours)
+  def bucket_for_hours(hours, mode = 'standard')
+    if mode == 'inactive_weekly'
+      return 'w1' if hours < 336
+      return 'w2' if hours < 504
+
+      return 'w2_plus'
+    end
+
     return 'h24_48' if hours < 48
     return 'd2_5' if hours < 120
     return 'd5_7' if hours < 168
