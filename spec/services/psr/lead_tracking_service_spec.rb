@@ -11,7 +11,7 @@ RSpec.describe Psr::LeadTrackingService do
     allow(Viari::ShiftService).to receive(:current_shift_metadata).and_return(
       { 'shift_name' => 'Manhã', 'shift_window' => '06:30-14:00', 'shift_attendant_name' => 'Camila Pós-Venda' }
     )
-    allow(Viari::Configuration).to receive(:for).with(account).and_return(instance_double(Viari::Configuration, enabled?: false))
+    allow(Viari::Configuration).to receive(:for).with(account).and_return(nil)
   end
 
   it 'tracks all participating agents and stage transitions with actor and active shift' do

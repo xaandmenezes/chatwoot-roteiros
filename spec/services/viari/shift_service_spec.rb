@@ -5,7 +5,7 @@ RSpec.describe Viari::ShiftService do
   let(:agent) { create(:user, account: account, role: :agent, name: 'Camila Pós-Venda') }
 
   it 'fetches Viari escala_dia and maps the active attendant back to the Chatwoot user' do
-    config = instance_double(Viari::Configuration, enabled?: true)
+    config = instance_double(Viari::Configuration)
     allow(config).to receive(:actor_for).with(agent).and_return('viari-u-1')
     allow(Viari::Configuration).to receive(:for).with(account).and_return(config)
 

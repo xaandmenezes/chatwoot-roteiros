@@ -28,12 +28,11 @@ class Psr::LeadTrackingService
     return [] if user_ids.empty?
 
     users_by_id = @account.users.where(id: user_ids).includes(avatar_attachment: :blob).index_by(&:id)
-    user_ids.filter_map do |uid|
+    participants = user_ids.filter_map do |uid|
       user = users_by_id[uid]
-      next unless user
-
-      build_participant_entry(user, stats[uid], stage_actors[uid])
-    end.sort_by { |entry| entry[:last_touch_at] || '' }.reverse
+      build_participant_entry(user, stats[uid], stage_actors[uid]) if user
+    end
+    participants.sort_by { |entry| entry[:last_touch_at] || '' }.reverse
   end
 
   def build_participant_entry(user, msg_stat, stage_stat)
@@ -64,15 +63,25 @@ class Psr::LeadTrackingService
   end
 
   def stage_actor_stats
-    transitions.each_with_object({}) do |transition, acc|
-      actor_id = transition.metadata&.dig('actor_id')&.to_i
-      next unless actor_id&.positive?
+    transitions.each_with_object({}) { |transition, acc| record_stage_actor(acc, transition) }
+  end
 
-      entry = (acc[actor_id] ||= { stages: [], first_at: transition.entered_at, last_at: transition.entered_at })
-      entry[:stages] << transition.stage.name if transition.stage && entry[:stages].exclude?(transition.stage.name)
-      entry[:first_at] = [entry[:first_at], transition.entered_at].compact.min
-      entry[:last_at] = [entry[:last_at], transition.entered_at].compact.max
-    end
+  def record_stage_actor(acc, transition)
+    actor_id = transition.metadata&.dig('actor_id')&.to_i
+    return unless actor_id&.positive?
+
+    entry = (acc[actor_id] ||= { stages: [], first_at: transition.entered_at, last_at: transition.entered_at })
+    append_stage_name(entry, transition.stage&.name)
+    update_touch_bounds(entry, transition.entered_at)
+  end
+
+  def append_stage_name(entry, stage_name)
+    entry[:stages] << stage_name if stage_name.present? && entry[:stages].exclude?(stage_name)
+  end
+
+  def update_touch_bounds(entry, timestamp)
+    entry[:first_at] = [entry[:first_at], timestamp].compact.min
+    entry[:last_at] = [entry[:last_at], timestamp].compact.max
   end
 
   def build_stage_history

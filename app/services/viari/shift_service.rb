@@ -33,7 +33,7 @@ class Viari::ShiftService
 
   def fetch_current(date: nil, hour: nil, skip_cache: false)
     config = Viari::Configuration.for(@account)
-    return unavailable_response('not_configured') unless config.enabled?
+    return unavailable_response('not_configured') unless config
 
     local_now = Time.current.in_time_zone(TIME_ZONE)
     target_date = date.presence || local_now.strftime('%Y-%m-%d')
@@ -49,19 +49,22 @@ class Viari::ShiftService
 
   def fetch_from_cache_or_viari(config, target_date, target_hour, skip_cache:)
     key = cache_key(target_date, target_hour)
-    unless skip_cache
-      cached = read_cache(key)
-      return cached if cached
-    end
+    cached = skip_cache ? nil : read_cache(key)
+    return cached if cached
 
+    data = fetch_remote_shift(config, target_date, target_hour)
+    write_cache(key, data) if data
+    data
+  end
+
+  def fetch_remote_shift(config, target_date, target_hour)
     actor = resolve_actor(config)
     return nil if actor.blank?
 
     status, result = Viari::Client.new(config, actor).get('escala_dia', { data: target_date, hora: target_hour })
-    return nil unless status < 300 && result['ok'] && result['data'].is_a?(Hash)
+    return result['data'] if status < 300 && result['ok'] && result['data'].is_a?(Hash)
 
-    write_cache(key, result['data'])
-    result['data']
+    nil
   rescue Viari::Client::Unavailable, StandardError
     nil
   end
