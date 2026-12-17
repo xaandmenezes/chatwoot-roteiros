@@ -13,7 +13,7 @@ class RoomChannel < ApplicationCable::Channel
     wake_pilot_assignment
   end
 
-  def update_presence(data = nil)
+  def update_presence(data)
     if agent_idle?(data)
       ::OnlineStatusTracker.mark_idle_offline(@current_account.id, @current_user.id)
       broadcast_presence
