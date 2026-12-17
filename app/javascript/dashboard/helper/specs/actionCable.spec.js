@@ -81,6 +81,35 @@ describe('ActionCableConnector - Copilot Tests', () => {
     }
   });
 
+  it('removes conversation from store without reloading on soft access revocation', () => {
+    const location = { replace: vi.fn(), reload: vi.fn() };
+    vi.stubGlobal('location', location);
+    try {
+      store.$store.state = { route: { params: { conversation_id: '99' } } };
+      actionCable.onReceived({
+        event: 'conversation.access_revoked',
+        data: { account_id: 1, conversation_id: 42, soft: true },
+      });
+      expect(store.$store.commit).toHaveBeenCalledWith(
+        'DELETE_CONVERSATION',
+        42
+      );
+      expect(location.reload).not.toHaveBeenCalled();
+      expect(location.replace).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('upserts conversation on team.changed event', () => {
+    const payload = { id: 77, account_id: 1, meta: { team: { id: 2 } } };
+    actionCable.onReceived({
+      event: 'team.changed',
+      data: payload,
+    });
+    expect(mockDispatch).toHaveBeenCalledWith('updateConversation', payload);
+  });
+
   describe('copilot event handlers', () => {
     it('should register the copilot.message.created event handler', () => {
       expect(Object.keys(actionCable.events)).toContain(

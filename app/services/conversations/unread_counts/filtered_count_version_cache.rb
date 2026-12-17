@@ -1,3 +1,5 @@
+require 'zlib'
+
 class Conversations::UnreadCounts::FilteredCountVersionCache
   attr_reader :account, :user, :store
 
@@ -20,7 +22,7 @@ class Conversations::UnreadCounts::FilteredCountVersionCache
   end
 
   def restricted_inbox?
-    restricted_inbox_id.present?
+    restricted_inbox_id.present? || team_restricted_inbox_ids.any?
   end
 
   private
@@ -32,12 +34,24 @@ class Conversations::UnreadCounts::FilteredCountVersionCache
     @restricted_inbox_id = inbox_id && account.inboxes.exists?(id: inbox_id) ? inbox_id : nil
   end
 
+  def team_restricted_inbox_ids
+    return @team_restricted_inbox_ids if defined?(@team_restricted_inbox_ids)
+
+    @team_restricted_inbox_ids = Conversations::TeamVisibility.restricted_inbox_ids(account).sort
+  end
+
   def account_version
     @account_version ||= begin
       version = store.conversation_version(account.id)
       # A pre-activation snapshot contains broader counts even if the account version is unchanged.
-      restricted_inbox? ? (version << 64) + restricted_inbox_id : version
+      restricted_inbox? ? (version << 64) + restricted_version_suffix : version
     end
+  end
+
+  def restricted_version_suffix
+    return restricted_inbox_id if team_restricted_inbox_ids.empty?
+
+    Zlib.crc32("a:#{restricted_inbox_id}|t:#{team_restricted_inbox_ids.join(',')}")
   end
 
   def built_in_filter_version = @built_in_filter_version ||= store.built_in_filter_version(account_id: account.id, user_id: user.id)

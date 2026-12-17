@@ -24,7 +24,7 @@ class Viari::PostSaleMatcher
 
     convs = @account.conversations
                     .where(contact_id: contact_ids)
-                    .includes(:assignee, :taggings)
+                    .includes(:assignee, :team, :taggings)
                     .order(last_activity_at: :desc)
                     .to_a
 
@@ -109,6 +109,8 @@ class Viari::PostSaleMatcher
       'internalConversationId' => conversation.id,
       'status' => conversation.status.to_s,
       'assigneeName' => conversation.assignee&.name,
+      'teamId' => conversation.team_id,
+      'teamName' => conversation.team&.name,
       'lastActivityAt' => conversation.last_activity_at&.iso8601,
       'labels' => conversation.cached_label_list_array
     }
