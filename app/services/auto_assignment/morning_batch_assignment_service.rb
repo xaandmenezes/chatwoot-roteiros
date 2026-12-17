@@ -1,0 +1,100 @@
+class AutoAssignment::MorningBatchAssignmentService
+  DEFAULT_BATCH_LIMIT = 500
+  ASSIGNED_AT_KEY = 'psr_sla_assigned_at'.freeze
+
+  pattr_initialize [:inbox!]
+
+  def perform(limit: DEFAULT_BATCH_LIMIT, now: Time.current)
+    return 0 unless enabled?
+
+    conversations = waiting_conversations(limit).to_a
+    return 0 if conversations.empty?
+
+    counts_by_agent = open_counts_by_agent
+    assigned_count = 0
+
+    conversations.each do |conversation|
+      agent = next_equitable_agent(conversation, counts_by_agent)
+      next unless agent
+      next unless claim_and_assign(conversation, agent, now)
+
+      counts_by_agent[agent.id] = counts_by_agent.fetch(agent.id, 0) + 1
+      assigned_count += 1
+    end
+
+    assigned_count
+  end
+
+  private
+
+  def enabled?
+    inbox.present? && inbox.enable_auto_assignment?
+  end
+
+  def waiting_conversations(limit)
+    scope = inbox.conversations.unassigned.open
+                 .where(account_id: inbox.account_id, ai_assignee_type: nil)
+                 .without_dormant_umbler_imports
+    scope = exclude_pilot_groups(scope)
+    scope = filter_assignable_teams(scope)
+    scope.reorder(created_at: :asc, id: :asc).limit(limit)
+  end
+
+  def exclude_pilot_groups(scope)
+    groups = Ryze::GroupConversations.scope(inbox.account, inbox_id: inbox.id)
+    scope.where.not(id: groups.select(:id))
+  end
+
+  def filter_assignable_teams(scope)
+    auto_team_ids = inbox.account.teams.where(allow_auto_assign: true).select(:id)
+    scope.where(team_id: auto_team_ids).or(scope.where(team_id: nil))
+  end
+
+  def next_equitable_agent(conversation, counts_by_agent)
+    candidates = eligible_agents_for(conversation)
+    return nil if candidates.empty?
+
+    candidates.min_by { |member| [counts_by_agent.fetch(member.user_id, 0), member.user_id] }&.user
+  end
+
+  def eligible_agents_for(conversation)
+    members = inbox.inbox_members
+                   .joins(user: :account_users)
+                   .where(account_users: { account_id: inbox.account_id, accepts_conversations: true })
+                   .includes(:user)
+
+    team = resolve_target_team(conversation)
+    return members.to_a if team.blank?
+    return [] unless team.allow_auto_assign?
+
+    members.where(user_id: team.members.select(:id)).to_a
+  end
+
+  def resolve_target_team(conversation)
+    return conversation.team if conversation.team_id.present?
+
+    Psr::CommercialSetupService.aligned_teams(inbox.account)[:sales]
+  end
+
+  def open_counts_by_agent
+    inbox.conversations.open
+         .where(account_id: inbox.account_id)
+         .where.not(assignee_id: nil)
+         .group(:assignee_id)
+         .count
+  end
+
+  def claim_and_assign(conversation, agent, now)
+    Conversation.transaction do
+      locked = inbox.conversations.where(id: conversation.id).unassigned.open.lock('FOR UPDATE SKIP LOCKED').first
+      next false unless locked && locked.ai_assignee_type.nil?
+
+      attrs = (locked.additional_attributes || {}).merge(
+        ASSIGNED_AT_KEY => now.iso8601,
+        'psr_sla_assignment_source' => 'morning_batch'
+      )
+      locked.update!(assignee: agent, additional_attributes: attrs)
+      true
+    end
+  end
+end

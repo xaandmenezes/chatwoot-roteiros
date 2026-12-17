@@ -11,6 +11,30 @@ class OnlineStatusTracker
     ::Redis::Alfred.zadd(presence_key(account_id, obj_type), Time.now.to_i, obj_id)
   end
 
+  def self.remove_presence(account_id, obj_type, obj_id)
+    ::Redis::Alfred.zrem(presence_key(account_id, obj_type), obj_id)
+  end
+
+  def self.mark_idle_offline(account_id, user_id)
+    remove_presence(account_id, 'User', user_id)
+    set_status(account_id, user_id, 'offline')
+    ::Redis::Alfred.set(idle_offline_key(account_id, user_id), '1', ex: 24.hours.to_i)
+  end
+
+  def self.restore_from_idle(account_id, user_id)
+    key = idle_offline_key(account_id, user_id)
+    return false unless ::Redis::Alfred.get(key) == '1'
+
+    ::Redis::Alfred.delete(key)
+    availability = AccountUser.find_by(account_id: account_id, user_id: user_id)&.availability || 'online'
+    set_status(account_id, user_id, availability)
+    true
+  end
+
+  def self.idle_offline_key(account_id, user_id)
+    "PSR_IDLE_OFFLINE:#{account_id}:#{user_id}"
+  end
+
   def self.get_presence(account_id, obj_type, obj_id)
     connected_time = ::Redis::Alfred.zscore(presence_key(account_id, obj_type), obj_id)
     duration = obj_type == 'Contact' ? CONTACT_PRESENCE_DURATION : PRESENCE_DURATION

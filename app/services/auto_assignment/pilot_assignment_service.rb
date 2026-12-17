@@ -77,7 +77,18 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   end
 
   def sample_agent(agents)
-    agents.sample&.user
+    return nil if agents.blank?
+
+    counts = open_counts_by_agent
+    agents.min_by { |member| [counts.fetch(member.user_id, 0), member.user_id] }&.user
+  end
+
+  def open_counts_by_agent
+    inbox.conversations.open
+         .where(account_id: inbox.account_id)
+         .where.not(assignee_id: nil)
+         .group(:assignee_id)
+         .count
   end
 
   def unassigned_conversations(limit)

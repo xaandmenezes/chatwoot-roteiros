@@ -13,9 +13,18 @@ class RoomChannel < ApplicationCable::Channel
     wake_pilot_assignment
   end
 
-  def update_presence
+  def update_presence(data = nil)
+    if agent_idle?(data)
+      ::OnlineStatusTracker.mark_idle_offline(@current_account.id, @current_user.id)
+      broadcast_presence
+      return
+    end
+
+    restored = @current_account.present? && @current_user.is_a?(User) &&
+               ::OnlineStatusTracker.restore_from_idle(@current_account.id, @current_user.id)
     update_subscription
     broadcast_presence
+    wake_pilot_assignment if restored
   end
 
   private
@@ -24,6 +33,13 @@ class RoomChannel < ApplicationCable::Channel
     return unless @current_account && @current_user.is_a?(User)
 
     AutoAssignment::PilotAssignmentService.wake_for_user(account_id: @current_account.id, user_id: @current_user.id)
+  end
+
+  def agent_idle?(data)
+    return false unless @current_account.present? && @current_user.is_a?(User)
+
+    idle_seconds = Psr::AgentInactivityPolicy.parse_idle_seconds(data)
+    Psr::AgentInactivityPolicy.idle?(idle_seconds: idle_seconds)
   end
 
   def broadcast_presence
