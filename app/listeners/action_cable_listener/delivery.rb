@@ -11,11 +11,18 @@ module ActionCableListener::Delivery
 
     widget_options = {}
     widget_options = { widget_members: widget_tokens.uniq, widget_data: broadcast_payload(account, widget[:data]) } if widget_tokens.present?
-    if conversation && conversation.inbox_id == Conversations::AssignmentAccess.inbox_id
+    if restricted_conversation?(conversation)
       widget_options[:restricted_conversation_id] = conversation.id
       widget_options[:contact_tokens] = contact_tokens if contact_tokens.present?
     end
     ::ActionCableBroadcastJob.perform_later(tokens.uniq, event_name, broadcast_payload(account, data), **widget_options)
+  end
+
+  def restricted_conversation?(conversation)
+    return false unless conversation
+
+    conversation.inbox_id == Conversations::AssignmentAccess.inbox_id ||
+      Conversations::TeamVisibility.enabled?(conversation.inbox)
   end
 
   def broadcast_payload(account, data)

@@ -11,7 +11,8 @@ class Conversations::PermissionFilterService
   def perform
     return conversations if user_role == 'administrator'
 
-    Conversations::AssignmentAccess.scope(accessible_conversations, user, account)
+    scoped = Conversations::AssignmentAccess.scope(accessible_conversations, user, account)
+    Conversations::TeamVisibility.scope(scoped, user, account)
   end
 
   private

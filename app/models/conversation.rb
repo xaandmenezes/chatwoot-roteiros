@@ -146,6 +146,7 @@ class Conversation < ApplicationRecord
 
   before_save :ensure_snooze_until_reset
   before_save :set_status_changed_at
+  before_create :assign_default_inbox_team
   before_create :determine_conversation_status
   before_create :ensure_waiting_since
   after_create :mark_contact_as_lead
@@ -492,6 +493,13 @@ class Conversation < ApplicationRecord
     return if psr_funnel_stage.account_id == account_id
 
     errors.add(:psr_funnel_stage_id, 'must belong to the same account')
+  end
+
+  def assign_default_inbox_team
+    return if team_id.present? || inbox&.default_team_id.blank?
+    return if Ryze::GroupConversations.group?(self)
+
+    self.team_id = inbox.default_team_id
   end
 
   # creating db triggers
