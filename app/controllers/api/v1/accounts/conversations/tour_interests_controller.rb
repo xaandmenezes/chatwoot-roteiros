@@ -52,13 +52,8 @@ class Api::V1::Accounts::Conversations::TourInterestsController < Api::V1::Accou
   end
 
   def viari_linked?(config)
-    return false unless config && @conversation.contact_id.present?
+    return false unless config && @conversation.contact.present?
 
-    ViariContactLink.exists?(
-      account_id: Current.account.id,
-      contact_id: @conversation.contact_id,
-      tenant_id: config.namespace,
-      status: 'confirmed'
-    )
+    Viari::ContactBinding.new(@conversation.contact, config.binding_scope(config.namespace)).customer_id.present?
   end
 end

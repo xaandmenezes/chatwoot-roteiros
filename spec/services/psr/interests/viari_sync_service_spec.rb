@@ -9,15 +9,14 @@ RSpec.describe Psr::Interests::ViariSyncService do
 
   it 'sends selected tour interests to the linked Viari customer record' do
     config = instance_double(Viari::Configuration, namespace: 'psr-tenant')
+    allow(config).to receive(:binding_scope).with('psr-tenant').and_return('scope-hash-1')
     allow(config).to receive(:actor_for).with(user).and_return('actor-1')
     allow(Viari::Configuration).to receive(:for).with(account).and_return(config)
 
-    ViariContactLink.create!(
-      account: account,
+    Viari::ContactLink.create!(
       contact: contact,
-      tenant_id: 'psr-tenant',
-      viari_customer_id: 'cust-123',
-      status: 'confirmed'
+      integration_scope: 'scope-hash-1',
+      customer_id: 'cust-123'
     )
 
     client = instance_double(Viari::Client)
