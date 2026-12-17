@@ -85,6 +85,14 @@
       "SYNC_SUCCESS": "Tour interests sent to Viari.",
       "SYNC_ERROR": "Could not send interests to Viari.",
       "UPDATE_ERROR": "Could not update tour interests."
+    },
+    "LEAD_TRACKING": {
+      "TITLE": "Attendance & shift tracking",
+      "LOADING": "Loading history...",
+      "ACTIVE_SHIFT": "Active shift: {shift} · {name}",
+      "PARTICIPANTS": "Agents who worked on this lead",
+      "MESSAGES_COUNT": "{count} msgs",
+      "STAGE_HISTORY": "Stage transitions"
     }
   },
   "EDIT_CONTACT": {

@@ -76,10 +76,17 @@ class Psr::StageTransitionRecorder
         stage: stage,
         source: 'label',
         trigger_label: trigger_label,
-        entered_at: occurred_at
+        entered_at: occurred_at,
+        metadata: build_transition_metadata(locked)
       )
       locked.update!(psr_funnel_stage_id: stage.id) if locked.psr_funnel_stage_id.blank?
     end
+  end
+
+  def build_transition_metadata(locked)
+    actor_info = { 'actor_id' => Current.user&.id, 'actor_name' => Current.user&.name }.compact
+    shift_info = Viari::ShiftService.current_shift_metadata(account: locked.account, user: Current.user)
+    actor_info.merge(shift_info)
   end
 
   def close_removed_stages(active_transitions, matched_stages, occurred_at)

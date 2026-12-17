@@ -85,6 +85,14 @@
       "SYNC_SUCCESS": "Interesses enviados para o Viari.",
       "SYNC_ERROR": "Não foi possível enviar interesses para o Viari.",
       "UPDATE_ERROR": "Não foi possível atualizar os interesses de passeios."
+    },
+    "LEAD_TRACKING": {
+      "TITLE": "Rastreabilidade e turnos",
+      "LOADING": "Carregando histórico...",
+      "ACTIVE_SHIFT": "Turno ativo: {shift} · {name}",
+      "PARTICIPANTS": "Colaboradoras que atenderam",
+      "MESSAGES_COUNT": "{count} msgs",
+      "STAGE_HISTORY": "Etapas executadas"
     }
   },
   "EDIT_CONTACT": {
