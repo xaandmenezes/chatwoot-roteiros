@@ -56,6 +56,7 @@ export function useConversationFilterContext() {
   const conversationAttributes = useMapGetter(
     'attributes/getConversationAttributes'
   );
+  const contactAttributes = useMapGetter('attributes/getContactAttributes');
 
   const labels = useMapGetter('labels/getLabels');
   const agents = useMapGetter('agents/getAgents');
@@ -98,13 +99,20 @@ export function useConversationFilterContext() {
   /**
    * @type {import('vue').ComputedRef<FilterType[]>}
    */
-  const customFilterTypes = computed(() =>
-    buildAttributesFilterTypes(
+  const customFilterTypes = computed(() => {
+    const convTypes = buildAttributesFilterTypes(
       conversationAttributes.value,
       getOperatorTypes,
       'conversation'
-    )
-  );
+    );
+    const seenKeys = new Set(convTypes.map(item => item.attributeKey));
+    const contactTypes = buildAttributesFilterTypes(
+      contactAttributes.value,
+      getOperatorTypes,
+      'contact'
+    ).filter(item => !seenKeys.has(item.attributeKey));
+    return [...convTypes, ...contactTypes];
+  });
 
   /**
    * @type {import('vue').ComputedRef<FilterType[]>}

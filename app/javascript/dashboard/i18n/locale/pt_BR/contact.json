@@ -18,6 +18,7 @@
     "INITIATED_AT": "Iniciado em",
     "IP_ADDRESS": "Endereço IP",
     "CREATED_AT_LABEL": "Criado",
+    "RESPONSIBLE_AGENT": "Responsável: {name}",
     "NEW_MESSAGE": "Nova Mensagem",
     "CALL": "Chamada",
     "CALL_INITIATED": "Efetuando chamada…",
@@ -71,6 +72,27 @@
       "DEPARTURE_ONLY": "Saída: {date}",
       "HEADER_ARRIVAL_ONLY": "Cheg. {date}",
       "HEADER_DEPARTURE_ONLY": "Saída {date}"
+    },
+    "TOUR_INTERESTS": {
+      "TITLE": "Interesses de passeios",
+      "EMPTY": "Nenhum passeio de interesse identificado ainda.",
+      "ADD_PLACEHOLDER": "Adicionar passeio de interesse...",
+      "REMOVE": "Remover interesse de passeio",
+      "IMPORT_VIARI": "Importar passeios do catálogo Viari",
+      "SYNC_VIARI": "Enviar interesses para o Viari",
+      "IMPORT_SUCCESS": "{count} passeios importados do catálogo Viari.",
+      "IMPORT_ERROR": "Não foi possível importar passeios do Viari.",
+      "SYNC_SUCCESS": "Interesses enviados para o Viari.",
+      "SYNC_ERROR": "Não foi possível enviar interesses para o Viari.",
+      "UPDATE_ERROR": "Não foi possível atualizar os interesses de passeios."
+    },
+    "LEAD_TRACKING": {
+      "TITLE": "Rastreabilidade e turnos",
+      "LOADING": "Carregando histórico...",
+      "ACTIVE_SHIFT": "Turno ativo: {shift} · {name}",
+      "PARTICIPANTS": "Colaboradoras que atenderam",
+      "MESSAGES_COUNT": "{count} msgs",
+      "STAGE_HISTORY": "Etapas executadas"
     }
   },
   "EDIT_CONTACT": {

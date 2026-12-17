@@ -96,6 +96,10 @@ const currentContact = computed(() =>
   store.getters['contacts/getContact'](props.chat.meta.sender.id)
 );
 
+const assignedAgent = computed(
+  () => props.chat?.meta?.assignee || currentChat.value?.meta?.assignee || null
+);
+
 const contactCustomAttributes = computed(
   () =>
     currentContact.value?.custom_attributes ||
@@ -213,6 +217,26 @@ const copyConversationId = async () => {
           >
             {{ `#${chat.id}` }}
           </button>
+          <span v-if="assignedAgent?.name" class="shrink-0">•</span>
+          <span
+            v-if="assignedAgent?.name"
+            v-tooltip.top="
+              $t('CONTACT_PANEL.RESPONSIBLE_AGENT', {
+                name: assignedAgent.name,
+              })
+            "
+            data-testid="header-assignee-badge"
+            class="inline-flex items-center gap-1 min-w-0 max-w-40 shrink-0 text-label-small text-n-slate-12 font-medium"
+          >
+            <Avatar
+              :name="assignedAgent.name"
+              :src="assignedAgent.thumbnail || assignedAgent.avatar_url"
+              :size="16"
+              rounded-full
+              class="flex-shrink-0"
+            />
+            <span class="truncate">{{ assignedAgent.name }}</span>
+          </span>
           <span v-if="showTravelDates" class="shrink-0">•</span>
           <ContactTravelDates
             v-if="showTravelDates"

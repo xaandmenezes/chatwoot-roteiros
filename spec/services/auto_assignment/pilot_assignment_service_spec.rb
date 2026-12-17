@@ -59,16 +59,13 @@ RSpec.describe AutoAssignment::PilotAssignmentService do
     expect(conversation.reload.assignee).to eq(second_agent)
   end
 
-  it 'draws from all and only eligible online agents and can repeat the same pick' do
+  it 'distributes equally among eligible online agents based on open conversation load' do
     first = create(:conversation, account: account, inbox: inbox)
     second = create(:conversation, account: account, inbox: inbox)
-    eligible = inbox.inbox_members.where(user_id: [first_agent.id, second_agent.id]).to_a
     service = described_class.new(inbox: inbox)
 
-    allow(service).to receive(:sample_agent).and_call_original
-    expect(service).to receive(:sample_agent).with(match_array(eligible)).twice.and_return(eligible.last.user)
     expect(service.perform_bulk_assignment).to eq(2)
-    expect([first.reload.assignee, second.reload.assignee]).to eq([eligible.last.user, eligible.last.user])
+    expect([first.reload.assignee, second.reload.assignee]).to contain_exactly(first_agent, second_agent)
   end
 
   it 'assigns the oldest eligible waiting conversation after agents return, even beyond the native age limit' do

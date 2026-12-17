@@ -34,6 +34,7 @@ class Conversations::FilterService < FilterService
       inbox: :channel,
       ai_assignee: { avatar_attachment: [:blob] }
     )
+    conversations = conversations.left_outer_joins(:contact) if contact_attribute_filter_present?
 
     Conversations::PermissionFilterService.new(
       conversations,
@@ -58,6 +59,14 @@ class Conversations::FilterService < FilterService
     Conversations::SortService.apply(@conversations, @params[:sort_by], stable: @params[:whatsapp_scope].present?).page(current_page)
   end
 
+  def handle_nil_filter(query_hash, current_index)
+    explicit = query_hash['custom_attribute_type'].presence
+    query = custom_attribute_query(query_hash, explicit || 'conversation_attribute', current_index)
+    return query if query.present? || explicit.present?
+
+    custom_attribute_query(query_hash, 'contact_attribute', current_index)
+  end
+
   private
 
   # The planner hint only pays off when the label condition positively narrows the
@@ -68,5 +77,15 @@ class Conversations::FilterService < FilterService
     return false if payload.any? { |query_hash| query_hash[:query_operator].to_s.casecmp('or').zero? }
 
     payload.any? { |query_hash| query_hash[:attribute_key] == 'labels' && query_hash[:filter_operator] == 'equal_to' }
+  end
+
+  def contact_attribute_filter_present?
+    payload = @params[:payload].to_a
+    return false if payload.empty?
+
+    contact_keys = @account.custom_attribute_definitions.where(attribute_model: :contact_attribute).pluck(:attribute_key).to_set
+    payload.any? do |query_hash|
+      query_hash[:custom_attribute_type] == 'contact_attribute' || contact_keys.include?(query_hash[:attribute_key].to_s)
+    end
   end
 end

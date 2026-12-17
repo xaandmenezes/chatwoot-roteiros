@@ -1,4 +1,5 @@
 import { createConsumer } from '@rails/actioncable';
+import UserActivityTracker from './userActivityTracker';
 
 const PRESENCE_INTERVAL = 20000;
 const RECONNECT_INTERVAL = 1000;
@@ -10,10 +11,17 @@ class BaseActionCableConnector {
     app,
     pubsubToken,
     websocketHost = '',
-    presenceInterval = PRESENCE_INTERVAL
+    presenceInterval = PRESENCE_INTERVAL,
+    { trackActivity = false } = {}
   ) {
     const websocketURL = websocketHost ? `${websocketHost}/cable` : undefined;
 
+    this.activityTracker = trackActivity ? new UserActivityTracker() : null;
+    if (this.activityTracker) {
+      this.activityTracker.start();
+    }
+
+    const connector = this;
     this.consumer = createConsumer(websocketURL);
     this.subscription = this.consumer.subscriptions.create(
       {
@@ -24,7 +32,13 @@ class BaseActionCableConnector {
       },
       {
         updatePresence() {
-          this.perform('update_presence');
+          if (connector.activityTracker) {
+            this.perform('update_presence', {
+              idle_seconds: connector.activityTracker.idleSeconds(),
+            });
+          } else {
+            this.perform('update_presence');
+          }
         },
         received: this.onReceived,
         disconnected: () => {
@@ -81,6 +95,9 @@ class BaseActionCableConnector {
   onDisconnected = () => {};
 
   disconnect() {
+    if (this.activityTracker) {
+      this.activityTracker.stop();
+    }
     this.consumer.disconnect();
   }
 

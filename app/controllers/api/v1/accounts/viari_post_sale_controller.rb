@@ -10,6 +10,15 @@ class Api::V1::Accounts::ViariPostSaleController < Api::V1::Accounts::BaseContro
     render json: result, status: status
   end
 
+  def shift
+    data = Viari::ShiftService.new(account: Current.account, user: Current.user).fetch_current(
+      date: params[:data],
+      hour: params[:hora],
+      skip_cache: ActiveModel::Type::Boolean.new.cast(params[:refresh])
+    )
+    render json: { ok: true, data: data }, status: :ok
+  end
+
   def sync_labels
     status, result = @service.fetch_funnel(data_base: params[:data], sync_labels: true)
     render json: result, status: status

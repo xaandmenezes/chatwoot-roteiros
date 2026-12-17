@@ -34,6 +34,27 @@ const BUCKETS = [
   },
 ];
 
+const INACTIVE_WEEKLY_BUCKETS = [
+  {
+    id: 'w1',
+    title: '1 semana',
+    subtitle: '7 a 14 dias sem retorno',
+    accent: 'border-t-amber-500',
+  },
+  {
+    id: 'w2',
+    title: '2 semanas',
+    subtitle: '14 a 21 dias sem retorno',
+    accent: 'border-t-orange-500',
+  },
+  {
+    id: 'w2_plus',
+    title: '+2 semanas',
+    subtitle: '21 a 30 dias (pré-encerramento)',
+    accent: 'border-t-rose-500',
+  },
+];
+
 const TEMPLATES = [
   {
     id: 'followup_orcamento',
@@ -79,6 +100,7 @@ const meta = ref({
 });
 
 const viewMode = ref('kanban');
+const funnelMode = ref('standard');
 const bucketFocus = ref('todos');
 const filtersExpanded = ref(false);
 const searchQuery = ref('');
@@ -164,6 +186,7 @@ const fetchFunnel = async () => {
       status: statusFilter.value,
       basis: basisFilter.value,
       direction: directionFilter.value,
+      mode: funnelMode.value,
       min_hours:
         minHoursFilter.value !== '' && minHoursFilter.value !== null
           ? minHoursFilter.value
@@ -346,15 +369,41 @@ const filteredCards = computed(() => {
   });
 });
 
+const activeBuckets = computed(() =>
+  funnelMode.value === 'inactive_weekly' ? INACTIVE_WEEKLY_BUCKETS : BUCKETS
+);
+
+const switchFunnelMode = async nextMode => {
+  if (funnelMode.value === nextMode) return;
+  funnelMode.value = nextMode;
+  bucketFocus.value = 'todos';
+  if (nextMode === 'inactive_weekly') {
+    activePresetId.value = 'inactive_7d';
+    statusFilter.value = 'open';
+    basisFilter.value = 'last_activity';
+    minHoursFilter.value = 168;
+    const postSale = (meta.value.teams || []).find(team =>
+      String(team.name || '')
+        .toLowerCase()
+        .includes('pós')
+    );
+    if (postSale) teamFilter.value = String(postSale.id);
+  } else {
+    teamFilter.value = '';
+    minHoursFilter.value = 24;
+  }
+  await fetchFunnel();
+};
+
 const visibleBuckets = computed(() =>
   bucketFocus.value === 'todos'
-    ? BUCKETS
-    : BUCKETS.filter(b => b.id === bucketFocus.value)
+    ? activeBuckets.value
+    : activeBuckets.value.filter(b => b.id === bucketFocus.value)
 );
 
 const bucketCounts = computed(() => {
   const map = {};
-  BUCKETS.forEach(b => {
+  activeBuckets.value.forEach(b => {
     map[b.id] = filteredCards.value.filter(c => c.bucket === b.id).length;
   });
   return map;
@@ -546,6 +595,35 @@ onMounted(async () => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <div
+          class="h-9 inline-flex items-center rounded-lg border border-n-weak bg-n-solid-2 p-0.5"
+        >
+          <button
+            type="button"
+            class="h-full px-3 rounded-md text-xs font-medium"
+            :class="
+              funnelMode === 'standard'
+                ? 'bg-n-brand text-white'
+                : 'text-n-slate-11'
+            "
+            @click="switchFunnelMode('standard')"
+          >
+            Follow-Up (até 7d)
+          </button>
+          <button
+            type="button"
+            class="h-full px-3 rounded-md text-xs font-medium"
+            :class="
+              funnelMode === 'inactive_weekly'
+                ? 'bg-n-brand text-white'
+                : 'text-n-slate-11'
+            "
+            @click="switchFunnelMode('inactive_weekly')"
+          >
+            Inativos Pós-Venda (+7d)
+          </button>
+        </div>
+
         <button
           type="button"
           :disabled="loading"
@@ -672,7 +750,7 @@ onMounted(async () => {
       <div class="flex flex-wrap items-center gap-2">
         <div class="flex items-center gap-1.5 overflow-x-auto flex-1 min-w-0">
           <button
-            v-for="b in BUCKETS"
+            v-for="b in activeBuckets"
             :key="b.id"
             type="button"
             class="shrink-0 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-n-weak bg-n-solid-2 border-t-2 text-xs transition"

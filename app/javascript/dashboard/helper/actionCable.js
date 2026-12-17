@@ -31,7 +31,7 @@ const getFilteredUnreadCountsRefreshRetryDelay = () =>
 class ActionCableConnector extends BaseActionCableConnector {
   constructor(app, pubsubToken) {
     const { websocketURL = '' } = window.chatwootConfig || {};
-    super(app, pubsubToken, websocketURL);
+    super(app, pubsubToken, websocketURL, undefined, { trackActivity: true });
     this.CancelTyping = [];
     this.pendingHandoffAlerts = new Map();
     this.lastUnreadCountsFetchAt = null;
