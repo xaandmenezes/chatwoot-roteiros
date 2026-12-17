@@ -38,7 +38,7 @@ class Psr::Interests::CatalogService
 
     def import_from_viari!(account:, user:)
       config = Viari::Configuration.for(account)
-      raise Viari::Client::Unavailable, 'Viari integration not configured' unless config.enabled?
+      raise Viari::Client::Unavailable, 'Viari integration not configured' unless config
 
       actor = config.actor_for(user)
       status, result = Viari::Client.new(config, actor).get('catalogo')

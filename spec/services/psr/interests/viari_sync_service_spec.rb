@@ -8,7 +8,7 @@ RSpec.describe Psr::Interests::ViariSyncService do
   let(:conversation) { create(:conversation, account: account, inbox: inbox, contact: contact) }
 
   it 'sends selected tour interests to the linked Viari customer record' do
-    config = instance_double(Viari::Configuration, enabled?: true, namespace: 'psr-tenant')
+    config = instance_double(Viari::Configuration, namespace: 'psr-tenant')
     allow(config).to receive(:actor_for).with(user).and_return('actor-1')
     allow(Viari::Configuration).to receive(:for).with(account).and_return(config)
 

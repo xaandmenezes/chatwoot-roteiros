@@ -46,13 +46,13 @@ class Api::V1::Accounts::Conversations::TourInterestsController < Api::V1::Accou
     {
       tags: applier.current_interest_tags(catalog),
       catalog: catalog,
-      viari_configured: config.enabled?,
+      viari_configured: config.present?,
       viari_linked: viari_linked?(config)
     }
   end
 
   def viari_linked?(config)
-    return false unless config.enabled? && @conversation.contact_id.present?
+    return false unless config && @conversation.contact_id.present?
 
     ViariContactLink.exists?(
       account_id: Current.account.id,

@@ -11,7 +11,7 @@ RSpec.describe Psr::Interests::CatalogService do
   end
 
   it 'imports active products from Viari catalog and creates account labels' do
-    config = instance_double(Viari::Configuration, enabled?: true)
+    config = instance_double(Viari::Configuration)
     allow(config).to receive(:actor_for).with(user).and_return('actor-1')
     allow(Viari::Configuration).to receive(:for).with(account).and_return(config)
 

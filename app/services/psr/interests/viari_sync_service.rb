@@ -10,7 +10,7 @@ class Psr::Interests::ViariSyncService
 
   def sync(tags: nil)
     config = Viari::Configuration.for(@account)
-    return { synced: false, reason: 'viari_not_configured' } unless config.enabled?
+    return { synced: false, reason: 'viari_not_configured' } unless config
 
     link = find_confirmed_link(config)
     return { synced: false, reason: 'customer_not_linked' } unless link
