@@ -52,8 +52,9 @@ class Psr::StaleLeadLifecycleService
   private
 
   def resolve_post_sale_team(aligned_post_sale)
-    configured_id = Viari::Settings.new(@account).post_sale_team_id
-    return @account.teams.find_by(id: configured_id) || aligned_post_sale if configured_id.present?
+    raw = Viari::Settings.new(@account).entry&.dig('post_sale_team_id')
+    configured_id = Integer(raw.to_s, 10, exception: false)
+    return @account.teams.find_by(id: configured_id) || aligned_post_sale if configured_id&.positive?
 
     aligned_post_sale
   end
