@@ -118,7 +118,7 @@ class Psr::StaleLeadLifecycleService
   end
 
   def recent_customer_reply?(conversation, cutoff)
-    conversation.messages.incoming.where(private: false).where(created_at: cutoff..).exists?
+    conversation.messages.incoming.where(private: false).exists?(created_at: cutoff..)
   end
 
   def migrate_conversation!(conversation, post_sale_team)
@@ -132,8 +132,15 @@ class Psr::StaleLeadLifecycleService
       conversation.update_labels(labels)
       updated = true
     end
-    record_activity(conversation, 'conversations.activity.follow_up.migrated_to_post_sale', team_name: post_sale_team.name, days: @migration_days) if updated
-    updated
+    return false unless updated
+
+    record_activity(
+      conversation,
+      'conversations.activity.follow_up.migrated_to_post_sale',
+      team_name: post_sale_team.name,
+      days: @migration_days
+    )
+    true
   end
 
   def close_conversation!(conversation)
