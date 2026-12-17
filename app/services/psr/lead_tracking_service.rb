@@ -54,6 +54,7 @@ class Psr::LeadTrackingService
     rows = @conversation.messages.outgoing
                         .where(sender_type: 'User')
                         .where.not(sender_id: nil)
+                        .reorder(nil)
                         .group(:sender_id)
                         .pluck(:sender_id, Arel.sql('COUNT(*)'), Arel.sql('MIN(created_at)'), Arel.sql('MAX(created_at)'))
 
