@@ -109,8 +109,7 @@ class Psr::LeadReassignmentSlaService
 
     conversation.messages.outgoing
                 .where(private: false, sender_type: 'User', sender_id: conversation.assignee_id)
-                .where(created_at: reference_time..)
-                .exists?
+                .exists?(created_at: reference_time..)
   end
 
   def select_replacement(conversation, online_members, counts_by_agent)
