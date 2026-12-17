@@ -12,7 +12,7 @@ class OnlineStatusTracker
   end
 
   def self.remove_presence(account_id, obj_type, obj_id)
-    ::Redis::Alfred.zrem(presence_key(account_id, obj_type), obj_id)
+    ::Redis::Alfred.with { |conn| conn.zrem(presence_key(account_id, obj_type), obj_id) }
   end
 
   def self.mark_idle_offline(account_id, user_id)
