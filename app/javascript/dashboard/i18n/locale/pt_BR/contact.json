@@ -71,6 +71,14 @@
       "DEPARTURE_ONLY": "Saída: {date}",
       "HEADER_ARRIVAL_ONLY": "Cheg. {date}",
       "HEADER_DEPARTURE_ONLY": "Saída {date}"
+    },
+    "LEAD_TRACKING": {
+      "TITLE": "Rastreabilidade e turnos",
+      "LOADING": "Carregando histórico...",
+      "ACTIVE_SHIFT": "Turno ativo: {shift} · {name}",
+      "PARTICIPANTS": "Colaboradoras que atenderam",
+      "MESSAGES_COUNT": "{count} msgs",
+      "STAGE_HISTORY": "Etapas executadas"
     }
   },
   "EDIT_CONTACT": {

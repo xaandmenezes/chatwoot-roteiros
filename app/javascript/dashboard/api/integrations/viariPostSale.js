@@ -11,6 +11,11 @@ class ViariPostSaleAPI extends ApiClient {
     return data.data;
   }
 
+  async getShift(params = {}) {
+    const { data } = await axios.get(`${this.url}/shift`, { params });
+    return data.data;
+  }
+
   async syncLabels(params = {}) {
     const { data } = await axios.post(`${this.url}/sync_labels`, params);
     return data.data;

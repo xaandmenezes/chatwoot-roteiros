@@ -131,6 +131,7 @@ const STATUS_TEXT = {
 
 const loading = ref(false);
 const syncingLabels = ref(false);
+const shiftInfo = ref(null);
 const errorMessage = ref('');
 const toastMessage = ref('');
 
@@ -516,8 +517,18 @@ const clearFilters = () => {
   minHoursInput.value = '';
 };
 
+const loadShift = async (customDate = null) => {
+  try {
+    const params = customDate ? { data: customDate } : {};
+    shiftInfo.value = await ViariPostSaleAPI.getShift(params);
+  } catch {
+    shiftInfo.value = null;
+  }
+};
+
 onMounted(() => {
   loadFunnel();
+  loadShift();
 });
 </script>
 
@@ -534,6 +545,16 @@ onMounted(() => {
         </h1>
         <span class="text-xs text-n-slate-10 whitespace-nowrap">
           {{ filteredCards.length }} de {{ cards.length }}
+        </span>
+        <span
+          v-if="shiftInfo?.available && shiftInfo?.plantonista_atual"
+          data-testid="viari-active-shift-badge"
+          class="inline-flex items-center gap-1.5 rounded-full bg-n-teal-3 px-2.5 py-0.5 text-xs font-medium text-n-teal-11 whitespace-nowrap"
+        >
+          <span class="i-lucide-clock size-3" />
+          {{
+            `Turno: ${shiftInfo.plantonista_atual.turno_nome || 'Escala'} (${shiftInfo.plantonista_atual.hora_inicio || ''}–${shiftInfo.plantonista_atual.hora_fim || ''}) · ${shiftInfo.plantonista_atual.chatwoot_agent_name || shiftInfo.plantonista_atual.nome}`
+          }}
         </span>
       </div>
 

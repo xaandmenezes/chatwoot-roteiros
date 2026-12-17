@@ -79,6 +79,7 @@ class Psr::ConversationStageService
   def build_metadata(metadata)
     base = metadata.is_a?(Hash) ? metadata.deep_stringify_keys : {}
     actor_info = { 'actor_id' => @actor&.id, 'actor_name' => @actor&.name }.compact
-    base.merge(actor_info)
+    shift_info = Viari::ShiftService.current_shift_metadata(account: @conversation.account, user: @actor)
+    base.merge(actor_info).merge(shift_info)
   end
 end

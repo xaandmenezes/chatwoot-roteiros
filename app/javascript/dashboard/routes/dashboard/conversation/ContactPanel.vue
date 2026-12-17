@@ -29,6 +29,7 @@ import StripeCustomer from 'dashboard/components/widgets/conversation/StripeCust
 import ScheduledMessagesPanel from 'dashboard/components/widgets/conversation/ScheduledMessages/ScheduledMessagesPanel.vue';
 import SalesTasksPanel from 'dashboard/components/widgets/conversation/SalesTasks/SalesTasksPanel.vue';
 import PsrConversationRecapCard from 'dashboard/components-next/Conversation/PsrConversationRecapCard.vue';
+import LeadTrackingPanel from 'dashboard/components-next/Conversation/LeadTrackingPanel.vue';
 
 const props = defineProps({
   conversationId: {
@@ -220,6 +221,7 @@ onMounted(() => {
       :conversation-id="conversationId"
       :contact="contact"
     />
+    <LeadTrackingPanel :conversation-id="conversationId" />
     <div class="px-2 pb-8 list-group">
       <Draggable
         :list="conversationSidebarItems"
