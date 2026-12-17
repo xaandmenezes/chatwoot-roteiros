@@ -29,8 +29,19 @@ class ActionCableBroadcastJob < ApplicationJob
     return [] unless conversation
 
     # A transfer may commit between enqueue and delivery.
-    recipients = Conversations::AssignmentRecipients.users(conversation).where(pubsub_token: members).pluck(:pubsub_token)
+    recipients_relation = restricted_recipients_for(conversation)
+    return members unless recipients_relation
+
+    recipients = recipients_relation.where(pubsub_token: members).pluck(:pubsub_token)
     members & (recipients + audiences.fetch(:contact_tokens, []))
+  end
+
+  def restricted_recipients_for(conversation)
+    if Conversations::AssignmentAccess.enabled?(conversation.inbox_id)
+      Conversations::AssignmentRecipients.users(conversation)
+    elsif Conversations::TeamVisibility.enabled?(conversation.inbox)
+      Conversations::TeamVisibility.recipients(conversation)
+    end
   end
 
   # Ensures that only the latest available data is sent to prevent UI issues

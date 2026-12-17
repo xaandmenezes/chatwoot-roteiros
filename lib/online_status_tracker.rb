@@ -1,6 +1,14 @@
 class OnlineStatusTracker
+  DEFAULT_PRESENCE_DURATION = 3600
+
+  def self.presence_duration
+    configured = Integer(ENV.fetch('PRESENCE_DURATION', nil).to_s, 10, exception: false)
+    seconds = configured&.positive? ? configured : DEFAULT_PRESENCE_DURATION
+    seconds.seconds
+  end
+
   # NOTE: You can customise the environment variable to keep your agents/contacts as online for longer
-  PRESENCE_DURATION = ENV.fetch('PRESENCE_DURATION', 20).to_i.seconds
+  PRESENCE_DURATION = presence_duration
   # Widget pings every 60s, so contacts need a longer presence window
   CONTACT_PRESENCE_DURATION = ENV.fetch('CONTACT_PRESENCE_DURATION', 90).to_i.seconds
 
@@ -37,7 +45,7 @@ class OnlineStatusTracker
 
   def self.get_presence(account_id, obj_type, obj_id)
     connected_time = ::Redis::Alfred.zscore(presence_key(account_id, obj_type), obj_id)
-    duration = obj_type == 'Contact' ? CONTACT_PRESENCE_DURATION : PRESENCE_DURATION
+    duration = obj_type == 'Contact' ? CONTACT_PRESENCE_DURATION : presence_duration
     connected_time && connected_time > (Time.zone.now - duration).to_i
   end
 
@@ -94,7 +102,7 @@ class OnlineStatusTracker
   end
 
   def self.get_available_user_ids(account_id)
-    range_start = (Time.zone.now - PRESENCE_DURATION).to_i
+    range_start = (Time.zone.now - presence_duration).to_i
     user_ids = ::Redis::Alfred.zrangebyscore(presence_key(account_id, 'User'), range_start, '+inf')
     # since we are dealing with redis items as string, casting to string
     user_ids += AccountUser.where(account_id: account_id, auto_offline: false).pluck(:user_id).map(&:to_s)

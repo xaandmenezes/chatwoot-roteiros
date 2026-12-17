@@ -3,14 +3,19 @@ module Enterprise::Conversations::PermissionFilterService
     return super unless user_has_custom_role?
 
     legacy_scope = filter_by_permissions(permissions)
+    scoped = apply_assignment_access_scope(legacy_scope)
+    Conversations::TeamVisibility.scope(scoped, user, account)
+  end
+
+  private
+
+  def apply_assignment_access_scope(legacy_scope)
     inbox_id = Conversations::AssignmentAccess.inbox_id
     return legacy_scope unless inbox_id
 
     visible_pilot = Conversations::AssignmentAccess.visible_pilot(account, user)
     conversations.where(id: legacy_scope.where.not(inbox_id: inbox_id).reselect(:id)).or(conversations.where(id: visible_pilot.select(:id)))
   end
-
-  private
 
   def user_has_custom_role?
     user_role == 'agent' && account_user&.custom_role_id.present?

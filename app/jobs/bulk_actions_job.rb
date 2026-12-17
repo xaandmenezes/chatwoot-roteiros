@@ -27,6 +27,8 @@ class BulkActionsJob < ApplicationJob
     records.each do |conversation|
       if Conversations::AssignmentAccess.enabled?(conversation.inbox_id)
         update_restricted_conversation(conversation, params)
+      elsif Conversations::TeamVisibility.enabled?(conversation.inbox)
+        update_team_restricted_conversation(conversation, params)
       else
         update_conversation(conversation, params)
       end
@@ -36,8 +38,18 @@ class BulkActionsJob < ApplicationJob
   def bulk_remove_labels
     records.each do |conversation|
       next if Conversations::AssignmentAccess.enabled?(conversation.inbox_id)
+      next if Conversations::TeamVisibility.enabled?(conversation.inbox)
 
       remove_labels(conversation)
+    end
+  end
+
+  def update_team_restricted_conversation(conversation, params)
+    conversation.with_lock do
+      next unless Conversations::TeamVisibility.allowed?(conversation, @user)
+
+      remove_labels(conversation)
+      update_conversation(conversation, params)
     end
   end
 
