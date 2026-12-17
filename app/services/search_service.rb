@@ -49,7 +49,8 @@ class SearchService
 
   def conversation_base_query
     conversations = current_account.conversations.where(inbox_id: accessable_inbox_ids)
-    Conversations::AssignmentAccess.scope(conversations, current_user, current_account)
+    scoped = Conversations::AssignmentAccess.scope(conversations, current_user, current_account)
+    Conversations::TeamVisibility.scope(scoped, current_user, current_account)
   end
 
   def filter_messages
@@ -117,12 +118,17 @@ class SearchService
     return query unless restricted_search_inbox?
 
     allowed_conversations = Conversations::AssignmentAccess.scope(current_account.conversations, current_user, current_account)
+    allowed_conversations = Conversations::TeamVisibility.scope(allowed_conversations, current_user, current_account)
     query.where(conversation_id: allowed_conversations.select(:id))
   end
 
   def restricted_search_inbox?
+    return false if account_user.administrator?
+
     inbox_id = Conversations::AssignmentAccess.inbox_id
-    inbox_id && !account_user.administrator? && accessable_inbox_ids.include?(inbox_id)
+    return true if inbox_id && accessable_inbox_ids.include?(inbox_id)
+
+    Conversations::TeamVisibility.restricted_inbox_ids(current_account).intersect?(accessable_inbox_ids)
   end
 
   def apply_message_filters(query)

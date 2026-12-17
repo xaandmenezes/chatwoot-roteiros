@@ -6,29 +6,60 @@ class Conversations::UnreadCounts::RestrictedInboxCounter
 
     configured_id = Conversations::AssignmentAccess.inbox_id
     @inbox_id = nil
-    return unless configured_id && user.inboxes.where(account_id: account.id).exists?(id: configured_id)
-    return if Conversations::AssignmentAccess.administrator?(account.id, user)
+    return unless configured_id && user_inbox_ids.include?(configured_id)
+    return if administrator?
 
     @inbox_id = configured_id
   end
 
-  def perform(counts)
-    return counts unless inbox_id
+  def team_restricted_inbox_ids
+    return @team_restricted_inbox_ids if defined?(@team_restricted_inbox_ids)
 
-    # Ownership and group membership must be checked against current PostgreSQL rows.
-    @unread = Conversations::AssignmentAccess.visible_pilot(account, user).open.with_unread_incoming
-    count = @unread.count
+    @team_restricted_inbox_ids = if administrator?
+                                   []
+                                 else
+                                   Conversations::TeamVisibility.restricted_inbox_ids(account) & user_inbox_ids
+                                 end
+  end
+
+  def inbox_ids
+    @inbox_ids ||= ([inbox_id].compact + team_restricted_inbox_ids).uniq
+  end
+
+  def perform(counts)
+    return counts if inbox_ids.empty?
+
+    # Ownership, team membership, and group membership must be checked against current PostgreSQL rows.
+    @unread = visible_restricted_conversations.open.with_unread_incoming
+    inbox_counts = @unread.group(:inbox_id).count.transform_keys(&:to_s)
+    count = inbox_counts.values.sum
     return counts if count.zero?
 
     counts.merge(
       all_count: counts.fetch(:all_count) + count,
-      inboxes: counts.fetch(:inboxes).merge(inbox_id.to_s => count),
+      inboxes: add_counts(counts.fetch(:inboxes), inbox_counts),
       labels: add_counts(counts.fetch(:labels), label_counts),
       teams: add_counts(counts.fetch(:teams), team_counts)
     )
   end
 
   private
+
+  def administrator?
+    Conversations::AssignmentAccess.administrator?(account.id, user)
+  end
+
+  def user_inbox_ids
+    @user_inbox_ids ||= user.inboxes.where(account_id: account.id).pluck(:id)
+  end
+
+  def visible_restricted_conversations
+    scopes = []
+    scopes << Conversations::AssignmentAccess.visible_pilot(account, user) if inbox_id.present?
+    scopes << Conversations::TeamVisibility.visible_in_restricted(account, user, team_restricted_inbox_ids) if team_restricted_inbox_ids.any?
+
+    scopes.reduce { |combined, scope| combined.or(scope) } || account.conversations.none
+  end
 
   def team_counts
     @unread.where(team_id: user.teams.where(account: account).select(:id)).group(:team_id).count

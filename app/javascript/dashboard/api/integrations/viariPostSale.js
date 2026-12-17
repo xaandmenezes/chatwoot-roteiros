@@ -25,6 +25,11 @@ class ViariPostSaleAPI extends ApiClient {
     const { data } = await axios.post(`${this.url}/send_message`, payload);
     return data.data;
   }
+
+  async claimConversation(payload) {
+    const { data } = await axios.post(`${this.url}/claim`, payload);
+    return data.data;
+  }
 }
 
 export default new ViariPostSaleAPI();

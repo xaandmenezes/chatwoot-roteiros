@@ -82,7 +82,32 @@ class Viari::FollowUpQuery
     scope = filter_date(scope, 'conversations.last_activity_at', '<', filters[:last_activity_before])
     scope = filter_date(scope, 'conversations.last_activity_at', '>=', filters[:last_activity_after])
     scope = filter_date(scope, 'conversations.created_at', '<', filters[:created_before])
-    filter_date(scope, 'conversations.created_at', '>=', filters[:created_after])
+    scope = filter_date(scope, 'conversations.created_at', '>=', filters[:created_after])
+    apply_travel_date_filters(scope, filters)
+  end
+
+  def apply_travel_date_filters(scope, filters)
+    travel_filters = [
+      ['data_de_chegada', '>=', filters[:arrival_after]],
+      ['data_de_chegada', '<=', filters[:arrival_before]],
+      ['fim_da_viagem', '>=', filters[:departure_after]],
+      ['fim_da_viagem', '<=', filters[:departure_before]]
+    ].select { |_, _, value| parse_iso_date(value).present? }
+    return scope if travel_filters.empty?
+
+    joined = scope.joins(:contact)
+    travel_filters.reduce(joined) do |rel, (key, op, raw)|
+      iso = parse_iso_date(raw)
+      rel.where("SUBSTRING(contacts.custom_attributes ->> ?, 1, 10) #{op} ?", key, iso)
+    end
+  end
+
+  def parse_iso_date(value)
+    return nil if value.blank?
+
+    Date.iso8601(value.to_s).iso8601
+  rescue ArgumentError
+    nil
   end
 
   def filter_date(scope, column, operator, raw_date)

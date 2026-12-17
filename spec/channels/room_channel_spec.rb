@@ -67,4 +67,17 @@ RSpec.describe RoomChannel do
     expect { subscribe(pubsub_token: contact_inbox.pubsub_token) }
       .to have_broadcasted_to(contact_inbox.pubsub_token).with(hash_including(data: hash_excluding(:work_preferences)))
   end
+
+  it 'marks an idle agent offline during 08:00-20:00 and restores them upon activity' do
+    tz = ActiveSupport::TimeZone['America/Bahia']
+    travel_to(tz.local(2026, 12, 16, 14, 0, 0)) do
+      subscribe(user_id: user.id, pubsub_token: user.pubsub_token, account_id: account.id)
+
+      expect(OnlineStatusTracker).to receive(:mark_idle_offline).with(account.id, user.id).and_call_original
+      perform :update_presence, { 'idle_seconds' => 3600 }
+
+      expect(OnlineStatusTracker).to receive(:restore_from_idle).with(account.id, user.id).and_call_original
+      perform :update_presence, { 'idle_seconds' => 5 }
+    end
+  end
 end

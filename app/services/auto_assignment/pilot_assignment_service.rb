@@ -77,7 +77,18 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   end
 
   def sample_agent(agents)
-    agents.sample&.user
+    return nil if agents.blank?
+
+    counts = open_counts_by_agent
+    agents.min_by { |member| [counts.fetch(member.user_id, 0), member.user_id] }&.user
+  end
+
+  def open_counts_by_agent
+    inbox.conversations.open
+         .where(account_id: inbox.account_id)
+         .where.not(assignee_id: nil)
+         .group(:assignee_id)
+         .count
   end
 
   def unassigned_conversations(limit)
@@ -86,7 +97,9 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
 
     scope = apply_queue_exclusions(waiting_conversations)
     teams = inbox.account.teams.where(allow_auto_assign: true, id: TeamMember.where(user_id: agent_ids).select(:team_id))
-    scope.where(team_id: nil).or(scope.where(team_id: teams.select(:id))).reorder(waiting_order, :id).limit(limit)
+    scoped = scope.where(team_id: teams.select(:id))
+    scoped = scoped.or(scope.where(team_id: nil)) unless inbox.restrict_visibility_by_team?
+    scoped.reorder(waiting_order, :id).limit(limit)
   end
 
   def waiting_conversations
