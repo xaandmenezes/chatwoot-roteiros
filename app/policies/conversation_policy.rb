@@ -19,8 +19,13 @@ class ConversationPolicy < ApplicationPolicy
     Conversations::AssignmentAccess.enabled?(record.inbox_id)
   end
 
+  def team_visibility_enabled?
+    Conversations::TeamVisibility.enabled?(record.inbox)
+  end
+
   def agent_can_view_conversation?
     return Conversations::AssignmentAccess.allowed?(record, user) if assignment_access_enabled?
+    return Conversations::TeamVisibility.allowed?(record, user) if team_visibility_enabled?
 
     inbox_access? || (team_access? && !Ryze::GroupConversations.group?(record))
   end

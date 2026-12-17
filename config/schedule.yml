@@ -117,3 +117,21 @@ psr_dispatch_due_sales_task_notifications_job:
   cron: '* * * * *'
   class: 'Psr::DispatchDueSalesTaskNotificationsJob'
   queue: scheduled_jobs
+
+# Distribute overnight unassigned leads equitably at 05:00 America/Bahia (08:00 UTC).
+psr_morning_batch_assignment_job:
+  cron: <%= ENV.fetch('PSR_MORNING_DISTRIBUTION_CRON', '0 8 * * *').to_json %>
+  class: 'AutoAssignment::MorningBatchAssignmentJob'
+  queue: scheduled_jobs
+
+# Reassign unanswered sales leads after 3 business hours (08:00-20:00 America/Bahia) or agent inactivity.
+psr_lead_reassignment_sla_job:
+  cron: '*/5 * * * *'
+  class: 'Psr::LeadReassignmentSlaJob'
+  queue: scheduled_jobs
+
+# Migrate sales leads > 7d without customer response to post-sale and auto-close after 30d.
+psr_stale_lead_lifecycle_job:
+  cron: '15 * * * *'
+  class: 'Psr::StaleLeadLifecycleJob'
+  queue: scheduled_jobs

@@ -29,6 +29,7 @@ class Psr::ConversationRecapJob < ApplicationJob
     result = Psr::Recap::GeneratorService.new(conversation: conversation, recap: state[:recap], mode: mode).call
     persist_result!(state[:recap], result, force: force)
     sync_travel_dates(conversation, result, force: force, state: state)
+    sync_tour_interests(conversation, result)
     state[:broadcast] = true
   end
 
@@ -115,6 +116,15 @@ class Psr::ConversationRecapJob < ApplicationJob
     record_pending_suggestion_state(state, outcome)
   rescue StandardError => e
     Rails.logger.warn("[PSR::Recap] Travel dates sync failed for conversation #{conversation.id}: #{e.class} - #{e.message}")
+  end
+
+  def sync_tour_interests(conversation, result)
+    raw_interests = result.dig(:travel_dates, :interests)
+    return if raw_interests.blank?
+
+    Psr::Interests::TagApplier.new(conversation).apply(raw_interests, replace: false, source: 'ai')
+  rescue StandardError => e
+    Rails.logger.warn("[PSR::Recap] Tour interests sync failed for conversation #{conversation.id}: #{e.class} - #{e.message}")
   end
 
   def record_pending_suggestion_state(state, outcome)

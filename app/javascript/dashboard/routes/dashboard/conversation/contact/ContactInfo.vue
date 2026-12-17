@@ -183,6 +183,9 @@ export default {
         this.isTravelDatesAiEnabled
       );
     },
+    assignedAgent() {
+      return this.currentChat?.meta?.assignee || null;
+    },
   },
   watch: {
     'contact.id': {
@@ -321,6 +324,27 @@ export default {
               <span class="i-lucide-external-link text-sm text-n-slate-10" />
             </a>
           </div>
+        </div>
+
+        <div
+          v-if="assignedAgent?.name"
+          data-testid="contact-assignee-badge"
+          class="inline-flex items-center gap-1.5 rounded-md bg-n-alpha-2 px-2 py-0.5 max-w-full text-xs font-medium text-n-slate-12"
+        >
+          <Avatar
+            :name="assignedAgent.name"
+            :src="assignedAgent.thumbnail || assignedAgent.avatar_url"
+            :size="16"
+            rounded-full
+            class="flex-shrink-0"
+          />
+          <span class="truncate">
+            {{
+              $t('CONTACT_PANEL.RESPONSIBLE_AGENT', {
+                name: assignedAgent.name,
+              })
+            }}
+          </span>
         </div>
 
         <div

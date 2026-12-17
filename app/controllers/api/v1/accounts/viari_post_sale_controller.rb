@@ -29,6 +29,12 @@ class Api::V1::Accounts::ViariPostSaleController < Api::V1::Accounts::BaseContro
     render json: result, status: status
   end
 
+  def claim
+    conversation = Current.account.conversations.find_by!(display_id: params.require(:conversationId))
+    result = @service.claim_conversation!(conversation)
+    render json: { ok: true, data: result }, status: :ok
+  end
+
   def send_message
     conversation = Current.account.conversations.find_by!(display_id: params.require(:conversationId))
     content = params.require(:mensagem).to_s.strip

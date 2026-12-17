@@ -100,7 +100,13 @@ class AutoAssignment::AssignmentService
   end
 
   def filter_agents_by_team(agents, conversation)
-    return agents if conversation&.team_id.blank?
+    return agents if conversation.nil?
+
+    if conversation.team_id.blank?
+      return nil if inbox.restrict_visibility_by_team?
+
+      return agents
+    end
 
     team = conversation.team
     return nil if team.blank? || team.allow_auto_assign.blank?
@@ -138,7 +144,10 @@ class AutoAssignment::AssignmentService
                     .first
       next false unless claimable?(locked, conversation, agent)
 
-      locked.update!(assignee: agent)
+      attrs = (locked.additional_attributes || {}).merge(
+        Psr::LeadReassignmentSlaService::ASSIGNED_AT_KEY => Time.current.iso8601
+      )
+      locked.update!(assignee: agent, additional_attributes: attrs)
       true
     end
   ensure

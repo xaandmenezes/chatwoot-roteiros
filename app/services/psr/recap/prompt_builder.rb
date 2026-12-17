@@ -29,6 +29,7 @@ class Psr::Recap::PromptBuilder
       "Etapa do funil: #{funnel_stage_label}",
       "Temperatura do lead: #{lead_temperature}",
       *travel_date_lines,
+      "Passeios padronizados para classificação de interesses: #{standardized_tours_line}",
       "Etiquetas: #{labels}",
       "Cliente: #{safe_contact_name}"
     ].join("\n")
@@ -44,6 +45,10 @@ class Psr::Recap::PromptBuilder
       "Data de chegada: #{dates[Psr::TravelDates::DateNormalizer::START_KEY] || 'não informada'}",
       "Fim da viagem: #{dates[Psr::TravelDates::DateNormalizer::END_KEY] || 'não informada'}"
     ]
+  end
+
+  def standardized_tours_line
+    Psr::Interests::CatalogService.prompt_names(@conversation.account).join(', ').presence || 'livre'
   end
 
   def lead_temperature

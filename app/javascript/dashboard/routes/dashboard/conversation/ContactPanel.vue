@@ -29,6 +29,7 @@ import StripeCustomer from 'dashboard/components/widgets/conversation/StripeCust
 import ScheduledMessagesPanel from 'dashboard/components/widgets/conversation/ScheduledMessages/ScheduledMessagesPanel.vue';
 import SalesTasksPanel from 'dashboard/components/widgets/conversation/SalesTasks/SalesTasksPanel.vue';
 import PsrConversationRecapCard from 'dashboard/components-next/Conversation/PsrConversationRecapCard.vue';
+import ContactTourInterests from 'dashboard/components-next/Contacts/ContactTourInterests.vue';
 import LeadTrackingPanel from 'dashboard/components-next/Conversation/LeadTrackingPanel.vue';
 
 const props = defineProps({
@@ -218,6 +219,10 @@ onMounted(() => {
       :conversation-id="conversationId"
     />
     <PsrConversationRecapCard
+      :conversation-id="conversationId"
+      :contact="contact"
+    />
+    <ContactTourInterests
       :conversation-id="conversationId"
       :contact="contact"
     />

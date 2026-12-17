@@ -308,6 +308,10 @@ Rails.application.routes.draw do
                 post :apply
                 delete :pending
               end
+              resource :tour_interests, only: [:show, :update], controller: :tour_interests do
+                post :import_viari
+                post :sync_viari
+              end
               resource :psr_copilot, only: [:show], controller: :psr_copilot do
                 post :messages, action: :create_message
                 delete 'threads/:thread_id', action: :destroy_thread
@@ -579,6 +583,7 @@ Rails.application.routes.draw do
             get :shift
             post :sync_labels
             post :mark
+            post :claim
             post :send_message
           end
           resource :viari_follow_up, only: [:show], controller: :viari_follow_up do

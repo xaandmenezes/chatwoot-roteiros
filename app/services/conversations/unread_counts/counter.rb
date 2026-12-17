@@ -15,7 +15,7 @@ class Conversations::UnreadCounts::Counter
   end
 
   def perform
-    return with_filtered_counts(@pilot_counter.perform(empty_counts), build: @pilot_counter.inbox_id.present?) if permission_mode == :none
+    return with_filtered_counts(@pilot_counter.perform(empty_counts), build: @pilot_counter.inbox_ids.any?) if permission_mode == :none
 
     ensure_base_cache!
     ensure_assignment_cache! if %i[unassigned_and_mine mine].include?(permission_mode)
@@ -189,7 +189,7 @@ class Conversations::UnreadCounts::Counter
   end
 
   def legacy_inbox_ids
-    @legacy_inbox_ids ||= visible_inbox_ids - [@pilot_counter.inbox_id]
+    @legacy_inbox_ids ||= visible_inbox_ids - @pilot_counter.inbox_ids
   end
 
   def visible_team_ids
