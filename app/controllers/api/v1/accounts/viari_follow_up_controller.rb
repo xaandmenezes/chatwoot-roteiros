@@ -46,7 +46,7 @@ class Api::V1::Accounts::ViariFollowUpController < Api::V1::Accounts::BaseContro
   def filter_params
     permitted = params.permit(
       :status, :inbox_id, :team_id, :assignee_id, :last_activity_before, :include_dismissed,
-      :last_activity_after, :created_before, :created_after, :min_hours, :basis, :direction
+      :last_activity_after, :created_before, :created_after, :min_hours, :basis, :direction, :mode
     ).to_h.symbolize_keys
     permitted.merge(
       excluded_labels: parse_label_list(params[:excluded_labels]),
