@@ -71,6 +71,19 @@
       "DEPARTURE_ONLY": "Departure: {date}",
       "HEADER_ARRIVAL_ONLY": "Arr. {date}",
       "HEADER_DEPARTURE_ONLY": "Dep. {date}"
+    },
+    "TOUR_INTERESTS": {
+      "TITLE": "Tour interests",
+      "EMPTY": "No tour interests identified yet.",
+      "ADD_PLACEHOLDER": "Add tour interest...",
+      "REMOVE": "Remove tour interest",
+      "IMPORT_VIARI": "Import tours from Viari catalog",
+      "SYNC_VIARI": "Send interests to Viari",
+      "IMPORT_SUCCESS": "{count} tours imported from Viari catalog.",
+      "IMPORT_ERROR": "Could not import tours from Viari.",
+      "SYNC_SUCCESS": "Tour interests sent to Viari.",
+      "SYNC_ERROR": "Could not send interests to Viari.",
+      "UPDATE_ERROR": "Could not update tour interests."
     }
   },
   "EDIT_CONTACT": {

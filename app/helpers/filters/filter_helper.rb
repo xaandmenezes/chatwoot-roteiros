@@ -41,8 +41,12 @@ module Filters::FilterHelper
   end
 
   def handle_nil_filter(query_hash, current_index)
-    attribute_type = "#{filter_config[:entity].downcase}_attribute"
-    custom_attribute_query(query_hash, attribute_type, current_index)
+    explicit = query_hash['custom_attribute_type'].presence
+    attribute_type = explicit || "#{filter_config[:entity].downcase}_attribute"
+    query = custom_attribute_query(query_hash, attribute_type, current_index)
+    return query if query.present? || explicit.present? || filter_config[:entity] != 'Conversation'
+
+    custom_attribute_query(query_hash, 'contact_attribute', current_index)
   end
 
   def handle_additional_attributes(query_hash, filter_operator_value, data_type)
