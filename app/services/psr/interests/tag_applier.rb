@@ -34,9 +34,10 @@ class Psr::Interests::TagApplier
   private
 
   def resolve_tags(raw_interests, catalog, allow_custom:)
-    Array(raw_interests).filter_map do |raw|
+    entries = Array(raw_interests).filter_map do |raw|
       match_catalog_entry(raw, catalog) || (build_custom_entry(raw) if allow_custom)
-    end.uniq { |entry| entry['slug'] }
+    end
+    entries.uniq { |entry| entry['slug'] }
   end
 
   def match_catalog_entry(raw, catalog)

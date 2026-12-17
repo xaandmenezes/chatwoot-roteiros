@@ -84,45 +84,51 @@ class Psr::Interests::CatalogService
     end
 
     def normalize_single(entry)
-      if entry.is_a?(String)
-        name = entry.strip
-        slug = slugify(name)
-        return nil unless slug
-
-        return { 'name' => name, 'slug' => slug, 'source' => 'manual' }
-      end
-
+      return normalize_string_entry(entry) if entry.is_a?(String)
       return nil unless entry.is_a?(Hash)
 
-      name = (entry['name'] || entry[:name] || entry['nome'] || entry['slug'] || entry[:slug]).to_s.strip
-      slug = slugify(entry['slug'] || entry[:slug] || name)
+      normalize_hash_entry(entry.stringify_keys)
+    end
+
+    def normalize_string_entry(raw)
+      name = raw.strip
+      slug = slugify(name)
+      return nil unless slug
+
+      { 'name' => name, 'slug' => slug, 'source' => 'manual' }
+    end
+
+    def normalize_hash_entry(hash)
+      name = (hash['name'] || hash['nome'] || hash['slug']).to_s.strip
+      slug = slugify(hash['slug'] || name)
       return nil unless slug && name.present?
 
       {
         'name' => name,
         'slug' => slug,
-        'source' => (entry['source'] || entry[:source] || 'manual').to_s,
-        'viari_product_id' => (entry['viari_product_id'] || entry[:viari_product_id]).presence
+        'source' => (hash['source'] || 'manual').to_s,
+        'viari_product_id' => hash['viari_product_id'].presence
       }.compact
     end
 
     def extract_viari_products(data)
-      products = if data.is_a?(Hash)
-                   Array(data['produtos'] || data['itens'] || data['catalogo'])
-                 else
-                   Array(data)
-                 end
+      extract_raw_products(data).filter_map { |product| build_viari_product_entry(product) }
+    end
 
-      products.filter_map do |product|
-        next unless product.is_a?(Hash)
-        next if product['ativo'] == false
+    def extract_raw_products(data)
+      return Array(data) unless data.is_a?(Hash)
 
-        name = (product['nome'] || product['name'] || product['titulo']).to_s.strip
-        slug = slugify(name)
-        next unless slug
+      Array(data['produtos'] || data['itens'] || data['catalogo'])
+    end
 
-        { 'name' => name, 'slug' => slug, 'source' => 'viari', 'viari_product_id' => product['id'].to_s.presence }.compact
-      end
+    def build_viari_product_entry(product)
+      return nil unless product.is_a?(Hash) && product['ativo'] != false
+
+      name = (product['nome'] || product['name'] || product['titulo']).to_s.strip
+      slug = slugify(name)
+      return nil unless slug
+
+      { 'name' => name, 'slug' => slug, 'source' => 'viari', 'viari_product_id' => product['id'].to_s.presence }.compact
     end
 
     def merge_entries(existing, imported)

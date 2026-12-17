@@ -59,6 +59,14 @@ class Conversations::FilterService < FilterService
     Conversations::SortService.apply(@conversations, @params[:sort_by], stable: @params[:whatsapp_scope].present?).page(current_page)
   end
 
+  def handle_nil_filter(query_hash, current_index)
+    explicit = query_hash['custom_attribute_type'].presence
+    query = custom_attribute_query(query_hash, explicit || 'conversation_attribute', current_index)
+    return query if query.present? || explicit.present?
+
+    custom_attribute_query(query_hash, 'contact_attribute', current_index)
+  end
+
   private
 
   # The planner hint only pays off when the label condition positively narrows the

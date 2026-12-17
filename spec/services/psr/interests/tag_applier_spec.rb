@@ -16,8 +16,8 @@ RSpec.describe Psr::Interests::TagApplier do
   end
 
   it 'preserves non-interest labels when replacing tour interests manually' do
-    conversation.update_labels(['vip', 'interesse-trancoso'])
-    contact.update_labels(['vip', 'interesse-trancoso'])
+    conversation.update_labels(%w[vip interesse-trancoso])
+    contact.update_labels(%w[vip interesse-trancoso])
 
     described_class.new(conversation).apply(['interesse-caraiva'], replace: true, source: 'manual')
 
