@@ -18,6 +18,7 @@
     "INITIATED_AT": "Initiated at",
     "IP_ADDRESS": "IP Address",
     "CREATED_AT_LABEL": "Created",
+    "RESPONSIBLE_AGENT": "Responsible: {name}",
     "NEW_MESSAGE": "New message",
     "CALL": "Call",
     "CALL_INITIATED": "Calling the contact…",
