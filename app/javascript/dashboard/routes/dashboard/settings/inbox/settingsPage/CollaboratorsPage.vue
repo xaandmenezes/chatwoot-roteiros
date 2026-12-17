@@ -42,6 +42,8 @@ const isLicensedSelfHosted = computed(
 const selectedAgentIds = ref([]);
 const isAgentListUpdating = ref(false);
 const enableAutoAssignment = ref(false);
+const defaultTeamId = ref(null);
+const restrictVisibilityByTeam = ref(false);
 const maxAssignmentLimit = ref(null);
 const assignmentPolicy = ref(null);
 const isLoadingPolicy = ref(false);
@@ -53,6 +55,7 @@ const showPolicyDropdown = ref(false);
 const isLinkingPolicy = ref(false);
 
 const agentList = computed(() => store.getters['agents/getAgents']);
+const teamsList = computed(() => store.getters['teams/getTeams'] || []);
 
 const selectedAgentNames = computed(() =>
   selectedAgentIds.value.map(
@@ -270,6 +273,40 @@ const handleToggleAutoAssignment = async val => {
   }
 };
 
+const handleChangeDefaultTeam = async event => {
+  const previousValue = defaultTeamId.value;
+  const rawValue = event.target.value;
+  const nextTeamId = rawValue ? Number(rawValue) : null;
+  defaultTeamId.value = nextTeamId;
+  try {
+    await store.dispatch('inboxes/updateInbox', {
+      id: props.inbox.id,
+      formData: false,
+      default_team_id: nextTeamId,
+    });
+    useAlert(t('INBOX_MGMT.EDIT.API.SUCCESS_MESSAGE'));
+  } catch (error) {
+    defaultTeamId.value = previousValue;
+    useAlert(t('INBOX_MGMT.EDIT.API.ERROR_MESSAGE'));
+  }
+};
+
+const handleToggleTeamVisibility = async val => {
+  const previousValue = restrictVisibilityByTeam.value;
+  restrictVisibilityByTeam.value = val;
+  try {
+    await store.dispatch('inboxes/updateInbox', {
+      id: props.inbox.id,
+      formData: false,
+      restrict_visibility_by_team: val,
+    });
+    useAlert(t('INBOX_MGMT.EDIT.API.SUCCESS_MESSAGE'));
+  } catch (error) {
+    restrictVisibilityByTeam.value = previousValue;
+    useAlert(t('INBOX_MGMT.EDIT.API.ERROR_MESSAGE'));
+  }
+};
+
 const updateAgents = async () => {
   isAgentListUpdating.value = true;
   try {
@@ -361,6 +398,10 @@ const deleteAssignmentPolicy = async () => {
 
 const setDefaults = () => {
   enableAutoAssignment.value = props.inbox.enable_auto_assignment;
+  defaultTeamId.value = props.inbox.default_team_id || null;
+  restrictVisibilityByTeam.value = Boolean(
+    props.inbox.restrict_visibility_by_team
+  );
   maxAssignmentLimit.value =
     props.inbox.auto_assignment_config?.max_assignment_limit || null;
   fetchAttachedAgents();
@@ -374,6 +415,9 @@ const setDefaults = () => {
 watch(() => props.inbox.id, setDefaults);
 
 onMounted(() => {
+  if (!teamsList.value.length) {
+    store.dispatch('teams/get');
+  }
   setDefaults();
 });
 </script>
@@ -699,6 +743,40 @@ onMounted(() => {
           </template>
         </template>
       </SettingsToggleSection>
+
+      <div class="w-full h-px bg-n-weak my-4" />
+
+      <SettingsFieldSection
+        :label="$t('INBOX_MGMT.SETTINGS_POPUP.DEFAULT_TEAM')"
+        :help-text="$t('INBOX_MGMT.SETTINGS_POPUP.DEFAULT_TEAM_SUB_TEXT')"
+        class="[&>div]:!items-center"
+      >
+        <select
+          data-testid="inbox-default-team-select"
+          :value="defaultTeamId ?? ''"
+          class="w-full mb-0 rounded-lg border border-n-weak bg-n-alpha-black2 px-3 py-2 text-sm text-n-slate-12 focus:border-n-brand focus:outline-none"
+          @change="handleChangeDefaultTeam"
+        >
+          <option value="">
+            {{ $t('INBOX_MGMT.SETTINGS_POPUP.DEFAULT_TEAM_NONE') }}
+          </option>
+          <option v-for="team in teamsList" :key="team.id" :value="team.id">
+            {{ team.name }}
+          </option>
+        </select>
+      </SettingsFieldSection>
+
+      <div class="w-full h-px bg-n-weak my-4" />
+
+      <SettingsToggleSection
+        v-model="restrictVisibilityByTeam"
+        compact
+        :header="$t('INBOX_MGMT.SETTINGS_POPUP.RESTRICT_VISIBILITY_BY_TEAM')"
+        :description="
+          $t('INBOX_MGMT.SETTINGS_POPUP.RESTRICT_VISIBILITY_BY_TEAM_SUB_TEXT')
+        "
+        @update:model-value="handleToggleTeamVisibility"
+      />
     </SettingsAccordion>
 
     <woot-modal

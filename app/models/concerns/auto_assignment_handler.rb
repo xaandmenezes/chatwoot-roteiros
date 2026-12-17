@@ -72,7 +72,10 @@ module AutoAssignmentHandler
 
   def legacy_allowed_agent_ids
     # If conversation has a team, only consider team members for assignment
-    team_id.present? ? team_member_ids_with_capacity : inbox.member_ids_with_assignment_capacity
+    return team_member_ids_with_capacity if team_id.present?
+    return [] if inbox.restrict_visibility_by_team?
+
+    inbox.member_ids_with_assignment_capacity
   end
 
   def conversation_status_changed_to_resolved_or_snoozed?

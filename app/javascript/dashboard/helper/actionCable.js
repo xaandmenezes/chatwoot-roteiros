@@ -31,7 +31,7 @@ const getFilteredUnreadCountsRefreshRetryDelay = () =>
 class ActionCableConnector extends BaseActionCableConnector {
   constructor(app, pubsubToken) {
     const { websocketURL = '' } = window.chatwootConfig || {};
-    super(app, pubsubToken, websocketURL);
+    super(app, pubsubToken, websocketURL, undefined, { trackActivity: true });
     this.CancelTyping = [];
     this.pendingHandoffAlerts = new Map();
     this.lastUnreadCountsFetchAt = null;
@@ -51,6 +51,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       'user:logout': this.onLogout,
       'page:reload': this.onReload,
       'assignee.changed': this.onAssigneeChanged,
+      'team.changed': this.onTeamChanged,
       'conversation.typing_on': this.onTypingOn,
       'conversation.typing_off': this.onTypingOff,
       'conversation.contact_changed': this.onConversationContactChange,
@@ -177,6 +178,15 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.fetchConversationStats();
   };
 
+  onTeamChanged = payload => {
+    const { id } = payload;
+    if (id) {
+      this.app.$store.dispatch('updateConversation', payload);
+    }
+    this.fetchConversationStats();
+    this.onConversationUnreadCountChanged();
+  };
+
   onConversationCreated = data => {
     this.app.$store.dispatch('addConversation', data);
     this.fetchConversationStats();
@@ -274,10 +284,17 @@ class ActionCableConnector extends BaseActionCableConnector {
   onConversationAccessRevoked = ({
     account_id: accountId,
     conversation_id: id,
+    soft = false,
   }) => {
     const route = this.app.$store.state.route;
     if (Number(route?.params?.conversation_id) === id) {
       window.location.replace(frontendURL(`accounts/${accountId}/dashboard`));
+      return;
+    }
+    if (soft) {
+      this.app.$store.commit('DELETE_CONVERSATION', id);
+      this.fetchConversationStats();
+      this.onConversationUnreadCountChanged();
       return;
     }
     // Clear any cached notifications, search results and open contact history.

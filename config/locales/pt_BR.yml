@@ -464,6 +464,8 @@ pt_BR:
       sla:
         added: '%{user_name} adicionou política de SLA %{sla_name}'
         removed: '%{user_name} removeu a política de SLA %{sla_name}'
+        reassigned_no_reply: 'Lead reatribuído de %{previous_assignee} para %{new_assignee} após %{hours}h úteis sem resposta'
+        reassigned_inactive: 'Lead reatribuído de %{previous_assignee} para %{new_assignee} por inatividade da responsável'
       linear:
         issue_created: 'Problema linear %{issue_id} foi criado por %{user_name}'
         issue_linked: 'Problema linear %{issue_id} foi vinculado por %{user_name}'

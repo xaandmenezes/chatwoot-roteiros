@@ -581,6 +581,7 @@ Rails.application.routes.draw do
           resource :viari_post_sale, only: [:show], controller: :viari_post_sale do
             post :sync_labels
             post :mark
+            post :claim
             post :send_message
           end
           resource :viari_follow_up, only: [:show], controller: :viari_follow_up do

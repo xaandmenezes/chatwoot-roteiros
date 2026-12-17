@@ -510,6 +510,7 @@ class Message < ApplicationRecord
     end
 
     # rails issue with order of active record callbacks being executed https://github.com/rails/rails/issues/20911
+    assign_default_team_on_incoming_message
     reopen_conversation
     mark_pending_conversation_as_open_for_human_response
     set_conversation_activity
@@ -597,6 +598,27 @@ class Message < ApplicationRecord
     # FIXME: Giving it few seconds for the attachment to be uploaded to the service
     # active storage attaches the file only after commit
     attachments.blank? ? ::SendReplyJob.perform_later(id) : ::SendReplyJob.set(wait: 2.seconds).perform_later(id)
+  end
+
+  def assign_default_team_on_incoming_message
+    return unless should_assign_default_team?
+
+    locked_conversation = Conversation.find(conversation_id)
+    locked_conversation.with_lock do
+      next if locked_conversation.team_id.present?
+
+      locked_conversation.update!(team_id: locked_conversation.inbox.default_team_id)
+    end
+    conversation.reload
+  end
+
+  def should_assign_default_team?
+    incoming? &&
+      !private? &&
+      !conversation.muted? &&
+      conversation.team_id.blank? &&
+      conversation.inbox&.default_team_id.present? &&
+      !Ryze::GroupConversations.group?(conversation)
   end
 
   def reopen_conversation

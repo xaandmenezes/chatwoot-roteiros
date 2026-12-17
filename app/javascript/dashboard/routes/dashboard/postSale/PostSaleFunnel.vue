@@ -377,8 +377,37 @@ const stageCounts = computed(() => {
 const cardsByStage = stageId =>
   filteredCards.value.filter(c => c.etapa === stageId);
 
-const openConversation = card => {
+const patchCardLocal = (reservaId, etapa, patch) => {
+  cards.value = cards.value.map(c =>
+    c.reservaId === reservaId && c.etapa === etapa ? { ...c, ...patch } : c
+  );
+  if (
+    activeCard.value &&
+    activeCard.value.reservaId === reservaId &&
+    activeCard.value.etapa === etapa
+  ) {
+    activeCard.value = { ...activeCard.value, ...patch };
+  }
+};
+
+const openConversation = async card => {
   if (!card.chatwoot?.conversationId) return;
+  try {
+    const res = await ViariPostSaleAPI.claimConversation({
+      conversationId: card.chatwoot.conversationId,
+    });
+    if (res?.team_id) {
+      patchCardLocal(card.reservaId, card.etapa, {
+        chatwoot: {
+          ...card.chatwoot,
+          teamId: res.team_id,
+          teamName: res.team_name,
+        },
+      });
+    }
+  } catch {
+    // Allow navigation fallback if user already has access (e.g. administrator).
+  }
   router.push({
     name: 'inbox_conversation',
     params: {
@@ -403,19 +432,6 @@ const onTemplateChange = () => {
   if (!activeCard.value) return;
   const tpl = TEMPLATES.find(t => t.id === selectedTemplateId.value);
   if (tpl) messageText.value = renderTemplate(activeCard.value, tpl);
-};
-
-const patchCardLocal = (reservaId, etapa, patch) => {
-  cards.value = cards.value.map(c =>
-    c.reservaId === reservaId && c.etapa === etapa ? { ...c, ...patch } : c
-  );
-  if (
-    activeCard.value &&
-    activeCard.value.reservaId === reservaId &&
-    activeCard.value.etapa === etapa
-  ) {
-    activeCard.value = { ...activeCard.value, ...patch };
-  }
 };
 
 const markCardStatus = async (card, novoStatus, obs = undefined) => {

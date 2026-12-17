@@ -19,7 +19,16 @@ module AssignmentHandler
   end
 
   def validate_current_assignee_team
+    if team_handoff_clears_assignee?
+      self.assignee_id = nil
+      return
+    end
+
     self.assignee_id = nil if team&.members&.exclude?(assignee)
+  end
+
+  def team_handoff_clears_assignee?
+    inbox&.restrict_visibility_by_team? && team_id_was.present? && team_id.present? && !assignee_id_changed?
   end
 
   def find_assignee_from_team
