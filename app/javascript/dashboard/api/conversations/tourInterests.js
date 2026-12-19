@@ -6,8 +6,11 @@ class TourInterestsAPI extends ApiClient {
     super('conversations', { accountScoped: true });
   }
 
-  get(conversationId) {
-    return axios.get(`${this.url}/${conversationId}/tour_interests`);
+  get(conversationId, { signal } = {}) {
+    return axios.get(
+      `${this.url}/${conversationId}/tour_interests`,
+      signal ? { signal } : undefined
+    );
   }
 
   update(conversationId, tags) {

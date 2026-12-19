@@ -22,6 +22,8 @@ export const getters = {
   getConversationLabels: $state => id => {
     return $state.records[Number(id)] || [];
   },
+  hasConversationLabels: $state => id =>
+    $state.records[Number(id)] !== undefined,
 };
 
 export const actions = {
