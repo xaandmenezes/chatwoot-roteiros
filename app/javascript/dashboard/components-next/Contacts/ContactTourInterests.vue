@@ -1,7 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useMapGetter } from 'dashboard/composables/store';
+import { useAbortableRequest } from 'dashboard/composables/useAbortableRequest';
 import TourInterestsAPI from 'dashboard/api/conversations/tourInterests';
 import Button from 'dashboard/components-next/button/Button.vue';
 
@@ -18,7 +20,22 @@ const props = defineProps({
 
 const { t } = useI18n();
 
-const loading = ref(false);
+const getRecap = useMapGetter('psrRecap/getRecap');
+const getIsRecapFetching = useMapGetter('psrRecap/isFetching');
+const getConversationLabels = useMapGetter(
+  'conversationLabels/getConversationLabels'
+);
+const getHasConversationLabels = useMapGetter(
+  'conversationLabels/hasConversationLabels'
+);
+const getConversationLabelsUIFlags = useMapGetter(
+  'conversationLabels/getUIFlags'
+);
+const getContactLabels = useMapGetter('contactLabels/getContactLabels');
+const getHasContactLabels = useMapGetter('contactLabels/hasContactLabels');
+const getContactLabelsUIFlags = useMapGetter('contactLabels/getUIFlags');
+const getContactsUIFlags = useMapGetter('contacts/getUIFlags');
+
 const saving = ref(false);
 const importing = ref(false);
 const syncing = ref(false);
@@ -27,10 +44,67 @@ const catalog = ref([]);
 const viariConfigured = ref(false);
 const viariLinked = ref(false);
 const selectedToAdd = ref('');
+const {
+  run: runFetch,
+  abort: abortFetch,
+  isPending: loading,
+} = useAbortableRequest();
+
+let conversationGeneration = 0;
+let refreshScheduled = false;
+let pendingRefresh = false;
 
 const isGroupConversation = computed(() =>
   String(props.contact?.identifier || '').endsWith('@g.us')
 );
+
+const isMutating = computed(
+  () => saving.value || importing.value || syncing.value
+);
+
+const labelsKey = labels => {
+  if (!Array.isArray(labels)) return null;
+  return labels.map(String).sort().join('|');
+};
+
+const recapRefreshKey = computed(() => {
+  const recap = getRecap.value?.(props.conversationId);
+  if (!recap || recap.status === 'updating') return null;
+
+  return [
+    recap.status,
+    recap.generated_at,
+    recap.last_message_id,
+    recap.summary_text,
+  ].join('|');
+});
+
+const conversationLabelsKey = computed(() => {
+  if (
+    getHasConversationLabels.value &&
+    !getHasConversationLabels.value(props.conversationId)
+  ) {
+    return null;
+  }
+  return labelsKey(getConversationLabels.value?.(props.conversationId));
+});
+
+const contactLabelsKey = computed(() => {
+  if (
+    getHasContactLabels.value &&
+    !getHasContactLabels.value(props.contact?.id)
+  ) {
+    return null;
+  }
+  return labelsKey(getContactLabels.value?.(props.contact?.id));
+});
+
+const contactInterestMetaKey = computed(() => {
+  const meta = props.contact?.additional_attributes?.psr_tour_interests;
+  if (!meta) return null;
+
+  return [meta.updated_at || '', labelsKey(meta.tags)].join('|');
+});
 
 const catalogBySlug = computed(() =>
   catalog.value.reduce((acc, item) => {
@@ -56,32 +130,80 @@ const applyState = data => {
   viariLinked.value = Boolean(data.viari_linked);
 };
 
-const fetchInterests = async () => {
-  if (!props.conversationId || isGroupConversation.value) return;
+const isCurrentConversation = (conversationId, generation) =>
+  generation === conversationGeneration &&
+  String(props.conversationId) === String(conversationId) &&
+  !isGroupConversation.value;
 
-  loading.value = true;
+const fetchInterests = async () => {
+  const targetConversationId = props.conversationId;
+  const generation = conversationGeneration;
+  if (!targetConversationId || isGroupConversation.value) return;
+
   try {
-    const { data } = await TourInterestsAPI.get(props.conversationId);
+    const data = await runFetch(async signal => {
+      const { data: responseData } = await TourInterestsAPI.get(
+        targetConversationId,
+        { signal }
+      );
+      return responseData;
+    });
+    if (!data || !isCurrentConversation(targetConversationId, generation))
+      return;
+    if (isMutating.value) {
+      pendingRefresh = true;
+      return;
+    }
     applyState(data);
   } catch {
     // Keep silent if unavailable
-  } finally {
-    loading.value = false;
   }
 };
 
+const scheduleInterestsRefresh = () => {
+  if (isMutating.value || getConversationLabelsUIFlags.value?.isUpdating) {
+    pendingRefresh = true;
+    return;
+  }
+  if (refreshScheduled) return;
+  refreshScheduled = true;
+  const generation = conversationGeneration;
+
+  Promise.resolve().then(() => {
+    refreshScheduled = false;
+    if (generation !== conversationGeneration) return;
+    if (isGroupConversation.value) return;
+    if (isMutating.value || getConversationLabelsUIFlags.value?.isUpdating) {
+      pendingRefresh = true;
+      return;
+    }
+
+    pendingRefresh = false;
+    fetchInterests();
+  });
+};
+
 const persistTags = async nextTags => {
+  const targetConversationId = props.conversationId;
+  const generation = conversationGeneration;
+  abortFetch();
   saving.value = true;
   try {
     const { data } = await TourInterestsAPI.update(
-      props.conversationId,
+      targetConversationId,
       nextTags
     );
-    applyState(data);
+    if (isCurrentConversation(targetConversationId, generation)) {
+      applyState(data);
+    }
   } catch {
-    useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.UPDATE_ERROR'));
+    if (isCurrentConversation(targetConversationId, generation)) {
+      useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.UPDATE_ERROR'));
+    }
   } finally {
-    saving.value = false;
+    if (generation === conversationGeneration) {
+      saving.value = false;
+    }
   }
 };
 
@@ -98,9 +220,13 @@ const onRemoveTag = async slug => {
 };
 
 const onImportViari = async () => {
+  const targetConversationId = props.conversationId;
+  const generation = conversationGeneration;
+  abortFetch();
   importing.value = true;
   try {
-    const { data } = await TourInterestsAPI.importViari(props.conversationId);
+    const { data } = await TourInterestsAPI.importViari(targetConversationId);
+    if (!isCurrentConversation(targetConversationId, generation)) return;
     applyState(data);
     useAlert(
       t('CONTACT_PANEL.TOUR_INTERESTS.IMPORT_SUCCESS', {
@@ -108,37 +234,142 @@ const onImportViari = async () => {
       })
     );
   } catch {
-    useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.IMPORT_ERROR'));
+    if (isCurrentConversation(targetConversationId, generation)) {
+      useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.IMPORT_ERROR'));
+    }
   } finally {
-    importing.value = false;
+    if (generation === conversationGeneration) {
+      importing.value = false;
+    }
   }
 };
 
 const onSyncViari = async () => {
   if (!tags.value.length) return;
 
+  const targetConversationId = props.conversationId;
+  const generation = conversationGeneration;
+  const tagsToSync = tags.value;
+  abortFetch();
   syncing.value = true;
   try {
     const { data } = await TourInterestsAPI.syncViari(
-      props.conversationId,
-      tags.value
+      targetConversationId,
+      tagsToSync
     );
+    if (!isCurrentConversation(targetConversationId, generation)) return;
     if (data.state) applyState(data.state);
     useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.SYNC_SUCCESS'));
   } catch {
-    useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.SYNC_ERROR'));
+    if (isCurrentConversation(targetConversationId, generation)) {
+      useAlert(t('CONTACT_PANEL.TOUR_INTERESTS.SYNC_ERROR'));
+    }
   } finally {
-    syncing.value = false;
+    if (generation === conversationGeneration) {
+      syncing.value = false;
+    }
   }
 };
 
 watch(
   () => props.conversationId,
   () => {
+    conversationGeneration += 1;
+    abortFetch();
+    refreshScheduled = false;
+    pendingRefresh = false;
+    saving.value = false;
+    importing.value = false;
+    syncing.value = false;
+    selectedToAdd.value = '';
     fetchInterests();
   },
   { immediate: true }
 );
+
+watch(
+  [() => props.conversationId, recapRefreshKey],
+  ([conversationId, nextKey], [previousConversationId, previousKey]) => {
+    if (String(conversationId) !== String(previousConversationId)) return;
+    if (!nextKey || nextKey === previousKey) return;
+    if (previousKey === null && getIsRecapFetching.value?.(conversationId))
+      return;
+    scheduleInterestsRefresh();
+  },
+  { flush: 'sync' }
+);
+
+watch(
+  [() => props.conversationId, conversationLabelsKey],
+  ([conversationId, nextKey], [previousConversationId, previousKey]) => {
+    if (String(conversationId) !== String(previousConversationId)) return;
+    if (nextKey === null || nextKey === previousKey) return;
+    if (previousKey === null && getConversationLabelsUIFlags.value?.isFetching)
+      return;
+    scheduleInterestsRefresh();
+  },
+  { flush: 'sync' }
+);
+
+watch(
+  [() => props.conversationId, () => props.contact?.id, contactLabelsKey],
+  (
+    [conversationId, contactId, nextKey],
+    [previousConversationId, previousContactId, previousKey]
+  ) => {
+    if (String(conversationId) !== String(previousConversationId)) return;
+    if (String(contactId) !== String(previousContactId)) return;
+    if (nextKey === null || nextKey === previousKey) return;
+    if (previousKey === null && getContactLabelsUIFlags.value?.isFetching)
+      return;
+    scheduleInterestsRefresh();
+  },
+  { flush: 'sync' }
+);
+
+watch(
+  [() => props.conversationId, () => props.contact?.id, contactInterestMetaKey],
+  (
+    [conversationId, contactId, nextKey],
+    [previousConversationId, previousContactId, previousKey]
+  ) => {
+    if (String(conversationId) !== String(previousConversationId)) return;
+    if (String(contactId) !== String(previousContactId)) return;
+    if (nextKey === previousKey) return;
+    const contactUiFlags = getContactsUIFlags.value;
+    if (
+      previousKey === null &&
+      (contactUiFlags?.isFetching || contactUiFlags?.isFetchingItem)
+    )
+      return;
+    scheduleInterestsRefresh();
+  },
+  { flush: 'sync' }
+);
+
+watch(isMutating, (mutating, wasMutating) => {
+  if (wasMutating && !mutating && pendingRefresh) {
+    pendingRefresh = false;
+    scheduleInterestsRefresh();
+  }
+});
+
+watch(
+  () => getConversationLabelsUIFlags.value?.isUpdating,
+  (isUpdating, wasUpdating) => {
+    if (wasUpdating && !isUpdating && pendingRefresh) {
+      pendingRefresh = false;
+      scheduleInterestsRefresh();
+    }
+  }
+);
+
+onBeforeUnmount(() => {
+  conversationGeneration += 1;
+  refreshScheduled = false;
+  pendingRefresh = false;
+  abortFetch();
+});
 </script>
 
 <template>

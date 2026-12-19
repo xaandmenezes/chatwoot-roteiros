@@ -17,6 +17,7 @@ export const getters = {
   getContactLabels: $state => id => {
     return $state.records[Number(id)] || [];
   },
+  hasContactLabels: $state => id => $state.records[Number(id)] !== undefined,
 };
 
 export const actions = {
