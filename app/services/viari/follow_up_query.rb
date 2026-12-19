@@ -1,5 +1,6 @@
 class Viari::FollowUpQuery
   MAX_CONVERSATIONS = 300
+  MAX_MIN_HOURS = 87_600.0
   LABEL_EXISTS_SQL = <<~SQL.squish
     EXISTS (
       SELECT 1 FROM taggings
@@ -16,11 +17,23 @@ class Viari::FollowUpQuery
     @user = user
   end
 
-  def call(filters)
+  def self.resolve_min_hours(filters)
+    min_hours = if filters[:min_hours].present?
+                  filters[:min_hours].to_f
+                elsif filters[:last_activity_before].present?
+                  0.0
+                else
+                  24.0
+                end
+    min_hours.clamp(0.0, MAX_MIN_HOURS)
+  end
+
+  def call(filters, reference_time: Time.current)
     scope = base_scope(filters)
     scope = apply_dismissed_filter(scope, filters)
     scope = apply_owner_filters(scope, filters)
     scope = apply_date_filters(scope, filters)
+    scope = apply_min_hours_filter(scope, filters, reference_time)
     scope = apply_label_filters(scope, filters)
     total = scope.count
     convs = scope.includes(:contact, :assignee, :inbox, :team, :taggings)
@@ -84,6 +97,15 @@ class Viari::FollowUpQuery
     scope = filter_date(scope, 'conversations.created_at', '<', filters[:created_before])
     scope = filter_date(scope, 'conversations.created_at', '>=', filters[:created_after])
     apply_travel_date_filters(scope, filters)
+  end
+
+  def apply_min_hours_filter(scope, filters, reference_time)
+    return scope if filters[:basis].to_s == 'team_message'
+
+    min_hours = self.class.resolve_min_hours(filters)
+    return scope unless min_hours.positive?
+
+    scope.where(last_activity_at: ..(reference_time - min_hours.hours))
   end
 
   def apply_travel_date_filters(scope, filters)

@@ -8,12 +8,14 @@ class Viari::FollowUpFunnelService
   end
 
   def fetch(filters = {})
-    convs, total_matching = @query.call(filters)
+    reference_time = Time.current
+    convs, total_matching = @query.call(filters, reference_time: reference_time)
     last_msgs = latest_messages_by_conversation(convs, outgoing_only: false)
     last_team_msgs = latest_messages_by_conversation(convs, outgoing_only: true)
-    cards = build_cards(convs, last_msgs, last_team_msgs, filters)
+    cards = build_cards(convs, last_msgs, last_team_msgs, filters, reference_time)
+    total = total_matching <= Viari::FollowUpQuery::MAX_CONVERSATIONS ? cards.size : total_matching
 
-    { 'cards' => cards, 'totalMatching' => total_matching, 'meta' => account_metadata }
+    { 'cards' => cards, 'totalMatching' => total, 'meta' => account_metadata }
   end
 
   def conversation_preview(conversation)
@@ -64,35 +66,30 @@ class Viari::FollowUpFunnelService
        .index_by(&:conversation_id)
   end
 
-  def build_cards(convs, last_msgs, last_team_msgs, filters)
+  def build_cards(convs, last_msgs, last_team_msgs, filters, reference_time)
     opts = {
-      min_hours: resolve_min_hours(filters),
+      min_hours: Viari::FollowUpQuery.resolve_min_hours(filters),
       basis: filters[:basis].presence || 'last_activity',
       direction: filters[:direction].presence || 'all',
-      mode: filters[:mode].presence || 'standard'
+      mode: filters[:mode].presence || 'standard',
+      reference_time: reference_time
     }
     convs.filter_map { |conv| serialize_card(conv, last_msgs[conv.id], last_team_msgs[conv.id], opts) }
   end
 
-  def resolve_min_hours(filters)
-    return filters[:min_hours].to_f if filters[:min_hours].present?
-    return 0.0 if filters[:last_activity_before].present?
-
-    24.0
-  end
-
   def serialize_card(conv, last_msg, last_team_msg, opts)
-    hours = compute_hours(conv, last_msg, last_team_msg, opts[:basis])
+    hours = compute_hours(conv, last_msg, last_team_msg, opts)
     last_type = last_msg&.message_type&.to_s
     return nil if hours[:ref] < opts[:min_hours] || !matches_direction?(opts[:direction], last_type)
 
     card_base(conv).merge(card_metrics(last_msg, hours, opts[:mode]))
   end
 
-  def compute_hours(conv, last_msg, last_team_msg, basis)
-    activity = hours_since(conv.last_activity_at || last_msg&.created_at)
-    team = hours_since(last_team_msg&.created_at || conv.last_activity_at)
-    { activity: activity, team: team, ref: basis == 'team_message' ? team : activity }
+  def compute_hours(conv, last_msg, last_team_msg, opts)
+    reference_time = opts[:reference_time]
+    activity = hours_since(conv.last_activity_at || last_msg&.created_at, reference_time)
+    team = hours_since(last_team_msg&.created_at || conv.last_activity_at, reference_time)
+    { activity: activity, team: team, ref: opts[:basis] == 'team_message' ? team : activity }
   end
 
   def matches_direction?(direction, last_type)
@@ -157,10 +154,10 @@ class Viari::FollowUpFunnelService
     }
   end
 
-  def hours_since(timestamp)
+  def hours_since(timestamp, reference_time)
     return 0.0 if timestamp.blank?
 
-    [((Time.current - timestamp) / 3600.0).round(1), 0.0].max
+    [((reference_time - timestamp) / 3600.0).round(1), 0.0].max
   end
 
   def bucket_for_hours(hours, mode = 'standard')
