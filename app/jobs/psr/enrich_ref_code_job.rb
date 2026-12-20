@@ -97,7 +97,7 @@ class Psr::EnrichRefCodeJob < ApplicationJob
 
   def enrich_structured_attribution!(conversation, normalized_code, response, message_at)
     existing = conversation.psr_conversation_attribution
-    return if existing&.resolution_method == 'ref_code' && existing.ref_code.present? && existing.ref_code != normalized_code
+    return if different_ref_code?(existing, normalized_code)
 
     effective_message_at = parse_timestamp(message_at) || existing&.message_at || conversation.created_at
     return record_subsequent_ref_on_ad!(existing, normalized_code) if earlier_ad_payload?(existing, effective_message_at)
@@ -112,6 +112,10 @@ class Psr::EnrichRefCodeJob < ApplicationJob
         message_at: effective_message_at
       )
     )
+  end
+
+  def different_ref_code?(existing, normalized_code)
+    existing&.resolution_method == 'ref_code' && existing.ref_code.present? && existing.ref_code != normalized_code
   end
 
   def earlier_ad_payload?(existing, effective_message_at)

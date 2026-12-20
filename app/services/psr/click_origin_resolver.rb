@@ -4,20 +4,16 @@ class Psr::ClickOriginResolver
   ORGANIC_SOCIAL_MEDIUMS = %w[bio organic social direct stories referral linktree].to_set.freeze
   ORGANIC_SOCIAL_CAMPAIGNS = %w[bio_instagram].to_set.freeze
   CLICK_ID_KEYS = %w[gclid wbraid gbraid gad_source fbclid ttclid].freeze
+  ROUTE_DEFAULT_UTMS = {
+    'root' => %w[instagram bio].freeze,
+    'direct-instagram' => %w[instagram direct].freeze
+  }.freeze
 
   class << self
     def resolve(payload)
       return nil unless payload.is_a?(Hash)
 
-      resolved = payload['resolved_origin'].to_s.strip.presence
-      return resolved if resolved
-
-      route = payload['route'].is_a?(Hash) ? payload['route'] : {}
-      resolve_paid_media(payload) ||
-        resolve_custom_utms(payload, route) ||
-        Psr::ClickReferrerClassifier.classify(payload['referrer'], route: route) ||
-        route['name'].to_s.strip.presence ||
-        'Link rastreado'
+      payload['resolved_origin'].to_s.strip.presence || resolve_from_signals(payload)
     end
 
     def resolve_first_touch(source: nil, medium: nil, referrer: nil, landing_path: nil, origin_channel: nil)
@@ -38,6 +34,15 @@ class Psr::ClickOriginResolver
     end
 
     private
+
+    def resolve_from_signals(payload)
+      route = payload['route'].is_a?(Hash) ? payload['route'] : {}
+      resolve_paid_media(payload) ||
+        resolve_custom_utms(payload, route) ||
+        Psr::ClickReferrerClassifier.classify(payload['referrer'], route: route) ||
+        route['name'].to_s.strip.presence ||
+        'Link rastreado'
+    end
 
     def resolve_from_first_touch_fields(source, medium, referrer, landing_params)
       return nil if source.blank? && referrer.blank?
@@ -113,14 +118,12 @@ class Psr::ClickOriginResolver
 
     def default_or_generic_utm?(norm_source, norm_medium, route)
       return true if %w[site website].include?(norm_source)
-      return true if route['slug'].to_s == 'root' && norm_source == 'instagram' && norm_medium == 'bio'
-      return true if route['slug'].to_s == 'direct-instagram' && norm_source == 'instagram' && norm_medium == 'direct'
 
-      false
+      ROUTE_DEFAULT_UTMS[route['slug'].to_s] == [norm_source, norm_medium]
     end
 
     def parse_query_params(raw_path)
-      return {} if raw_path.blank? || !raw_path.to_s.include?('?')
+      return {} if raw_path.blank? || raw_path.to_s.exclude?('?')
 
       Rack::Utils.parse_query(raw_path.to_s.split('?', 2).last.to_s)
     rescue StandardError

@@ -88,7 +88,7 @@ class V2::Reports::Attribution::ViewNormalizer
                    )) || ctx[:label]
     end
 
-    resolve_origin_label(**ctx.slice(:source, :medium, :route_name, :origin_channel).merge(origin_label: ctx[:label]))
+    resolve_origin_label(origin_label: ctx[:label], **ctx.slice(:source, :medium, :route_name, :origin_channel))
   end
 
   def normalize_campaigns_tuple(values)

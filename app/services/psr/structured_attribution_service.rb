@@ -13,8 +13,8 @@ class Psr::StructuredAttributionService
   RESETTABLE_FIELDS = (ALLOWED_FIELDS - %i[travel_month evidence]).freeze
   MAX_STRING_LENGTH = 500
 
-  def self.call(**kwargs)
-    new(**kwargs).call
+  def self.call(**)
+    new(**).call
   end
 
   def initialize(conversation:, resolution_method:, attributes: {}, allow_same_tier_update: false, confidence: nil)

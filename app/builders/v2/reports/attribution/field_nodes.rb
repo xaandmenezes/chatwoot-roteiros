@@ -55,22 +55,27 @@ module V2::Reports::Attribution::FieldNodes
   end
 
   def effective_channel_node(attribution_scope)
-    attr_table = Psr::ConversationAttribution.arel_table
     legacy = legacy_attribution_node(:channel, attribution_scope)
-    meta_condition = attr_table[:origin_channel].eq('meta_ads').or(attr_table[:resolution_method].eq('ad_payload'))
-    tracked_link_condition = attr_table[:origin_channel].eq('tracked_link')
-                                                        .or(attr_table[:resolution_method].in(%w[ref_code temporal_window]))
-    structured_channel = Arel::Nodes::Case.new
-                                          .when(meta_condition).then(Arel::Nodes.build_quoted('meta_ads'))
-                                          .when(tracked_link_condition).then(Arel::Nodes.build_quoted('tracked_link'))
-                                          .when(attr_table[:id].not_eq(nil)).then(Arel::Nodes.build_quoted('other'))
-                                          .else(nil)
+    structured_channel = structured_channel_node
 
     if attribution_scope == 'first_touch'
       Arel::Nodes::NamedFunction.new('COALESCE', [legacy, structured_channel])
     else
       Arel::Nodes::NamedFunction.new('COALESCE', [structured_channel, legacy])
     end
+  end
+
+  def structured_channel_node
+    attr_table = Psr::ConversationAttribution.arel_table
+    meta_condition = attr_table[:origin_channel].eq('meta_ads').or(attr_table[:resolution_method].eq('ad_payload'))
+    tracked_link_condition = attr_table[:origin_channel].eq('tracked_link')
+                                                        .or(attr_table[:resolution_method].in(%w[ref_code temporal_window]))
+
+    Arel::Nodes::Case.new
+                     .when(meta_condition).then(Arel::Nodes.build_quoted('meta_ads'))
+                     .when(tracked_link_condition).then(Arel::Nodes.build_quoted('tracked_link'))
+                     .when(attr_table[:id].not_eq(nil)).then(Arel::Nodes.build_quoted('other'))
+                     .else(nil)
   end
 
   def legacy_attribution_node(field, attribution_scope)

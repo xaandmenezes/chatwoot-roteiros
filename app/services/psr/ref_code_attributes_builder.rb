@@ -79,7 +79,7 @@ class Psr::RefCodeAttributesBuilder
       'click_ids' => Psr::ClickOriginResolver.present_click_ids(@response).presence,
       'track_psr_checked' => true,
       'ref_code_verified' => true,
-      'timing_anomaly' => (timing_anomaly? ? true : nil)
+      'timing_anomaly' => (timing_anomaly? || nil)
     }.merge(@extra_evidence).compact
   end
 

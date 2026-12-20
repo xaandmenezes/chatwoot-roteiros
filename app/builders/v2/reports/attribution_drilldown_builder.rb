@@ -118,16 +118,22 @@ class V2::Reports::AttributionDrilldownBuilder
   end
 
   def first_touch_origin_label(attribution, legacy)
-    evidence_origin = attribution&.evidence&.[]('first_touch_origin').to_s.strip.presence
+    unless attribution
+      return Psr::AttributionLabels.origin_label_for(
+        source: legacy[:source], medium: legacy[:medium], origin_channel: legacy[:channel]
+      )
+    end
+
+    evidence_origin = attribution.evidence&.[]('first_touch_origin').to_s.strip.presence
     return evidence_origin if evidence_origin
 
     Psr::ClickOriginResolver.resolve_first_touch(
-      source: attribution&.first_touch_source.presence || legacy[:source],
-      medium: attribution&.first_touch_medium.presence || legacy[:medium],
-      referrer: attribution&.first_touch_referrer,
-      landing_path: attribution&.first_touch_landing_path,
-      origin_channel: legacy[:channel] || attribution&.origin_channel
-    ) || attribution&.first_touch_referrer.presence
+      source: attribution.first_touch_source.presence || legacy[:source],
+      medium: attribution.first_touch_medium.presence || legacy[:medium],
+      referrer: attribution.first_touch_referrer,
+      landing_path: attribution.first_touch_landing_path,
+      origin_channel: legacy[:channel] || attribution.origin_channel
+    ) || attribution.first_touch_referrer.presence
   end
 
   def scoped_campaign_label(attribution, legacy)

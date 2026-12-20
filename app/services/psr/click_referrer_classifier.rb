@@ -13,6 +13,14 @@ class Psr::ClickReferrerClassifier
     127.0.0.1
   ].to_set.freeze
 
+  SOCIAL_RULES = [
+    { domains: %w[linktr.ee], label: 'Linktree' },
+    { domains: %w[instagram.com], app_host: 'com.instagram.android', label: 'Instagram', skip_route: 'direct-instagram' },
+    { domains: %w[facebook.com fb.com], app_host: 'com.facebook.katana', label: 'Facebook' },
+    { domains: %w[tiktok.com], label: 'TikTok' },
+    { domains: %w[l.wl.co whatsapp.com wa.me], label: 'WhatsApp' }
+  ].freeze
+
   GOOGLE_DOMAIN_REGEX = /\A(?:[a-z0-9-]+\.)*google\.(?:com|com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2})\z/
   YAHOO_DOMAIN_REGEX = /\A(?:[a-z0-9-]+\.)*yahoo\.(?:com|com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2})\z/
   VALID_HOST_REGEX = /\A[a-z0-9-]+(?:\.[a-z0-9-]+)+\z/
@@ -24,7 +32,7 @@ class Psr::ClickReferrerClassifier
       return 'Blog PSR' if host == 'blog.portoseguroroteiros.com.br'
       return nil if internal_psr_domain?(host)
 
-      clean = host.sub(/\Awww\./, '')
+      clean = host.delete_prefix('www.')
       search_engine_label(clean, host) || social_label(clean, host, route) || (clean if clean.match?(VALID_HOST_REGEX))
     end
 
@@ -39,14 +47,19 @@ class Psr::ClickReferrerClassifier
       str = raw_url.to_s.strip
       return nil if str.blank? || str.include?(' ')
 
-      uri = URI.parse(normalize_url_scheme(str))
-      host = (uri.host || uri.opaque).to_s.split(':').first&.downcase&.strip.presence
-      host if host.present? && host.match?(/\A[a-z0-9.-]+\z/)
-    rescue URI::InvalidURIError, StandardError
+      parse_host(str)
+    rescue StandardError
       nil
     end
 
     private
+
+    def parse_host(str)
+      uri = URI.parse(normalize_url_scheme(str))
+      raw_host = (uri.host || uri.opaque).to_s.split(':').first
+      host = raw_host.to_s.downcase.strip.presence
+      host if host.present? && host.match?(/\A[a-z0-9.-]+\z/)
+    end
 
     def search_engine_label(clean, host)
       return 'Google Orgânico' if clean.match?(GOOGLE_DOMAIN_REGEX) || host == 'com.google.android.googlequicksearchbox'
@@ -59,18 +72,15 @@ class Psr::ClickReferrerClassifier
     end
 
     def social_label(clean, host, route)
-      sitepsr = route['slug'].to_s == 'sitepsr'
-      if host_matches?(clean, 'linktr.ee')
-        sitepsr ? 'Linktree → Site' : 'Linktree'
-      elsif host_matches?(clean, 'instagram.com') || host == 'com.instagram.android'
-        sitepsr ? 'Instagram → Site' : 'Instagram' unless route['slug'].to_s == 'direct-instagram'
-      elsif host_matches?(clean, 'facebook.com', 'fb.com') || host == 'com.facebook.katana'
-        sitepsr ? 'Facebook → Site' : 'Facebook'
-      elsif host_matches?(clean, 'tiktok.com')
-        sitepsr ? 'TikTok → Site' : 'TikTok'
-      elsif host_matches?(clean, 'l.wl.co', 'whatsapp.com', 'wa.me')
-        sitepsr ? 'WhatsApp → Site' : 'WhatsApp'
-      end
+      rule = SOCIAL_RULES.find { |entry| matches_social_rule?(entry, clean, host) }
+      return nil unless rule
+      return nil if rule[:skip_route] && route['slug'].to_s == rule[:skip_route]
+
+      route['slug'].to_s == 'sitepsr' ? "#{rule[:label]} → Site" : rule[:label]
+    end
+
+    def matches_social_rule?(rule, clean, host)
+      host_matches?(clean, *rule[:domains]) || (rule[:app_host].present? && host == rule[:app_host])
     end
 
     def host_matches?(clean, *domains)
