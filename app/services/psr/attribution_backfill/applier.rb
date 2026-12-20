@@ -60,8 +60,9 @@ class Psr::AttributionBackfill::Applier
   def handle_same_tier_enrichment(conversation, existing, candidate, metadata)
     if @config[:dry_run]
       return build_outcome(
-        :would_enrich, resolution_method: candidate.resolution_method,
-        remote_candidate: true, metadata_eligible: missing_metadata_updates(existing, metadata).any?
+        :would_enrich,
+        resolution_method: candidate.resolution_method, remote_candidate: true,
+        metadata_eligible: missing_metadata_updates(existing, metadata).any?
       )
     end
 
@@ -75,7 +76,8 @@ class Psr::AttributionBackfill::Applier
     mark_remote_checked!(conversation, enrichment) if enrichment.status == :miss
     meta_updated = apply_missing_metadata!(conversation, existing, metadata)
     build_outcome(
-      :preserved, resolution_method: existing.resolution_method, remote_status: enrichment.status,
+      :preserved,
+      resolution_method: existing.resolution_method, remote_status: enrichment.status,
       remote_candidate: true, metadata_eligible: meta_updated, metadata_updated: meta_updated
     )
   end
