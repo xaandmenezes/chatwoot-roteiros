@@ -161,5 +161,63 @@ RSpec.describe V2::Reports::TrackingAuditBuilder do
       expect(result[:alignment_matrix][:cells]).to be_empty
       expect(result[:samples][:divergent]).to be_empty
     end
+
+    it 'excludes system-generated labels from alignment matrix and computes signal quality metrics' do
+      account.psr_label_mappings.destroy_all
+      account.psr_label_mappings.create!(
+        label_title: 'link-rastreado', mapping_type: 'origin', canonical_value: 'Link rastreado', priority: 1
+      )
+      account.psr_label_mappings.create!(
+        label_title: 'meta-ads', mapping_type: 'origin', canonical_value: 'Meta Ads', priority: 2
+      )
+
+      conv_verified = create_conv(created_at: Time.utc(2026, 11, 14, 15, 0, 0))
+      Psr::ConversationAttribution.create!(
+        conversation: conv_verified, resolution_method: 'ref_code', confidence: 99,
+        origin_channel: 'tracked_link', origin_label: 'Google Ads', ref_code: 'VER1',
+        utm_campaign: 'verao', campaign_label: 'Verão', content_label: 'Criativo 1',
+        evidence: { 'layer' => 'ref_code', 'ref_code_verified' => true }
+      )
+      conv_unverified = create_conv(created_at: Time.utc(2026, 11, 14, 16, 0, 0))
+      Psr::ConversationAttribution.create!(
+        conversation: conv_unverified, resolution_method: 'ref_code', confidence: 50,
+        origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'UNV1',
+        evidence: { 'layer' => 'ref_code', 'ref_code_verified' => false, 'ad_conflict' => true }
+      )
+
+      result = described_class.new(account: account, user: admin, params: period_params).build
+
+      expect(result[:alignment_matrix][:configured]).to be(false)
+      expect(result[:alignment_matrix][:excluded_system_labels]).to contain_exactly('link-rastreado', 'meta-ads')
+      expect(result[:quality]).to include(
+        automatic_origin_count: 6,
+        declared_only_count: 1,
+        verified_ref_code_count: 1,
+        unverified_ref_code_count: 1,
+        unchecked_ref_code_count: 1,
+        generic_tracked_link_count: 1,
+        with_campaign_count: 1,
+        with_creative_count: 1,
+        conflicting_signals_count: 1
+      )
+      expect(result[:samples][:conflicts].map { |item| item[:id] }).to eq([conv_unverified.id])
+      expect(result[:samples][:unverified_ref].map { |item| item[:ref_code] }).to eq(['UNV1'])
+    end
+
+    it 'short-circuits conflict and unverified ref sample queries when their counts are zero' do
+      analyzer = V2::Reports::TrackingAudit::QualityAnalyzer.new(
+        scoped_conversations: account.conversations.left_outer_joins(:psr_conversation_attribution),
+        layer_counts: { 'ref_code' => 1, 'ad_payload' => 1, 'attribution_rule' => 1, 'temporal_window' => 1, 'tag_map' => 1, 'unknown' => 2 },
+        sample_limit: 25
+      )
+      allow(analyzer).to receive(:load_samples).and_call_original
+
+      result = analyzer.build
+
+      expect(result[:metrics]).to include(conflicting_signals_count: 0, unverified_ref_code_count: 0)
+      expect(result[:conflict_samples]).to eq([])
+      expect(result[:unverified_ref_samples]).to eq([])
+      expect(analyzer).not_to have_received(:load_samples)
+    end
   end
 end

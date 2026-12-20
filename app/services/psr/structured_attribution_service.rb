@@ -17,12 +17,13 @@ class Psr::StructuredAttributionService
     new(**).call
   end
 
-  def initialize(conversation:, resolution_method:, attributes: {}, allow_same_tier_update: false, confidence: nil)
+  def initialize(conversation:, resolution_method:, attributes: {}, **options)
     @conversation = conversation
     @resolution_method = resolution_method.to_s
-    @confidence = confidence || Psr::ConversationAttribution::CONFIDENCE_BY_METHOD.fetch(@resolution_method)
+    @confidence = options[:confidence] || Psr::ConversationAttribution::CONFIDENCE_BY_METHOD.fetch(@resolution_method)
     @attributes = (attributes || {}).symbolize_keys.slice(*ALLOWED_FIELDS)
-    @allow_same_tier_update = allow_same_tier_update
+    @allow_same_tier_update = options.fetch(:allow_same_tier_update, false)
+    @on_mutated = options[:on_mutated]
   end
 
   def call
@@ -62,21 +63,23 @@ class Psr::StructuredAttributionService
     if same_method || @confidence == existing.confidence
       return Result.new(status: :preserved, attribution: existing, reason: :equal_confidence_preserved) unless @allow_same_tier_update
 
-      return update_existing_attribution(existing, same_tier: true)
+      return update_existing_attribution(conversation, existing, same_tier: true)
     end
 
-    update_existing_attribution(existing, same_tier: false)
+    update_existing_attribution(conversation, existing, same_tier: false)
   end
 
   def create_attribution(conversation)
-    attrs = build_create_attributes
-    record = conversation.create_psr_conversation_attribution!(attrs)
+    record = conversation.create_psr_conversation_attribution!(build_create_attributes)
+    @on_mutated&.call(conversation: conversation, previous_attributes: nil)
     Result.new(status: :attributed, attribution: record, reason: :attributed)
   end
 
-  def update_existing_attribution(existing, same_tier:)
+  def update_existing_attribution(conversation, existing, same_tier:)
+    previous = existing.attributes.deep_dup if @on_mutated
     attrs = same_tier ? build_same_tier_attributes(existing) : build_upgrade_attributes(existing)
     existing.update!(attrs)
+    @on_mutated&.call(conversation: conversation, previous_attributes: previous)
     status = same_tier ? :updated : :upgraded
     Result.new(status: status, attribution: existing, reason: status)
   end
@@ -128,11 +131,7 @@ class Psr::StructuredAttributionService
   end
 
   def normalize_attributes(raw_attrs)
-    normalized = {}
-    raw_attrs.each do |key, value|
-      normalized[key] = normalize_field(key, value)
-    end
-    normalized
+    raw_attrs.each_with_object({}) { |(key, value), acc| acc[key] = normalize_field(key, value) }
   end
 
   def normalize_field(key, value)
