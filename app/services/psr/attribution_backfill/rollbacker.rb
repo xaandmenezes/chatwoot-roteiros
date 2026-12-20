@@ -2,7 +2,7 @@ require 'json'
 
 class Psr::AttributionBackfill::Rollbacker
   Result = Struct.new(
-    :dry_run, :account_id, :snapshot_path, :entries, :would_restore, :would_delete,
+    :dry_run, :account_id, :snapshot_path, :entries_count, :would_restore, :would_delete,
     :restored, :deleted, :skipped, :errors,
     keyword_init: true
   )
@@ -27,7 +27,7 @@ class Psr::AttributionBackfill::Rollbacker
     mode = result.dry_run ? 'DRY RUN' : 'ROLLED BACK'
     [
       "[#{mode}] psr:rollback_attributions account_id=#{result.account_id} snapshot_path=#{result.snapshot_path}",
-      "  entries=#{result.entries} would_restore=#{result.would_restore} would_delete=#{result.would_delete} " \
+      "  entries=#{result.entries_count} would_restore=#{result.would_restore} would_delete=#{result.would_delete} " \
       "restored=#{result.restored} deleted=#{result.deleted} skipped=#{result.skipped} errors=#{result.errors}"
     ]
   end
@@ -66,7 +66,7 @@ class Psr::AttributionBackfill::Rollbacker
   end
 
   def initial_stats(entry_count)
-    { entries: entry_count, would_restore: 0, would_delete: 0, restored: 0, deleted: 0, skipped: 0, errors: 0 }
+    { entries_count: entry_count, would_restore: 0, would_delete: 0, restored: 0, deleted: 0, skipped: 0, errors: 0 }
   end
 
   def process_entry(entry, stats)
