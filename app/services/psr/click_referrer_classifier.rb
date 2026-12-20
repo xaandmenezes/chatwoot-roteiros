@@ -32,14 +32,7 @@ class Psr::ClickReferrerClassifier
       return 'Blog PSR' if host == 'blog.portoseguroroteiros.com.br'
       return nil if internal_psr_domain?(host)
 
-      clean = host.delete_prefix('www.')
-      search_label = search_engine_label(clean, host)
-      return search_label if search_label
-
-      social_rule = SOCIAL_RULES.find { |entry| matches_social_rule?(entry, clean, host) }
-      return social_label_for(social_rule, route) if social_rule
-
-      clean if clean.match?(VALID_HOST_REGEX)
+      classify_external_host(host, route)
     end
 
     def google_ads_referrer?(referrer)
@@ -59,6 +52,17 @@ class Psr::ClickReferrerClassifier
     end
 
     private
+
+    def classify_external_host(host, route)
+      clean = host.delete_prefix('www.')
+      search_label = search_engine_label(clean, host)
+      return search_label if search_label
+
+      social_rule = SOCIAL_RULES.find { |entry| matches_social_rule?(entry, clean, host) }
+      return social_label_for(social_rule, route) if social_rule
+
+      clean if clean.match?(VALID_HOST_REGEX)
+    end
 
     def parse_host(str)
       uri = URI.parse(normalize_url_scheme(str))
