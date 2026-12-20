@@ -6,7 +6,7 @@ class Psr::ApplyTagAttributionJob < ApplicationJob
 
     conversation = Conversation.find_by(id: conversation_id)
     return unless conversation && !Psr::MessageEligibility.group_conversation?(conversation)
-    return if conversation.psr_conversation_attribution.present?
+    return if higher_or_equal_attribution?(conversation)
 
     resolved = Psr::TagOriginResolver.resolve(conversation.label_list, account: conversation.account)
     return unless resolved
@@ -20,6 +20,11 @@ class Psr::ApplyTagAttributionJob < ApplicationJob
   end
 
   private
+
+  def higher_or_equal_attribution?(conversation)
+    existing = conversation.psr_conversation_attribution
+    existing.present? && existing.confidence >= Psr::ConversationAttribution::CONFIDENCE_BY_METHOD['tag_map']
+  end
 
   def tag_attributes(conversation, resolved)
     {

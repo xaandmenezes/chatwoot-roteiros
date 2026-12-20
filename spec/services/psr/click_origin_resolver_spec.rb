@@ -83,6 +83,20 @@ RSpec.describe Psr::ClickOriginResolver do
       expect(described_class.resolve(direct_ig)).to eq('Direct Instagram')
       expect(described_class.resolve(direct_linktree)).to eq('Linktree')
     end
+
+    it 'preserves Direct Instagram when route slug is blank unless overridden by a non-Instagram referrer' do
+      expect(
+        described_class.resolve('utm_source' => 'instagram', 'utm_medium' => 'direct', 'referrer' => 'https://instagram.com/')
+      ).to eq('Direct Instagram')
+      expect(
+        described_class.resolve('utm_source' => 'instagram', 'utm_medium' => 'direct', 'referrer' => 'https://linktr.ee/psr')
+      ).to eq('Linktree')
+    end
+
+    it 'falls back to source and medium when utm_source and utm_medium are blank for staggered deploys' do
+      expect(described_class.resolve('source' => 'google', 'medium' => 'cpc')).to eq('Google Ads')
+      expect(described_class.resolve('source' => 'instagram', 'medium' => 'direct')).to eq('Direct Instagram')
+    end
   end
 
   describe '.resolve_first_touch' do
@@ -104,6 +118,23 @@ RSpec.describe Psr::ClickOriginResolver do
           landing_path: '/passeios'
         )
       ).to eq('Google Orgânico')
+    end
+
+    it 'merges source/medium with landing_params, ignores empty click IDs, and respects paid_medium on fbclid' do
+      expect(
+        described_class.resolve_first_touch(source: 'linktree', medium: 'bio', landing_path: '/?fbclid=fb_org')
+      ).to eq('Linktree')
+      expect(
+        described_class.resolve_first_touch(source: 'linktree', medium: 'cpc', landing_path: '/?fbclid=fb_paid')
+      ).to eq('Meta Ads')
+      expect(
+        described_class.resolve_first_touch(
+          source: 'site', medium: 'website', referrer: 'https://www.google.com/', landing_path: '/passeios?gclid='
+        )
+      ).to eq('Google Orgânico')
+      expect(
+        described_class.resolve_first_touch(source: 'instagram', medium: 'direct', referrer: 'https://instagram.com/')
+      ).to eq('Direct Instagram')
     end
   end
 end

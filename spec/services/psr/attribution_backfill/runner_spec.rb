@@ -155,7 +155,9 @@ RSpec.describe Psr::AttributionBackfill::Runner do
         attributes: { origin_channel: 'tracked_link', ref_code: 'SAME99', message_at: 4.days.ago.change(usec: 0) }
       )
 
-      allow(track_client).to receive(:ref_code).with('UPGR99').and_return('found' => false)
+      allow(track_client).to receive(:ref_code).with('UPGR99').and_return(
+        'found' => true, 'utm_source' => 'instagram', 'utm_medium' => 'bio', 'route' => { 'name' => 'Trancoso' }
+      )
       allow(track_client).to receive(:ref_code).with('SAME99').and_return(
         'found' => true, 'utm_source' => 'google', 'utm_medium' => 'cpc', 'route' => { 'name' => 'Arraial' }
       )
@@ -187,6 +189,53 @@ RSpec.describe Psr::AttributionBackfill::Runner do
       expect(track_client).to have_received(:ref_code).twice
       expect([c1, c2, c3].map { |c| c.reload.psr_conversation_attribution.ref_code }).to eq(%w[ERR001 ERR002 ERR003])
       expect(c1.psr_conversation_attribution.evidence['track_psr_checked']).to be_nil
+    end
+
+    it 'upgrades provisional ref_code rows to 99 and records unverified misses at confidence 50 without overwriting higher tiers' do
+      conv_prov = create_historical_conversation(created_at: 6.days.ago.change(usec: 0), inbound_text: 'Oi (ref: PROV90)')
+      Psr::ConversationAttribution.create!(
+        conversation: conv_prov, resolution_method: 'ref_code', confidence: 90,
+        origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'PROV90',
+        evidence: { 'layer' => 'ref_code', 'ref_code' => 'PROV90', 'ref_code_verified' => false }
+      )
+      conv_miss = create_historical_conversation(created_at: 5.days.ago.change(usec: 0), inbound_text: 'Oi (ref: MISS50)')
+      conv_tag = create_historical_conversation(created_at: 4.days.ago.change(usec: 0), inbound_text: 'Oi (ref: MISS50)')
+      Psr::StructuredAttributionService.call(
+        conversation: conv_tag, resolution_method: 'tag_map', attributes: { origin_channel: 'site', origin_label: 'Site' }
+      )
+
+      allow(track_client).to receive(:ref_code).with('PROV90').and_return(
+        'found' => true, 'utm_source' => 'google', 'utm_medium' => 'cpc', 'route' => { 'name' => 'Site PSR' }
+      )
+      allow(track_client).to receive(:ref_code).with('MISS50').and_return('found' => false)
+
+      described_class.new(account: account, client: track_client, dry_run: false, days_back: 30).perform
+      repeat_run = described_class.new(account: account, client: track_client, dry_run: false, days_back: 30).perform
+
+      expect(conv_prov.reload.psr_conversation_attribution).to have_attributes(confidence: 99, route_name: 'Site PSR')
+      expect(conv_miss.reload.psr_conversation_attribution).to have_attributes(resolution_method: 'ref_code', confidence: 50)
+      expect(conv_miss.psr_conversation_attribution.evidence).to include('track_psr_checked' => true, 'ref_code_verified' => false)
+      expect(conv_tag.reload.psr_conversation_attribution).to have_attributes(resolution_method: 'tag_map', confidence: 55)
+      expect(repeat_run.updated).to eq(0)
+    end
+
+    it 'keeps ad_payload misses free of ref_code_verified and treats nil ref_code responses as errors' do
+      conv_ad_miss = create_historical_conversation(
+        created_at: 3.days.ago.change(usec: 0),
+        custom_attributes: { 'session_origin_channel' => 'meta_ads', 'session_ad_id' => 'ad-miss' },
+        additional_attributes: { 'referral' => { 'source_url' => 'https://fb.me/ad-miss' } }
+      )
+      conv_nil = create_historical_conversation(created_at: 2.days.ago.change(usec: 0), inbound_text: 'Oi (ref: NIL404)')
+
+      allow(track_client).to receive(:ad_enrichment).and_return('matched' => false)
+      allow(track_client).to receive(:ref_code).with('NIL404').and_return(nil)
+
+      result = described_class.new(account: account, client: track_client, dry_run: false, days_back: 30).perform
+
+      expect(conv_ad_miss.reload.psr_conversation_attribution.evidence).to include('track_psr_checked' => true)
+      expect(conv_ad_miss.psr_conversation_attribution.evidence).not_to have_key('ref_code_verified')
+      expect(conv_nil.reload.psr_conversation_attribution.evidence).not_to include('ref_code_verified' => false)
+      expect(result.remote_errors).to eq(1)
     end
   end
 

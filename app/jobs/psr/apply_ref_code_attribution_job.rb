@@ -15,15 +15,22 @@ class Psr::ApplyRefCodeAttributionJob < ApplicationJob
     return unless normalized_code.match?(REF_CODE_VALUE)
 
     conversation = message.conversation
-    performed = apply_lead_attribution(conversation, normalized_code, message)
-    return unless performed
+    existing = conversation.psr_conversation_attribution
+    return enqueue_enrichment(conversation, normalized_code, message) if earlier_ad_payload?(existing, message)
+    return unless apply_lead_attribution(conversation, normalized_code, message)
 
-    record_structured_attribution(conversation, normalized_code, message)
-    contact = conversation.contact
-    Psr::EnrichRefCodeJob.perform_later(contact.id, conversation.id, normalized_code) if contact
+    record_structured_attribution(conversation, normalized_code, message, existing)
+    enqueue_enrichment(conversation, normalized_code, message)
   end
 
   private
+
+  def enqueue_enrichment(conversation, normalized_code, message)
+    contact = conversation.contact
+    return unless contact
+
+    Psr::EnrichRefCodeJob.perform_later(contact.id, conversation.id, normalized_code, message.created_at.utc.iso8601)
+  end
 
   def apply_lead_attribution(conversation, normalized_code, message)
     Psr::LeadAttributionService.new(
@@ -37,8 +44,7 @@ class Psr::ApplyRefCodeAttributionJob < ApplicationJob
     ).perform
   end
 
-  def record_structured_attribution(conversation, normalized_code, message)
-    existing = conversation.psr_conversation_attribution
+  def record_structured_attribution(conversation, normalized_code, message, existing)
     return if earlier_ad_payload?(existing, message)
 
     Psr::StructuredAttributionService.call(

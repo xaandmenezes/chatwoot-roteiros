@@ -395,5 +395,45 @@ RSpec.describe V2::Reports::AttributionDrilldownBuilder do
       expect(drilldown[:payload].map { |item| item[:conversation][:id] }).to eq([conv_google_org.id])
       expect(drilldown[:payload].first[:attribution][:origin_label]).to eq('Google Orgânico')
     end
+
+    it 'guards first_touch_referrer against cardinality explosion and matches case-variant generic sources' do
+      contact_with_lead = create(:contact, account: account, custom_attributes: { 'lead_origin_source' => 'instagram' })
+      conv_case = create(
+        :conversation, account: account, inbox: inbox, contact: contact_with_lead,
+                       status: :open, created_at: Time.utc(2026, 11, 15, 19, 0, 0)
+      )
+      Psr::ConversationAttribution.create!(
+        conversation: conv_case, resolution_method: 'ref_code', confidence: 99,
+        origin_channel: 'tracked_link', origin_label: 'Site PSR', route_name: 'Site PSR',
+        first_touch_source: 'Site', first_touch_medium: 'website',
+        first_touch_referrer: 'https://www.google.com/search?q=caraiva'
+      )
+      resolved_convs = %w[https://www.google.com/url?a=1 https://www.google.com/url?a=2].map do |ref_url|
+        conv = create(:conversation, account: account, inbox: inbox, status: :open, created_at: Time.utc(2026, 11, 15, 20, 0, 0))
+        Psr::ConversationAttribution.create!(
+          conversation: conv, resolution_method: 'ref_code', confidence: 99,
+          origin_channel: 'tracked_link', origin_label: 'Google Ads', route_name: 'Site PSR',
+          first_touch_source: 'site', first_touch_medium: 'website',
+          first_touch_referrer: ref_url, evidence: { 'layer' => 'ref_code', 'first_touch_origin' => 'Google Ads' }
+        )
+        conv
+      end
+
+      view_def = V2::Reports::Attribution::ViewDefinition.new(account: account, view: 'origin', attribution_scope: 'first_touch')
+      resolved_scope = account.conversations.left_joins(:psr_conversation_attribution).joins(:contact)
+                              .where(id: resolved_convs.map(&:id))
+      expect(resolved_scope.distinct.pluck(*view_def.dimension_nodes).size).to eq(1)
+
+      ft_result = V2::Reports::AttributionReportBuilder.new(
+        account: account, user: admin, params: period_params.merge(view: 'origin', attribution_scope: 'first_touch')
+      ).build
+      ft_org_row = ft_result[:rows].find { |row| row[:origin_label] == 'Google Orgânico' }
+      expect(ft_org_row).to include(conversations_count: 1)
+
+      drilldown = described_class.new(
+        account: account, user: admin, params: period_params.merge(attribution_scope: 'first_touch').merge(ft_org_row[:drilldown])
+      ).build
+      expect(drilldown[:payload].map { |item| item[:conversation][:id] }).to eq([conv_case.id])
+    end
   end
 end

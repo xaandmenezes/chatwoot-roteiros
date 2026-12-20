@@ -36,8 +36,9 @@ class Psr::AttributionBackfill::RemoteEnricher
   def enrich_ref_code(payload, conversation)
     code = payload[:code]
     response = fetch_cached(@ref_cache, code) { @client.ref_code(code) }
-    return Outcome.new(status: :error, attributes: {}) if response == :error
-    return not_found_outcome unless response.is_a?(Hash) && response['found'] == true
+    return Outcome.new(status: :error, attributes: {}) if response == :error || !response.is_a?(Hash)
+    return ref_code_not_found_outcome if response['found'] == false
+    return Outcome.new(status: :error, attributes: {}) unless response['found'] == true
 
     Outcome.new(status: :hit, attributes: build_ref_code_attributes(code, response, payload[:message_at], conversation))
   end
@@ -45,8 +46,8 @@ class Psr::AttributionBackfill::RemoteEnricher
   def enrich_ad_payload(payload, base_attributes)
     cache_key = [payload[:ad_payload]['sourceId'], payload[:ad_payload]['sourceUrl'], payload[:text]]
     response = fetch_cached(@ad_cache, cache_key) { @client.ad_enrichment(payload[:ad_payload], text: payload[:text]) }
-    return Outcome.new(status: :error, attributes: {}) if response == :error
-    return not_found_outcome unless response.is_a?(Hash) && response['matched'] == true
+    return Outcome.new(status: :error, attributes: {}) if response == :error || !response.is_a?(Hash)
+    return ad_not_found_outcome unless response['matched'] == true
 
     Outcome.new(status: :hit, attributes: build_ad_attributes(base_attributes, response))
   end
@@ -78,8 +79,12 @@ class Psr::AttributionBackfill::RemoteEnricher
     Rails.logger.warn("PSR attribution backfill opened track_psr circuit breaker after #{@consecutive_failures} consecutive errors")
   end
 
-  def not_found_outcome
+  def ref_code_not_found_outcome
     Outcome.new(status: :miss, attributes: { evidence: { 'track_psr_checked' => true, 'ref_code_verified' => false } })
+  end
+
+  def ad_not_found_outcome
+    Outcome.new(status: :miss, attributes: { evidence: { 'track_psr_checked' => true } })
   end
 
   def build_ref_code_attributes(code, response, message_at, conversation)

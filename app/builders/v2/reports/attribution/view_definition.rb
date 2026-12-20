@@ -68,20 +68,30 @@ class V2::Reports::Attribution::ViewDefinition
     V2::Reports::Attribution::LabelMappingNodeBuilder.new(account: account, mapping_type: mapping_type).build
   end
 
+  def nullif_blank(node)
+    trimmed = Arel::Nodes::NamedFunction.new('BTRIM', [node])
+    Arel::Nodes::NamedFunction.new('NULLIF', [trimmed, Arel::Nodes.build_quoted('')])
+  end
+
+  def effective_first_touch_source_node
+    ft_source = nullif_blank(attr_table[:first_touch_source])
+    lead_source = nullif_blank(legacy_attribution_node(:source, 'first_touch'))
+    Arel::Nodes::NamedFunction.new('COALESCE', [ft_source, lead_source])
+  end
+
   def guarded_first_touch_referrer_node
-    ft_source = attr_table[:first_touch_source]
-    lead_source = legacy_attribution_node(:source, 'first_touch')
-    generic_ft = ft_source.eq(nil).or(ft_source.in(['', 'site', 'website']))
-    generic_lead = lead_source.eq(nil).or(lead_source.in(['', 'site', 'website']))
+    effective_source = effective_first_touch_source_node
+    lowered_source = Arel::Nodes::NamedFunction.new('LOWER', [effective_source])
+    generic_source = effective_source.eq(nil).or(lowered_source.in(['', 'site', 'website']))
 
     Arel::Nodes::Case.new
-                     .when(generic_ft.and(generic_lead))
+                     .when(first_touch_resolved_node.eq(nil).and(generic_source))
                      .then(attr_table[:first_touch_referrer])
                      .else(nil)
   end
 
   def first_touch_resolved_node
-    evidence_origin = json_text_node(attr_table, :evidence, 'first_touch_origin')
+    evidence_origin = nullif_blank(json_text_node(attr_table, :evidence, 'first_touch_origin'))
     lp = attr_table[:first_touch_landing_path]
     google_param = lp.matches('%gclid=%').or(lp.matches('%wbraid=%')).or(lp.matches('%gbraid=%')).or(lp.matches('%gad_source=%'))
     ad_network = Arel::Nodes::Case.new
