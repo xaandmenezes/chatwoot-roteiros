@@ -33,7 +33,13 @@ class Psr::ClickReferrerClassifier
       return nil if internal_psr_domain?(host)
 
       clean = host.delete_prefix('www.')
-      search_engine_label(clean, host) || social_label(clean, host, route) || (clean if clean.match?(VALID_HOST_REGEX))
+      search_label = search_engine_label(clean, host)
+      return search_label if search_label
+
+      social_rule = SOCIAL_RULES.find { |entry| matches_social_rule?(entry, clean, host) }
+      return social_label_for(social_rule, route) if social_rule
+
+      clean if clean.match?(VALID_HOST_REGEX)
     end
 
     def google_ads_referrer?(referrer)
@@ -71,9 +77,7 @@ class Psr::ClickReferrerClassifier
       nil
     end
 
-    def social_label(clean, host, route)
-      rule = SOCIAL_RULES.find { |entry| matches_social_rule?(entry, clean, host) }
-      return nil unless rule
+    def social_label_for(rule, route)
       return nil if rule[:skip_route] && route['slug'].to_s == rule[:skip_route]
 
       route['slug'].to_s == 'sitepsr' ? "#{rule[:label]} → Site" : rule[:label]
