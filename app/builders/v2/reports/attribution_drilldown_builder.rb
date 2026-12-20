@@ -118,15 +118,19 @@ class V2::Reports::AttributionDrilldownBuilder
   end
 
   def first_touch_origin_label(attribution, legacy)
-    unless attribution
-      return Psr::AttributionLabels.origin_label_for(
-        source: legacy[:source], medium: legacy[:medium], origin_channel: legacy[:channel]
-      )
-    end
+    return legacy_origin_label(legacy) unless attribution
 
     evidence_origin = attribution.evidence&.[]('first_touch_origin').to_s.strip.presence
-    return evidence_origin if evidence_origin
+    evidence_origin || resolve_first_touch_from_attribution(attribution, legacy)
+  end
 
+  def legacy_origin_label(legacy)
+    Psr::AttributionLabels.origin_label_for(
+      source: legacy[:source], medium: legacy[:medium], origin_channel: legacy[:channel]
+    )
+  end
+
+  def resolve_first_touch_from_attribution(attribution, legacy)
     Psr::ClickOriginResolver.resolve_first_touch(
       source: attribution.first_touch_source.presence || legacy[:source],
       medium: attribution.first_touch_medium.presence || legacy[:medium],
