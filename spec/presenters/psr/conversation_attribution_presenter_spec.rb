@@ -47,4 +47,32 @@ RSpec.describe Psr::ConversationAttributionPresenter do
       at: t2.iso8601
     )
   end
+
+  it 'exposes ref_code_verified and resolved first_touch origin in payload and journey step' do
+    t1 = Time.zone.parse('2026-11-28 09:00:00 UTC')
+    t2 = Time.zone.parse('2026-11-30 10:00:00 UTC')
+
+    Psr::ConversationAttribution.create!(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      confidence: 99,
+      origin_channel: 'tracked_link',
+      origin_label: 'Google Ads',
+      route_name: 'Site PSR',
+      ref_code: 'GADS',
+      first_touch_source: 'site',
+      first_touch_medium: 'website',
+      first_touch_referrer: 'https://www.google.com/search?q=caraiva',
+      first_touch_at: t1,
+      clicked_at: t2,
+      message_at: t2 + 20.seconds,
+      evidence: { 'layer' => 'ref_code', 'ref_code_verified' => true, 'first_touch_origin' => 'Google Orgânico' }
+    )
+
+    payload = described_class.new(conversation).as_json
+
+    expect(payload[:attribution][:ref_code_verified]).to be(true)
+    expect(payload[:attribution][:first_touch][:origin_label]).to eq('Google Orgânico')
+    expect(payload[:journey].first).to include(kind: 'first_touch', label: 'Google Orgânico')
+  end
 end

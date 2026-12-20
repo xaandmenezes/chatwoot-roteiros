@@ -59,19 +59,20 @@ class V2::Reports::Attribution::ViewNormalizer
 
   def normalize_origin_tuple(values)
     resolution_method, label_or_referrer, origin_channel, utm_source, utm_medium, route_name,
-      legacy_channel, legacy_source, legacy_medium = values
+      legacy_channel, legacy_source, legacy_medium, resolved_first_touch = values
 
     resolved_type = self.class.origin_type_for(
       resolution_method: resolution_method, origin_channel: origin_channel, legacy_channel: legacy_channel
     )
-    resolved_label = resolve_scoped_origin_label(
-      label_or_referrer: clean(label_or_referrer),
+    ctx = {
+      label: clean(label_or_referrer),
       source: clean(utm_source) || clean(legacy_source),
       medium: clean(utm_medium) || clean(legacy_medium),
       route_name: clean(route_name),
-      origin_channel: effective_origin_channel(origin_channel, legacy_channel)
-    )
-    { origin_label: resolved_label, origin_type: resolved_type }
+      origin_channel: effective_origin_channel(origin_channel, legacy_channel),
+      resolved_first_touch: clean(resolved_first_touch)
+    }
+    { origin_label: resolve_scoped_origin_label(ctx), origin_type: resolved_type }
   end
 
   def effective_origin_channel(origin_channel, legacy_channel)
@@ -79,17 +80,15 @@ class V2::Reports::Attribution::ViewNormalizer
     channels.filter_map { |value| clean(value) }.first
   end
 
-  def resolve_scoped_origin_label(label_or_referrer:, source:, medium:, route_name:, origin_channel:)
+  def resolve_scoped_origin_label(ctx)
     if attribution_scope == 'first_touch'
-      return clean(Psr::AttributionLabels.origin_label_for(
-                     source: source, medium: medium, origin_channel: origin_channel
-                   )) || label_or_referrer
+      return ctx[:resolved_first_touch] ||
+             clean(Psr::ClickOriginResolver.resolve_first_touch(
+                     source: ctx[:source], medium: ctx[:medium], referrer: ctx[:label], origin_channel: ctx[:origin_channel]
+                   )) || ctx[:label]
     end
 
-    resolve_origin_label(
-      origin_label: label_or_referrer, source: source, medium: medium,
-      route_name: route_name, origin_channel: origin_channel
-    )
+    resolve_origin_label(**ctx.slice(:source, :medium, :route_name, :origin_channel).merge(origin_label: ctx[:label]))
   end
 
   def normalize_campaigns_tuple(values)
@@ -104,19 +103,19 @@ class V2::Reports::Attribution::ViewNormalizer
   end
 
   def normalize_first_touch_bridge_tuple(values)
-    first_touch = extract_first_touch_label(values[0, 6])
-    bridge = extract_bridge_label(values[6..])
+    first_touch = extract_first_touch_label(values[0, 7])
+    bridge = extract_bridge_label(values[7..])
 
     { first_touch_label: first_touch, bridge_label: bridge }
   end
 
   def extract_first_touch_label(values)
-    ft_source, ft_medium, ft_referrer, lead_source, lead_medium, lead_channel = values
+    ft_source, ft_medium, ft_referrer, lead_source, lead_medium, lead_channel, resolved_first_touch = values
+    return clean(resolved_first_touch) if clean(resolved_first_touch)
 
-    clean(Psr::AttributionLabels.origin_label_for(
-            source: clean(ft_source) || clean(lead_source),
-            medium: clean(ft_medium) || clean(lead_medium),
-            origin_channel: clean(lead_channel)
+    clean(Psr::ClickOriginResolver.resolve_first_touch(
+            source: clean(ft_source) || clean(lead_source), medium: clean(ft_medium) || clean(lead_medium),
+            referrer: clean(ft_referrer), origin_channel: clean(lead_channel)
           )) || clean(ft_referrer)
   end
 

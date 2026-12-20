@@ -71,12 +71,25 @@ class V2::Reports::Attribution::ViewDefinition
   def guarded_first_touch_referrer_node
     ft_source = attr_table[:first_touch_source]
     lead_source = legacy_attribution_node(:source, 'first_touch')
-    no_source = ft_source.eq(nil).or(ft_source.eq('')).and(lead_source.eq(nil).or(lead_source.eq('')))
+    generic_ft = ft_source.eq(nil).or(ft_source.in(['', 'site', 'website']))
+    generic_lead = lead_source.eq(nil).or(lead_source.in(['', 'site', 'website']))
 
     Arel::Nodes::Case.new
-                     .when(no_source)
+                     .when(generic_ft.and(generic_lead))
                      .then(attr_table[:first_touch_referrer])
                      .else(nil)
+  end
+
+  def first_touch_resolved_node
+    evidence_origin = json_text_node(attr_table, :evidence, 'first_touch_origin')
+    lp = attr_table[:first_touch_landing_path]
+    google_param = lp.matches('%gclid=%').or(lp.matches('%wbraid=%')).or(lp.matches('%gbraid=%')).or(lp.matches('%gad_source=%'))
+    ad_network = Arel::Nodes::Case.new
+                                  .when(google_param).then(Arel::Nodes.build_quoted('Google Ads'))
+                                  .when(lp.matches('%ttclid=%')).then(Arel::Nodes.build_quoted('TikTok Ads'))
+                                  .else(nil)
+
+    Arel::Nodes::NamedFunction.new('COALESCE', [evidence_origin, ad_network])
   end
 
   def origin_nodes
@@ -105,7 +118,8 @@ class V2::Reports::Attribution::ViewDefinition
       attr_table[:route_name],
       legacy_attribution_node(:channel, 'first_touch'),
       legacy_attribution_node(:source, 'first_touch'),
-      legacy_attribution_node(:medium, 'first_touch')
+      legacy_attribution_node(:medium, 'first_touch'),
+      first_touch_resolved_node
     ]
   end
 
@@ -136,6 +150,7 @@ class V2::Reports::Attribution::ViewDefinition
       legacy_attribution_node(:source, 'first_touch'),
       legacy_attribution_node(:medium, 'first_touch'),
       legacy_attribution_node(:channel, 'first_touch'),
+      first_touch_resolved_node,
       attr_table[:route_name],
       attr_table[:route_slug],
       attr_table[:origin_label],

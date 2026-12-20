@@ -54,7 +54,7 @@ RSpec.describe 'Api::V2::Accounts::ReportsController attribution endpoints', typ
       expect(response).to have_http_status(:success)
       body = response.parsed_body
       expect(body['summary']['total_conversations']).to eq(3)
-      expect(body['summary']['by_channel']).to eq('meta_ads' => 1, 'tracked_link' => 1, 'untracked' => 1)
+      expect(body['summary']['by_channel']).to eq('meta_ads' => 1, 'tracked_link' => 1, 'other' => 0, 'untracked' => 1)
       expect(body['timeseries']).to be_an(Array)
       expect(body['rows'].size).to eq(3)
       expect(body['meta']).to include('total_rows' => 3, 'page' => 1, 'per_page' => 25)

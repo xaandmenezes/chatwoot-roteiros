@@ -70,4 +70,45 @@ RSpec.describe Psr::ApplyRefCodeAttributionJob do
     expect(contact.reload.custom_attributes).to be_blank
     expect(Psr::EnrichRefCodeJob).not_to have_been_enqueued
   end
+
+  it 'uses provisional confidence 90 when TrackClient is enabled so unverified codes do not beat CTWA ads' do
+    with_modified_env(
+      PSR_ATTRIBUTION_ENABLED: 'true',
+      TRACK_PSR_API_URL: 'https://track.example.test',
+      TRACK_PSR_API_TOKEN: 'secret-token'
+    ) do
+      described_class.perform_now(message.id, 'promo26')
+    end
+
+    expect(conversation.reload.psr_conversation_attribution).to have_attributes(
+      resolution_method: 'ref_code',
+      confidence: 90,
+      ref_code: 'PROMO26'
+    )
+    expect(conversation.psr_conversation_attribution.evidence).to include('ref_code_verified' => false)
+  end
+
+  it 'preserves an earlier CTWA ad_payload attribution when a tracked link arrives later in the same conversation' do
+    earlier_time = message.created_at - 2.hours
+    Psr::ConversationAttribution.create!(
+      conversation: conversation,
+      resolution_method: 'ad_payload',
+      confidence: 95,
+      origin_channel: 'meta_ads',
+      origin_label: 'Meta Ads',
+      ad_id: 'ad-original',
+      message_at: earlier_time
+    )
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      expect do
+        described_class.perform_now(message.id, 'promo26')
+      end.to have_enqueued_job(Psr::EnrichRefCodeJob).with(contact.id, conversation.id, 'PROMO26')
+    end
+
+    expect(conversation.reload.psr_conversation_attribution).to have_attributes(
+      resolution_method: 'ad_payload',
+      ad_id: 'ad-original'
+    )
+  end
 end

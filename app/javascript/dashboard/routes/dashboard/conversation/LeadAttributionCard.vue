@@ -167,11 +167,22 @@ const attributionFields = computed(() => {
       ? data.utm_campaign
       : '';
 
+  const firstTouchOrigin =
+    !isBlank(data.first_touch?.origin_label) &&
+    data.first_touch.origin_label !== data.origin_label
+      ? data.first_touch.origin_label
+      : '';
+
   const candidates = [
     {
       key: 'origin',
       label: t('CONVERSATION_SIDEBAR.LEAD_ATTRIBUTION.FIELDS.ORIGIN'),
       value: data.origin_label,
+    },
+    {
+      key: 'first_touch',
+      label: t('CONVERSATION_SIDEBAR.LEAD_ATTRIBUTION.FIELDS.FIRST_TOUCH'),
+      value: firstTouchOrigin,
     },
     {
       key: 'route',
@@ -321,6 +332,15 @@ watch(
             })
           "
           color="slate"
+        />
+        <NextLabel
+          v-if="
+            attribution.resolution_method === 'ref_code' &&
+            attribution.ref_code_verified === false
+          "
+          compact
+          :label="t('CONVERSATION_SIDEBAR.LEAD_ATTRIBUTION.UNVERIFIED_REF')"
+          color="amber"
         />
       </div>
 

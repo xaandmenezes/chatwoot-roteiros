@@ -124,6 +124,7 @@ class V2::Reports::Attribution::TimeseriesBuilder
       other_leads: 0,
       meta_ads: 0,
       tracked_link: 0,
+      other: 0,
       untracked: 0,
       total: 0
     }

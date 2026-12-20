@@ -1,5 +1,5 @@
 module V2::Reports::Attribution::FieldNodes
-  ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link].freeze
+  ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link other].freeze
   STRUCTURED_COLUMNS = {
     'session' => {
       channel: :origin_channel,
@@ -57,9 +57,13 @@ module V2::Reports::Attribution::FieldNodes
   def effective_channel_node(attribution_scope)
     attr_table = Psr::ConversationAttribution.arel_table
     legacy = legacy_attribution_node(:channel, attribution_scope)
+    meta_condition = attr_table[:origin_channel].eq('meta_ads').or(attr_table[:resolution_method].eq('ad_payload'))
+    tracked_link_condition = attr_table[:origin_channel].eq('tracked_link')
+                                                        .or(attr_table[:resolution_method].in(%w[ref_code temporal_window]))
     structured_channel = Arel::Nodes::Case.new
-                                          .when(attr_table[:origin_channel].eq('meta_ads')).then(Arel::Nodes.build_quoted('meta_ads'))
-                                          .when(attr_table[:id].not_eq(nil)).then(Arel::Nodes.build_quoted('tracked_link'))
+                                          .when(meta_condition).then(Arel::Nodes.build_quoted('meta_ads'))
+                                          .when(tracked_link_condition).then(Arel::Nodes.build_quoted('tracked_link'))
+                                          .when(attr_table[:id].not_eq(nil)).then(Arel::Nodes.build_quoted('other'))
                                           .else(nil)
 
     if attribution_scope == 'first_touch'
@@ -81,7 +85,7 @@ module V2::Reports::Attribution::FieldNodes
 
   def cohort_summary_totals(scope, attribution_scope)
     counts = scope.group(attribution_node(:channel, attribution_scope)).count
-    by_channel = counts.each_with_object({ meta_ads: 0, tracked_link: 0, untracked: 0 }) do |(raw, count), totals|
+    by_channel = counts.each_with_object({ meta_ads: 0, tracked_link: 0, other: 0, untracked: 0 }) do |(raw, count), totals|
       totals[ATTRIBUTED_CHANNELS.include?(raw) ? raw.to_sym : :untracked] += count
     end
     statuses = scope.group(:status).count

@@ -107,4 +107,30 @@ RSpec.describe Ryze::ApplyAdOriginJob do
       expect(prior_conversation.reload.custom_attributes['session_origin_channel']).to eq('meta_ads')
     end
   end
+
+  it 'does not downgrade a Meta CTWA ad to Instagram when the message contains an organic text phrase' do
+    meta_attribution = { 'origin_channel' => 'meta_ads', 'origin_source' => 'meta', 'origin_medium' => 'cpc', 'ad_id' => 'ad-meta-1' }
+    conversation = create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
+    create(
+      :message,
+      account: account,
+      inbox: inbox,
+      conversation: conversation,
+      message_type: :incoming,
+      source_id: 'msg-phrase',
+      content: 'Olá, vim pelo Instagram saber sobre passeios'
+    )
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(inbox.id, [jid], 'msg-phrase', meta_attribution, referral)
+    end
+
+    expect(conversation.reload.psr_conversation_attribution).to have_attributes(
+      resolution_method: 'ad_payload',
+      origin_channel: 'meta_ads',
+      origin_label: 'Meta Ads',
+      utm_source: 'meta',
+      utm_medium: 'cpc'
+    )
+  end
 end

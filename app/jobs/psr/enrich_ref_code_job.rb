@@ -2,6 +2,8 @@ class Psr::EnrichRefCodeJob < ApplicationJob
   queue_as :default
 
   MAX_STRING_LENGTH = 500
+  UNVERIFIED_CONFIDENCE = 50
+  AD_CONFLICT_WINDOW = 5.minutes
 
   CONTACT_FIELDS = {
     'lead_origin_source' => 'source',
@@ -28,7 +30,7 @@ class Psr::EnrichRefCodeJob < ApplicationJob
 
     normalized_code = ref_code.to_s.strip.upcase
     response = Psr::TrackClient.new.ref_code(normalized_code)
-    return unless response.is_a?(Hash) && response['found'] == true
+    return handle_unverified_code(conversation_id, normalized_code, response) unless response.is_a?(Hash) && response['found'] == true
 
     fill_contact!(contact_id, normalized_code, response)
     conversation = fill_conversation!(conversation_id, normalized_code, response)
@@ -72,74 +74,55 @@ class Psr::EnrichRefCodeJob < ApplicationJob
     conversation
   end
 
+  def handle_unverified_code(conversation_id, normalized_code, response)
+    return unless response.is_a?(Hash) && response['found'] == false
+
+    conversation = Conversation.find_by(id: conversation_id)
+    existing = conversation&.psr_conversation_attribution
+    return unless existing&.resolution_method == 'ref_code' && existing.ref_code == normalized_code
+
+    Psr::StructuredAttributionService.call(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      confidence: UNVERIFIED_CONFIDENCE,
+      allow_same_tier_update: true,
+      attributes: {
+        evidence: {
+          'track_psr_checked' => true,
+          'ref_code_verified' => false
+        }
+      }
+    )
+  end
+
   def enrich_structured_attribution!(conversation, normalized_code, response, message_at)
     existing = conversation.psr_conversation_attribution
     return if existing&.resolution_method == 'ref_code' && existing.ref_code.present? && existing.ref_code != normalized_code
+
+    effective_message_at = parse_timestamp(message_at) || existing&.message_at || conversation.created_at
+    return record_subsequent_ref_on_ad!(existing, normalized_code) if earlier_ad_payload?(existing, effective_message_at)
 
     Psr::StructuredAttributionService.call(
       conversation: conversation,
       resolution_method: 'ref_code',
       allow_same_tier_update: existing&.resolution_method == 'ref_code',
-      attributes: structured_attributes(conversation, normalized_code, response, existing, message_at)
+      attributes: Psr::RefCodeAttributesBuilder.build(
+        code: normalized_code,
+        response: response,
+        message_at: effective_message_at
+      )
     )
   end
 
-  def structured_attributes(conversation, normalized_code, response, existing, message_at)
-    first_touch = response['first_touch'].is_a?(Hash) ? response['first_touch'] : {}
+  def earlier_ad_payload?(existing, effective_message_at)
+    return false unless existing&.resolution_method == 'ad_payload' && existing.message_at.present? && effective_message_at.present?
 
-    route_and_utm_attributes(response, normalized_code)
-      .merge(touch_timing_attributes(conversation, response, existing, message_at))
-      .merge(first_touch_attributes(first_touch))
-      .merge(evidence: ref_code_evidence(normalized_code, response))
+    (effective_message_at - existing.message_at) > AD_CONFLICT_WINDOW
   end
 
-  def route_and_utm_attributes(response, normalized_code)
-    route_name = response.dig('route', 'name').presence
-    source = response['utm_source'].presence || response['source'].presence
-    medium = response['utm_medium'].presence || response['medium'].presence
-
-    {
-      origin_channel: 'tracked_link',
-      origin_label: Psr::AttributionLabels.origin_label_for(source: source, medium: medium, route_name: route_name, origin_channel: 'tracked_link'),
-      route_name: route_name,
-      route_slug: response.dig('route', 'slug').presence,
-      ref_code: normalized_code,
-      utm_source: response['utm_source'].presence,
-      utm_medium: response['utm_medium'].presence,
-      utm_campaign: response['utm_campaign'].presence,
-      utm_content: response['utm_content'].presence,
-      passeio: response['passeio'].presence
-    }
-  end
-
-  def touch_timing_attributes(conversation, response, existing, message_at)
-    {
-      landing_path: response['landing_path'].presence,
-      referrer: response['referrer'].presence,
-      sticky_hit: response['utm_provenance'].to_s.downcase.include?('sticky'),
-      clicked_at: response['clicked_at'].presence,
-      message_at: parse_timestamp(message_at) || existing&.message_at || conversation.created_at
-    }
-  end
-
-  def first_touch_attributes(first_touch)
-    {
-      first_touch_source: first_touch['utm_source'].presence,
-      first_touch_medium: first_touch['utm_medium'].presence,
-      first_touch_campaign: first_touch['utm_campaign'].presence,
-      first_touch_referrer: first_touch['referrer'].presence,
-      first_touch_landing_path: first_touch['landing_path'].presence,
-      first_touch_at: first_touch['at'].presence
-    }
-  end
-
-  def ref_code_evidence(normalized_code, response)
-    {
-      'layer' => 'ref_code',
-      'ref_code' => normalized_code,
-      'route_id' => response.dig('route', 'id'),
-      'utm_provenance' => response['utm_provenance']
-    }.compact
+  def record_subsequent_ref_on_ad!(existing, normalized_code)
+    updated_evidence = (existing.evidence || {}).merge('subsequent_ref_code' => normalized_code, 'ad_conflict' => true)
+    existing.update!(evidence: updated_evidence)
   end
 
   def record_touch(conversation, code, response)

@@ -292,5 +292,66 @@ RSpec.describe Psr::EnrichRefCodeJob do
     expect(attr.clicked_at).to eq(Time.zone.parse(clicked_at))
     expect(attr.message_at).to eq(msg_time)
     expect(attr.first_touch_at).to eq(Time.zone.parse(clicked_at))
+    expect(attr.evidence).to include('track_psr_checked' => true, 'ref_code_verified' => true)
+  end
+
+  it 'consumes resolved_origin and first_touch_origin from track_psr and upgrades provisional confidence to 99' do
+    Psr::ConversationAttribution.create!(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      confidence: 90,
+      origin_channel: 'tracked_link',
+      origin_label: 'Link rastreado',
+      ref_code: 'ABCD12',
+      message_at: Time.zone.parse(clicked_at) + 30.seconds,
+      evidence: { 'layer' => 'ref_code', 'ref_code' => 'ABCD12', 'ref_code_verified' => false }
+    )
+    google_response = response.merge(
+      'utm_source' => 'site',
+      'utm_medium' => 'website',
+      'utm_campaign' => nil,
+      'gclid' => 'gclid-999',
+      'gad_source' => '1',
+      'resolved_origin' => 'Google Ads',
+      'first_touch_origin' => 'Google Orgânico',
+      'route' => { 'id' => 2, 'name' => 'Site PSR', 'slug' => 'sitepsr' }
+    )
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: google_response))
+
+    run_for(contact, conversation)
+
+    attr = conversation.reload.psr_conversation_attribution
+    expect(attr).to have_attributes(
+      resolution_method: 'ref_code',
+      confidence: 99,
+      origin_label: 'Google Ads',
+      route_name: 'Site PSR'
+    )
+    expect(attr.evidence).to include(
+      'resolved_origin' => 'Google Ads',
+      'first_touch_origin' => 'Google Orgânico',
+      'click_ids' => %w[gclid gad_source],
+      'track_psr_checked' => true,
+      'ref_code_verified' => true
+    )
+  end
+
+  it 'downgrades provisional ref_code confidence when track_psr returns found false' do
+    Psr::ConversationAttribution.create!(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      confidence: 90,
+      origin_channel: 'tracked_link',
+      origin_label: 'Link rastreado',
+      ref_code: 'ABCD12',
+      evidence: { 'layer' => 'ref_code', 'ref_code' => 'ABCD12', 'ref_code_verified' => false }
+    )
+    allow(Psr::TrackClient).to receive(:new).and_return(instance_double(Psr::TrackClient, ref_code: { 'found' => false }))
+
+    run_for(contact, conversation)
+
+    attr = conversation.reload.psr_conversation_attribution
+    expect(attr.confidence).to eq(50)
+    expect(attr.evidence).to include('track_psr_checked' => true, 'ref_code_verified' => false)
   end
 end
