@@ -64,7 +64,7 @@ class Ryze::EnrichAdOriginJob < ApplicationJob
   end
 
   def fallback_from_text(effective_text)
-    text_match = Psr::TextRuleMatcher.match(effective_text)
+    text_match = Psr::TextRuleMatcher.match_ctwa(effective_text)
     return nil unless text_match
 
     {

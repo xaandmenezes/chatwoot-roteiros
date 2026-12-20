@@ -603,6 +603,7 @@
       "EMPTY": "No attribution recorded for this conversation.",
       "STICKY_5D": "Sticky 5d",
       "REF_BADGE": "#{code}",
+      "UNVERIFIED_REF": "Unverified ref",
       "CONFIDENCE_LABEL": "{confidence}% confidence",
       "METHODS": {
         "REF_CODE": "Ref Code",
@@ -614,6 +615,7 @@
       },
       "FIELDS": {
         "ORIGIN": "Origin",
+        "FIRST_TOUCH": "First touch",
         "ROUTE": "Route",
         "CAMPAIGN": "Campaign",
         "CONTENT": "Creative / Content",

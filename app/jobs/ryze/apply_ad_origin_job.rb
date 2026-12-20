@@ -43,7 +43,7 @@ class Ryze::ApplyAdOriginJob < ApplicationJob
 
   def record_structured_attribution(result, source_id, attribution, referral)
     attrs = attribution.to_h.stringify_keys
-    text_match = Psr::TextRuleMatcher.match(result.message&.content)
+    text_match = Psr::TextRuleMatcher.match_ctwa(result.message&.content)
 
     Psr::StructuredAttributionService.call(
       conversation: result.conversation,

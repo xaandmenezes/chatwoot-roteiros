@@ -104,6 +104,12 @@ class Psr::AttributionLabels
         CHANNEL_FALLBACKS[origin_channel.to_s]
     end
 
+    def paid_medium?(norm_medium)
+      return false if norm_medium.blank?
+
+      PAID_MEDIUMS.include?(norm_medium) || PAID_MEDIUMS.include?(norm_medium.delete('_'))
+    end
+
     private
 
     def special_source_label(down_source, norm_medium, route_name, origin_channel)
@@ -120,12 +126,6 @@ class Psr::AttributionLabels
       return 'TikTok Ads' if down_source == 'tiktok'
 
       nil
-    end
-
-    def paid_medium?(norm_medium)
-      return false if norm_medium.blank?
-
-      PAID_MEDIUMS.include?(norm_medium) || PAID_MEDIUMS.include?(norm_medium.delete('_'))
     end
 
     def tracked_site_route?(down_source, route_name, origin_channel)

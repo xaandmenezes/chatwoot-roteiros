@@ -13,19 +13,14 @@ class Psr::StructuredAttributionService
   RESETTABLE_FIELDS = (ALLOWED_FIELDS - %i[travel_month evidence]).freeze
   MAX_STRING_LENGTH = 500
 
-  def self.call(conversation:, resolution_method:, attributes: {}, allow_same_tier_update: false)
-    new(
-      conversation: conversation,
-      resolution_method: resolution_method,
-      attributes: attributes,
-      allow_same_tier_update: allow_same_tier_update
-    ).call
+  def self.call(**)
+    new(**).call
   end
 
-  def initialize(conversation:, resolution_method:, attributes: {}, allow_same_tier_update: false)
+  def initialize(conversation:, resolution_method:, attributes: {}, allow_same_tier_update: false, confidence: nil)
     @conversation = conversation
     @resolution_method = resolution_method.to_s
-    @confidence = Psr::ConversationAttribution::CONFIDENCE_BY_METHOD.fetch(@resolution_method)
+    @confidence = confidence || Psr::ConversationAttribution::CONFIDENCE_BY_METHOD.fetch(@resolution_method)
     @attributes = (attributes || {}).symbolize_keys.slice(*ALLOWED_FIELDS)
     @allow_same_tier_update = allow_same_tier_update
   end
@@ -59,13 +54,18 @@ class Psr::StructuredAttributionService
     existing = conversation.psr_conversation_attribution
     return create_attribution(conversation) if existing.nil?
 
-    return Result.new(status: :preserved, attribution: existing, reason: :higher_confidence_exists) if @confidence < existing.confidence
-
-    if @confidence == existing.confidence && !@allow_same_tier_update
-      return Result.new(status: :preserved, attribution: existing, reason: :equal_confidence_preserved)
+    same_method = existing.resolution_method == @resolution_method
+    if !same_method && @confidence < existing.confidence
+      return Result.new(status: :preserved, attribution: existing, reason: :higher_confidence_exists)
     end
 
-    update_existing_attribution(existing)
+    if same_method || @confidence == existing.confidence
+      return Result.new(status: :preserved, attribution: existing, reason: :equal_confidence_preserved) unless @allow_same_tier_update
+
+      return update_existing_attribution(existing, same_tier: true)
+    end
+
+    update_existing_attribution(existing, same_tier: false)
   end
 
   def create_attribution(conversation)
@@ -74,8 +74,7 @@ class Psr::StructuredAttributionService
     Result.new(status: :attributed, attribution: record, reason: :attributed)
   end
 
-  def update_existing_attribution(existing)
-    same_tier = @confidence == existing.confidence
+  def update_existing_attribution(existing, same_tier:)
     attrs = same_tier ? build_same_tier_attributes(existing) : build_upgrade_attributes(existing)
     existing.update!(attrs)
     status = same_tier ? :updated : :upgraded
@@ -117,7 +116,7 @@ class Psr::StructuredAttributionService
     merge_incoming_attributes!(merged, existing, incoming)
     merged[:sticky_hit] = existing.sticky_hit || incoming[:sticky_hit] == true
     derive_computed_fields!(merged, force_labels: true)
-    merged.merge(contact_id: @conversation.contact_id || existing.contact_id)
+    merged.merge(contact_id: @conversation.contact_id || existing.contact_id, confidence: @confidence)
   end
 
   def merge_incoming_attributes!(merged, existing, incoming)

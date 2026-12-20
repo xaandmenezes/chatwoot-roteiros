@@ -864,6 +864,7 @@
         "ALL": "Todos os canais",
         "META_ADS": "Meta Ads",
         "TRACKED_LINK": "Link Rastreado",
+        "OTHER": "Outras origens",
         "UNTRACKED": "Não rastreado"
       },
       "INBOX_LABEL": "Caixa de entrada",
@@ -929,6 +930,7 @@
     "CHANNELS": {
       "META_ADS": "Meta Ads",
       "TRACKED_LINK": "Link Rastreado",
+      "OTHER": "Outras origens",
       "UNTRACKED": "Não rastreado"
     },
     "FUNNEL": {

@@ -14,7 +14,7 @@ class Psr::AttributionBackfill::AdPayloadExtractor
     ad_ids = extract_ad_identifiers
     return nil if ad_ids.values.all?(&:blank?)
 
-    text_match = Psr::TextRuleMatcher.match(@first_msg&.content)
+    text_match = Psr::TextRuleMatcher.match_ctwa(@first_msg&.content)
     {
       attributes: build_attributes(ad_ids, text_match),
       remote_payload: build_remote_payload(ad_ids)

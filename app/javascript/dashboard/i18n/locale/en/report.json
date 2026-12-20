@@ -877,6 +877,7 @@
         "ALL": "All channels",
         "META_ADS": "Meta Ads",
         "TRACKED_LINK": "Tracked Link",
+        "OTHER": "Other origins",
         "UNTRACKED": "Untracked"
       },
       "INBOX_LABEL": "Inbox",
@@ -942,6 +943,7 @@
     "CHANNELS": {
       "META_ADS": "Meta Ads",
       "TRACKED_LINK": "Tracked Link",
+      "OTHER": "Other origins",
       "UNTRACKED": "Untracked"
     },
     "FUNNEL": {

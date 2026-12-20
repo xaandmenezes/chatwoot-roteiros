@@ -1,5 +1,5 @@
 class V2::Reports::Attribution::RowsAggregator
-  ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link].freeze
+  ATTRIBUTED_CHANNELS = %w[meta_ads tracked_link other].freeze
   STRING_SORT_COLUMNS = %w[channel campaign].freeze
   MAX_DETAILS = 5
   STATUS_MAP = {
@@ -45,7 +45,7 @@ class V2::Reports::Attribution::RowsAggregator
   end
 
   def summary
-    by_channel = { meta_ads: 0, tracked_link: 0, untracked: 0 }
+    by_channel = { meta_ads: 0, tracked_link: 0, other: 0, untracked: 0 }
     status_totals = { open: 0, resolved: 0 }
 
     sorted_rows.each do |row|

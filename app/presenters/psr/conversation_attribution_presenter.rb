@@ -32,7 +32,8 @@ class Psr::ConversationAttributionPresenter
       origin_label: @attribution.origin_label,
       route_name: @attribution.route_name,
       route_slug: @attribution.route_slug,
-      ref_code: @attribution.ref_code
+      ref_code: @attribution.ref_code,
+      ref_code_verified: @attribution.evidence&.[]('ref_code_verified')
     }
   end
 
@@ -66,6 +67,7 @@ class Psr::ConversationAttributionPresenter
 
   def first_touch_payload
     {
+      origin_label: resolved_first_touch_origin,
       source: @attribution.first_touch_source,
       medium: @attribution.first_touch_medium,
       campaign: @attribution.first_touch_campaign,
@@ -74,6 +76,16 @@ class Psr::ConversationAttributionPresenter
       landing_path: @attribution.first_touch_landing_path,
       at: @attribution.first_touch_at&.iso8601
     }
+  end
+
+  def resolved_first_touch_origin
+    @attribution.evidence&.[]('first_touch_origin').to_s.strip.presence ||
+      Psr::ClickOriginResolver.resolve_first_touch(
+        source: @attribution.first_touch_source,
+        medium: @attribution.first_touch_medium,
+        referrer: @attribution.first_touch_referrer,
+        landing_path: @attribution.first_touch_landing_path
+      )
   end
 
   def touches_payload
