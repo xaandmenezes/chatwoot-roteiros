@@ -8,6 +8,8 @@ class Psr::AttributionBackfill::RakeRunner
     'MAX_CONVERSATIONS' => :max_conversations,
     'BATCH_SIZE' => :batch_size,
     'ENRICH_REMOTE' => :enrich_remote,
+    'FORCE_RE_ENRICH' => :force_re_enrich,
+    'SNAPSHOT_PATH' => :snapshot_path,
     'SYNC_STAGE_TRANSITIONS' => :sync_stage_transitions,
     'INCLUDE_CONTACT_LABELS' => :include_contact_labels,
     'SLEEP_MS' => :sleep_ms,
@@ -19,6 +21,15 @@ class Psr::AttributionBackfill::RakeRunner
     options = build_options(args, env: env)
     result = Psr::AttributionBackfill::Runner.new(account: account, **options).perform
     output.puts(Psr::AttributionBackfill::Reporter.format_lines(result))
+    result
+  end
+
+  def self.run_rollback(args, env: ENV, output: $stdout)
+    account = Psr::AccountResolver.resolve!(args[:account_id].presence || env['ACCOUNT_ID'].presence)
+    snapshot_path = args[:snapshot_path].presence || env['SNAPSHOT_PATH'].presence
+    dry_run = env.fetch('DRY_RUN', 'true')
+    result = Psr::AttributionBackfill::Rollbacker.new(account: account, snapshot_path: snapshot_path, dry_run: dry_run).perform
+    output.puts(Psr::AttributionBackfill::Rollbacker.format_lines(result))
     result
   end
 

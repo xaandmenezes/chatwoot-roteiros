@@ -6,9 +6,10 @@ class Psr::AttributionBackfill::Applier
 
   Outcome = Data.define(:action, *OUTCOME_DEFAULTS.keys)
 
-  def initialize(config:, remote_enricher:)
+  def initialize(config:, remote_enricher:, snapshot_store: nil)
     @config = config
     @remote_enricher = remote_enricher
+    @snapshot_store = snapshot_store
   end
 
   def call(conversation:, existing:, candidate:, metadata:)
@@ -33,17 +34,17 @@ class Psr::AttributionBackfill::Applier
       return build_outcome(action, resolution_method: candidate.resolution_method, remote_candidate: remote_candidate?(candidate))
     end
 
-    apply_create_or_upgrade(conversation, candidate, metadata)
+    apply_create_or_upgrade(conversation, existing, candidate, metadata)
   end
 
-  def apply_create_or_upgrade(conversation, candidate, metadata)
+  def apply_create_or_upgrade(conversation, existing, candidate, metadata)
+    @snapshot_store&.record_before_mutation(conversation: conversation, existing: existing)
     enrichment = enrich_if_applicable(candidate, conversation)
     attrs = merge_attributes(candidate.attributes, enrichment.attributes, metadata)
     result = Psr::StructuredAttributionService.call(
       conversation: conversation, resolution_method: candidate.resolution_method,
       confidence: resolved_confidence(candidate, enrichment), attributes: attrs
     )
-
     build_outcome(
       map_service_status(result.status),
       resolution_method: result.attribution&.resolution_method || candidate.resolution_method,
@@ -83,6 +84,7 @@ class Psr::AttributionBackfill::Applier
   end
 
   def persist_same_tier_hit(conversation, existing, candidate, enrichment, metadata)
+    @snapshot_store&.record_before_mutation(conversation: conversation, existing: existing)
     attrs = merge_same_tier_attributes(existing, enrichment.attributes, metadata)
     result = Psr::StructuredAttributionService.call(
       conversation: conversation, resolution_method: candidate.resolution_method,
@@ -100,9 +102,14 @@ class Psr::AttributionBackfill::Applier
 
   def needs_same_tier_enrichment?(existing, candidate)
     return false unless same_tier_remote_candidate?(existing, candidate)
+    return true if force_re_enrich_ref_code?(existing, candidate)
     return false if remote_checked?(existing)
 
     missing_remote_fields?(existing, candidate)
+  end
+
+  def force_re_enrich_ref_code?(existing, candidate)
+    @config[:force_re_enrich] && existing.resolution_method == 'ref_code' && existing.ref_code == candidate.attributes[:ref_code]
   end
 
   def same_tier_remote_candidate?(existing, candidate)
@@ -176,6 +183,7 @@ class Psr::AttributionBackfill::Applier
       attribution = conversation.reload_psr_conversation_attribution
       next unless attribution
 
+      @snapshot_store&.record_before_mutation(conversation: conversation, existing: attribution)
       extra_evidence = enrichment.attributes[:evidence] || { 'track_psr_checked' => true }
       updates = { evidence: (attribution.evidence || {}).merge(extra_evidence) }
       updates[:confidence] = Psr::EnrichRefCodeJob::UNVERIFIED_CONFIDENCE if provisional_ref_downgrade?(attribution)
@@ -196,6 +204,7 @@ class Psr::AttributionBackfill::Applier
       updates = attribution ? missing_metadata_updates(attribution, metadata) : {}
       next if updates.empty?
 
+      @snapshot_store&.record_before_mutation(conversation: conversation, existing: attribution)
       attribution.update!(updates)
       updated = true
     end

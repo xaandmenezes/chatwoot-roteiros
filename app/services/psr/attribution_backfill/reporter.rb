@@ -9,12 +9,18 @@ class Psr::AttributionBackfill::Reporter
       format_remote_and_funnel_line(result)
     ]
     lines << "  sample_display_ids=#{result.sample_display_ids.join(',')}" if result.sample_display_ids.any?
+    lines << format_snapshot_line(result) if result.snapshot_path.present?
     lines << format_resume_line(result) if resume_available?(result)
     lines
   end
 
   class << self
     private
+
+    def format_snapshot_line(result)
+      "  snapshot_path=#{result.snapshot_path} snapshot_entries=#{result.snapshot_entries.to_i} " \
+        "rollback_hint=DRY_RUN=true bundle exec rake 'psr:rollback_attributions[#{result.account_id},#{result.snapshot_path}]'"
+    end
 
     def resume_available?(result)
       result.capped && result.stopped_at.present? && result.stopped_id.present?

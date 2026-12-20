@@ -1061,9 +1061,28 @@
         "UNKNOWN": "Sem origem (unknown)"
       }
     },
+    "QUALITY": {
+      "TITLE": "Qualidade e Confiabilidade dos Sinais",
+      "ORIGIN_SPLIT": {
+        "LABEL": "Origens Automáticas",
+        "SUBTITLE": "{declared} somente declaradas (etiqueta)"
+      },
+      "REF_VERIFICATION": {
+        "LABEL": "Códigos (ref) Verificados",
+        "SUBTITLE": "{verified} verificados · {unverified} não encontrados · {generic} genéricos"
+      },
+      "CAMPAIGN_CREATIVE": {
+        "LABEL": "Cobertura de Campanha",
+        "SUBTITLE": "{campaigns} com campanha · {creatives} com criativo"
+      },
+      "CONFLICTS": {
+        "LABEL": "Sinais Conflitantes",
+        "SUBTITLE": "{unchecked} códigos ref pendentes de verificação"
+      }
+    },
     "MATRIX": {
-      "TITLE": "Matriz de Alinhamento (Origem Rastreada × Etiqueta Manual)",
-      "UNCONFIGURED": "Configure o mapeamento de etiquetas de origem em Funil e Rastreamento para cruzar origens automáticas com etiquetas manuais.",
+      "TITLE": "Matriz de Alinhamento (Origem Automática × Origem Declarada)",
+      "UNCONFIGURED": "Configure o mapeamento de etiquetas de origem declarada em Funil e Rastreamento para cruzar com origens automáticas (etiquetas do sistema como link-rastreado e meta-ads são excluídas).",
       "CONFIGURE_ACTION": "Configurar mapeamentos",
       "EMPTY": "Nenhuma conversa com atribuição automática e etiqueta de origem mapeada neste período.",
       "TRACKED_HEADER": "Origem Rastreada",
@@ -1079,8 +1098,12 @@
       "TABS": {
         "DIVERGENT": "Divergentes ({count})",
         "UNKNOWN": "Sem origem ({count})",
-        "UNRESOLVED_LID": "LIDs não resolvidos ({count})"
+        "UNRESOLVED_LID": "LIDs não resolvidos ({count})",
+        "CONFLICTS": "Conflitos ({count})",
+        "UNVERIFIED_REF": "Refs não verificados ({count})"
       },
+      "AD_CONFLICT_BADGE": "Conflito ref_code × CTWA",
+      "TIMING_ANOMALY_BADGE": "Clique após mensagem",
       "EMPTY": "Nenhuma conversa nesta categoria para os filtros selecionados.",
       "OPEN_CONVERSATION": "Abrir conversa",
       "TRACKED_LABEL": "Rastreada",

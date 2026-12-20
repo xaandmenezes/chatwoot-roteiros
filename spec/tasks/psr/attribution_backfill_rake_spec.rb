@@ -1,5 +1,6 @@
 require 'rails_helper'
 require 'rake'
+require 'tmpdir'
 
 RSpec.describe Psr::AttributionBackfill do
   let!(:account) { create(:account) }
@@ -8,6 +9,7 @@ RSpec.describe Psr::AttributionBackfill do
 
   before do
     Rake::Task['psr:backfill_attributions'].reenable
+    Rake::Task['psr:rollback_attributions'].reenable
   end
 
   def create_sample_conversation(created_at:, phone:, text:, labels: [])
@@ -49,6 +51,31 @@ RSpec.describe Psr::AttributionBackfill do
     expect(conv.reload.psr_conversation_attribution).to have_attributes(
       resolution_method: 'attribution_rule', confidence: 85, utm_source: 'instagram'
     )
+  end
+
+  it 'records a snapshot during backfill and rolls back via psr:rollback_attributions' do
+    Dir.mktmpdir do |dir|
+      snapshot_path = File.join(dir, 'snap.jsonl')
+      conv = create_sample_conversation(created_at: 3.days.ago.change(usec: 0), phone: '+5573999112236', text: 'vim pelo Site')
+
+      apply_output = capture_stdout do
+        with_modified_env(DRY_RUN: 'false', ENRICH_REMOTE: 'false', SNAPSHOT_PATH: snapshot_path) do
+          Rake::Task['psr:backfill_attributions'].invoke(account.id.to_s, '30', '10')
+        end
+      end
+
+      expect(apply_output).to include("snapshot_path=#{snapshot_path}", 'snapshot_entries=1', 'rollback_hint=')
+      expect(conv.reload.psr_conversation_attribution).to be_present
+
+      rollback_output = capture_stdout do
+        with_modified_env(DRY_RUN: 'false') do
+          Rake::Task['psr:rollback_attributions'].invoke(account.id.to_s, snapshot_path)
+        end
+      end
+
+      expect(rollback_output).to include('[ROLLED BACK]', 'deleted=1', 'errors=0')
+      expect(conv.reload.psr_conversation_attribution).to be_nil
+    end
   end
 
   def capture_stdout
