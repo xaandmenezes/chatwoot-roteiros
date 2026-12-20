@@ -59,10 +59,8 @@ RSpec.describe Psr::AttributionBackfill::Rollbacker do
       ).perform
 
       expect(run_result).to have_attributes(created: 1, updated: 1, snapshot_entries: 2)
-      expect([
-        conv_existing.reload.psr_conversation_attribution.origin_label,
-        conv_new.reload.psr_conversation_attribution.origin_label
-      ]).to eq(['Google Ads', 'Site'])
+      applied_labels = [conv_existing, conv_new].map { |conv| conv.reload.psr_conversation_attribution.origin_label }
+      expect(applied_labels).to eq(['Google Ads', 'Site'])
 
       dry_rollback = described_class.new(account: account, snapshot_path: snapshot_path, dry_run: true).perform
       expect(dry_rollback).to have_attributes(entries_count: 2, would_restore: 1, would_delete: 1, restored: 0, deleted: 0)
