@@ -203,5 +203,21 @@ RSpec.describe V2::Reports::TrackingAuditBuilder do
       expect(result[:samples][:conflicts].map { |item| item[:id] }).to eq([conv_unverified.id])
       expect(result[:samples][:unverified_ref].map { |item| item[:ref_code] }).to eq(['UNV1'])
     end
+
+    it 'short-circuits conflict and unverified ref sample queries when their counts are zero' do
+      analyzer = V2::Reports::TrackingAudit::QualityAnalyzer.new(
+        scoped_conversations: account.conversations.left_outer_joins(:psr_conversation_attribution),
+        layer_counts: { 'ref_code' => 1, 'ad_payload' => 1, 'attribution_rule' => 1, 'temporal_window' => 1, 'tag_map' => 1, 'unknown' => 2 },
+        sample_limit: 25
+      )
+      allow(analyzer).to receive(:load_samples).and_call_original
+
+      result = analyzer.build
+
+      expect(result[:metrics]).to include(conflicting_signals_count: 0, unverified_ref_code_count: 0)
+      expect(result[:conflict_samples]).to eq([])
+      expect(result[:unverified_ref_samples]).to eq([])
+      expect(analyzer).not_to have_received(:load_samples)
+    end
   end
 end

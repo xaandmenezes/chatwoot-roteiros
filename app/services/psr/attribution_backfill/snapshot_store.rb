@@ -18,6 +18,7 @@ class Psr::AttributionBackfill::SnapshotStore
     @enabled = enabled && @path.present?
     @recorded_count = 0
     @recorded_conversations = Set.new
+    @verified_account_id = nil
   end
 
   def enabled?
@@ -28,13 +29,48 @@ class Psr::AttributionBackfill::SnapshotStore
     return unless enabled?
     return if @recorded_conversations.include?(conversation.id)
 
-    FileUtils.mkdir_p(File.dirname(@path))
-    File.open(@path, 'a') { |file| file.puts(JSON.generate(build_entry(conversation, existing))) }
+    append_entry(conversation, existing)
     @recorded_conversations.add(conversation.id)
     @recorded_count += 1
   end
 
   private
+
+  def append_entry(conversation, existing)
+    FileUtils.mkdir_p(File.dirname(@path))
+    File.open(@path, 'a+') do |file|
+      file.flock(File::LOCK_EX)
+      verify_file_account!(file, conversation.account_id)
+      file.seek(0, IO::SEEK_END)
+      file.puts(JSON.generate(build_entry(conversation, existing)))
+      file.flush
+    ensure
+      file.flock(File::LOCK_UN)
+    end
+  end
+
+  def verify_file_account!(file, expected_account_id)
+    if @verified_account_id
+      return if @verified_account_id == expected_account_id
+
+      raise ArgumentError, "Snapshot file #{@path} belongs to account_id=#{@verified_account_id}, expected #{expected_account_id}"
+    end
+
+    file.rewind
+    first_line = file.each_line.find { |line| line.strip.present? }
+    verify_first_line_account!(first_line, expected_account_id) if first_line
+    @verified_account_id = expected_account_id
+  end
+
+  def verify_first_line_account!(first_line, expected_account_id)
+    entry = JSON.parse(first_line)
+    file_account_id = entry.is_a?(Hash) ? entry['account_id'] : nil
+    return if file_account_id == expected_account_id
+
+    raise ArgumentError, "Snapshot file #{@path} belongs to account_id=#{file_account_id}, expected #{expected_account_id}"
+  rescue JSON::ParserError => e
+    raise ArgumentError, "Snapshot file #{@path} has invalid JSON on first line: #{e.message}"
+  end
 
   def build_entry(conversation, existing)
     {
@@ -49,7 +85,7 @@ class Psr::AttributionBackfill::SnapshotStore
 
   def serialize_record(record)
     SNAPSHOT_COLUMNS.index_with do |col|
-      value = record.public_send(col)
+      value = record.is_a?(Hash) ? record[col] : record.public_send(col)
       value.respond_to?(:iso8601) ? value.utc.iso8601(6) : value
     end
   end

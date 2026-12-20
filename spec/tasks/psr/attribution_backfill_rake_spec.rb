@@ -33,9 +33,32 @@ RSpec.describe Psr::AttributionBackfill do
     env = { ACCOUNT_ID: account.id.to_s, INBOX_ID: inbox.id.to_s, MAX_CONVERSATIONS: '1', ENRICH_REMOTE: 'false' }
     output = capture_stdout { with_modified_env(**env) { Rake::Task['psr:backfill_attributions'].invoke } }
 
-    expect(output).to include('[DRY RUN]', "account_id=#{account.id}", 'eligible=1', 'capped=true', "CURSOR_ID=#{c1.id}")
+    expect(output).to include(
+      '[DRY RUN]', "account_id=#{account.id}", 'force_re_enrich=false', 'eligible=1',
+      'capped=true', 'ENRICH_REMOTE=false', 'FORCE_RE_ENRICH=false', "CURSOR_ID=#{c1.id}"
+    )
     expect(output).not_to include('Cliente Sigiloso', '+5573999112233', 'vim pelo Site')
     expect(c1.reload.psr_conversation_attribution).to be_nil
+  end
+
+  it 'omits rollback_hint on dry_run and includes SNAPSHOT_PATH in resume_hint when capped' do
+    Dir.mktmpdir do |dir|
+      snapshot_path = File.join(dir, 'dry.jsonl')
+      create_sample_conversation(created_at: 5.days.ago.change(usec: 0), phone: '+5573999112238', text: 'vim pelo Site')
+      create_sample_conversation(created_at: 4.days.ago.change(usec: 0), phone: '+5573999112239', text: 'vim pelo Instagram')
+
+      env = {
+        ACCOUNT_ID: account.id.to_s, MAX_CONVERSATIONS: '1', ENRICH_REMOTE: 'false',
+        FORCE_RE_ENRICH: 'true', SNAPSHOT_PATH: snapshot_path
+      }
+      output = capture_stdout { with_modified_env(**env) { Rake::Task['psr:backfill_attributions'].invoke } }
+
+      expect(output).to include(
+        'force_re_enrich=true', "snapshot_path=#{snapshot_path}", 'snapshot_entries=0',
+        "SNAPSHOT_PATH=#{snapshot_path}", 'FORCE_RE_ENRICH=true', 'ENRICH_REMOTE=false'
+      )
+      expect(output).not_to include('rollback_hint=')
+    end
   end
 
   it 'applies attributions when DRY_RUN=false using positional rake arguments' do

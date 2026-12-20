@@ -18,8 +18,11 @@ class Psr::AttributionBackfill::Reporter
     private
 
     def format_snapshot_line(result)
-      "  snapshot_path=#{result.snapshot_path} snapshot_entries=#{result.snapshot_entries.to_i} " \
-        "rollback_hint=DRY_RUN=true bundle exec rake 'psr:rollback_attributions[#{result.account_id},#{result.snapshot_path}]'"
+      entries = result.snapshot_entries.to_i
+      base = "  snapshot_path=#{result.snapshot_path} snapshot_entries=#{entries}"
+      return base unless !result.dry_run && entries.positive?
+
+      "#{base} rollback_hint=DRY_RUN=true bundle exec rake 'psr:rollback_attributions[#{result.account_id},#{result.snapshot_path}]'"
     end
 
     def resume_available?(result)
@@ -32,6 +35,7 @@ class Psr::AttributionBackfill::Reporter
       until_part = result.until_at ? " until_at=#{result.until_at.utc.iso8601(6)}" : ''
       "  #{window}#{cursor}#{until_part} max_conversations=#{result.max_conversations} " \
         "batch_size=#{result.batch_size} enrich_remote=#{result.enrich_remote} " \
+        "force_re_enrich=#{result.force_re_enrich} " \
         "sync_stage_transitions=#{result.sync_stage_transitions} include_contact_labels=#{result.include_contact_labels}"
     end
 
@@ -56,11 +60,21 @@ class Psr::AttributionBackfill::Reporter
     end
 
     def format_resume_line(result)
-      inbox_env = result.inbox_id ? "INBOX_ID=#{result.inbox_id} " : ''
-      dry_env = "DRY_RUN=#{result.dry_run} "
       "  capped=true stopped_at=#{result.stopped_at.utc.iso8601(6)} stopped_id=#{result.stopped_id} " \
-        "resume_hint=#{dry_env}#{inbox_env}SINCE=#{result.stopped_at.utc.iso8601(6)} CURSOR_ID=#{result.stopped_id} " \
-        "MAX_CONVERSATIONS=#{result.max_conversations} bundle exec rake 'psr:backfill_attributions[#{result.account_id}]'"
+        "resume_hint=#{resume_env_vars(result).join(' ')} bundle exec rake 'psr:backfill_attributions[#{result.account_id}]'"
+    end
+
+    def resume_env_vars(result)
+      [
+        "DRY_RUN=#{result.dry_run}",
+        ("INBOX_ID=#{result.inbox_id}" if result.inbox_id),
+        "ENRICH_REMOTE=#{result.enrich_remote}",
+        "FORCE_RE_ENRICH=#{result.force_re_enrich}",
+        ("SNAPSHOT_PATH=#{result.snapshot_path}" if result.snapshot_path.present?),
+        "SINCE=#{result.stopped_at.utc.iso8601(6)}",
+        "CURSOR_ID=#{result.stopped_id}",
+        "MAX_CONVERSATIONS=#{result.max_conversations}"
+      ].compact
     end
   end
 end

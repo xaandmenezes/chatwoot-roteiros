@@ -147,4 +147,34 @@ RSpec.describe Psr::StructuredAttributionService do
     expect(rescued.reason).to eq(:concurrent_attribution_recorded)
     expect(rescued.attribution).to eq(existing)
   end
+
+  it 'invokes on_mutated inside the transaction with lock-fresh pre-state and skips it when preserved' do
+    events = []
+    callback = ->(conversation:, previous_attributes:) { events << [conversation.id, previous_attributes&.dig('resolution_method')] }
+
+    described_class.call(
+      conversation: conversation, resolution_method: 'tag_map',
+      attributes: { origin_channel: 'site', origin_label: 'Site' }, on_mutated: callback
+    )
+    described_class.call(
+      conversation: conversation, resolution_method: 'tag_map',
+      attributes: { origin_channel: 'other', origin_label: 'Outro' }, on_mutated: callback
+    )
+    described_class.call(
+      conversation: conversation, resolution_method: 'ad_payload',
+      attributes: { origin_channel: 'meta_ads', ad_id: 'ad-1' }, on_mutated: callback
+    )
+
+    expect(events).to eq([[conversation.id, nil], [conversation.id, 'tag_map']])
+
+    expect do
+      described_class.call(
+        conversation: conversation, resolution_method: 'ref_code',
+        attributes: { origin_channel: 'tracked_link', ref_code: 'FAIL1' },
+        on_mutated: ->(**) { raise IOError, 'disk full' }
+      )
+    end.to raise_error(IOError, 'disk full')
+
+    expect(conversation.reload.psr_conversation_attribution.resolution_method).to eq('ad_payload')
+  end
 end

@@ -8,6 +8,7 @@ class Psr::AttributionBackfill::Rollbacker
   )
 
   SNAPSHOT_COLUMNS = Psr::AttributionBackfill::SnapshotStore::SNAPSHOT_COLUMNS
+  VALID_ACTIONS = %w[created updated].freeze
 
   def initialize(account:, snapshot_path:, dry_run: true)
     @account = account
@@ -46,8 +47,8 @@ class Psr::AttributionBackfill::Rollbacker
       next if line.strip.blank?
 
       entry = parse_line(line, line_no)
-      validate_entry!(entry, line_no)
-      entries[entry['conversation_id']] ||= entry
+      conversation_id = validate_entry!(entry, line_no)
+      entries[conversation_id] ||= entry.merge('conversation_id' => conversation_id)
     end
     entries
   end
@@ -60,9 +61,36 @@ class Psr::AttributionBackfill::Rollbacker
 
   def validate_entry!(entry, line_no)
     raise ArgumentError, "Snapshot line #{line_no} is not a JSON object" unless entry.is_a?(Hash)
-    return if entry['account_id'].to_i == @account.id
 
-    raise ArgumentError, "Snapshot line #{line_no} belongs to account_id=#{entry['account_id']}, expected #{@account.id}"
+    validate_account_id!(entry['account_id'], line_no)
+    validate_action!(entry['action'], line_no)
+    validate_conversation_id!(entry['conversation_id'], line_no)
+  end
+
+  def validate_account_id!(raw_account_id, line_no)
+    return if parse_strict_integer(raw_account_id) == @account.id
+
+    raise ArgumentError, "Snapshot line #{line_no} belongs to account_id=#{raw_account_id}, expected #{@account.id}"
+  end
+
+  def validate_conversation_id!(raw_conversation_id, line_no)
+    parsed = parse_strict_integer(raw_conversation_id)
+    return parsed if parsed&.positive?
+
+    raise ArgumentError, "Snapshot line #{line_no} has invalid conversation_id=#{raw_conversation_id.inspect}"
+  end
+
+  def validate_action!(action, line_no)
+    return if VALID_ACTIONS.include?(action)
+
+    raise ArgumentError, "Snapshot line #{line_no} has invalid action=#{action.inspect}"
+  end
+
+  def parse_strict_integer(value)
+    return value if value.is_a?(Integer)
+    return nil unless value.is_a?(String) && /\A\d+\z/.match?(value.strip)
+
+    Integer(value.strip, 10)
   end
 
   def initial_stats(entry_count)
@@ -88,18 +116,23 @@ class Psr::AttributionBackfill::Rollbacker
 
   def rollback_created(conversation, stats)
     existing = conversation.psr_conversation_attribution
-    if existing.nil?
-      stats[:skipped] += 1
-      return
-    end
+    return stats[:skipped] += 1 if existing.nil?
+    return stats[:would_delete] += 1 if @dry_run
 
-    if @dry_run
-      stats[:would_delete] += 1
-      return
-    end
+    destroyed = destroy_attribution_under_lock(conversation)
+    stats[destroyed ? :deleted : :skipped] += 1
+  end
 
-    conversation.with_lock { conversation.reload_psr_conversation_attribution&.destroy! }
-    stats[:deleted] += 1
+  def destroy_attribution_under_lock(conversation)
+    destroyed = false
+    conversation.with_lock do
+      record = conversation.reload_psr_conversation_attribution
+      next unless record
+
+      record.destroy!
+      destroyed = true
+    end
+    destroyed
   end
 
   def rollback_updated(conversation, snapshot, stats)

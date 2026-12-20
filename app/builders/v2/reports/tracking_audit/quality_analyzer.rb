@@ -10,10 +10,11 @@ class V2::Reports::TrackingAudit::QualityAnalyzer
   end
 
   def build
+    metrics = compute_metrics
     {
-      metrics: compute_metrics,
-      conflict_samples: build_conflict_samples,
-      unverified_ref_samples: build_unverified_ref_samples
+      metrics: metrics,
+      conflict_samples: build_conflict_samples(metrics[:conflicting_signals_count]),
+      unverified_ref_samples: build_unverified_ref_samples(metrics[:unverified_ref_code_count])
     }
   end
 
@@ -35,19 +36,67 @@ class V2::Reports::TrackingAudit::QualityAnalyzer
 
   def compute_metrics
     tracked = tracked_total
-    ref_counts = compute_ref_counts
-    campaign_count = count_with_campaign
-    creative_count = count_with_creative
+    counts = fetch_quality_counts(tracked)
+    ref_metrics = build_ref_metrics(counts)
 
     {
       automatic_origin_count: automatic_origin_count,
       declared_only_count: layer_counts.fetch('tag_map', 0),
-      **ref_counts,
-      with_campaign_count: campaign_count,
-      campaign_coverage_rate: percentage(campaign_count, tracked),
-      with_creative_count: creative_count,
-      creative_coverage_rate: percentage(creative_count, tracked),
-      conflicting_signals_count: conflict_scope.count
+      **ref_metrics,
+      with_campaign_count: counts[:with_campaign],
+      campaign_coverage_rate: percentage(counts[:with_campaign], tracked),
+      with_creative_count: counts[:with_creative],
+      creative_coverage_rate: percentage(counts[:with_creative], tracked),
+      conflicting_signals_count: counts[:conflicting_signals]
+    }
+  end
+
+  def fetch_quality_counts(tracked)
+    keys = %i[verified unverified generic with_campaign with_creative conflicting_signals]
+    return keys.index_with(0) unless tracked.positive?
+
+    raw = tracked_scope.unscope(:order).pick(*quality_aggregate_nodes)
+    values = raw ? raw.map(&:to_i) : Array.new(keys.size, 0)
+    keys.zip(values).to_h
+  end
+
+  def quality_aggregate_nodes
+    ref_code_aggregate_nodes + coverage_aggregate_nodes
+  end
+
+  def ref_code_aggregate_nodes
+    ref_code = attr_table[:resolution_method].eq('ref_code')
+    verified_node = json_text_node(attr_table, :evidence, 'ref_code_verified')
+
+    [
+      sum_when(ref_code.and(verified_node.eq('true'))),
+      sum_when(ref_code.and(verified_node.eq('false'))),
+      sum_when(ref_code.and(attr_table[:origin_label].eq('Link rastreado')))
+    ]
+  end
+
+  def coverage_aggregate_nodes
+    [
+      sum_when(present_node(:campaign_label).or(present_node(:utm_campaign))),
+      sum_when(present_node(:content_label).or(present_node(:utm_content)).or(present_node(:ad_title))),
+      sum_when(conflict_predicate)
+    ]
+  end
+
+  def sum_when(predicate)
+    case_node = Arel::Nodes::Case.new.when(predicate).then(1).else(0)
+    Arel::Nodes::NamedFunction.new('SUM', [case_node])
+  end
+
+  def build_ref_metrics(counts)
+    ref_total = layer_counts.fetch('ref_code', 0)
+
+    {
+      verified_ref_code_count: counts[:verified],
+      unverified_ref_code_count: counts[:unverified],
+      unchecked_ref_code_count: [ref_total - counts[:verified] - counts[:unverified], 0].max,
+      ref_code_verification_rate: percentage(counts[:verified], ref_total),
+      generic_tracked_link_count: counts[:generic]
     }
   end
 
@@ -59,35 +108,10 @@ class V2::Reports::TrackingAudit::QualityAnalyzer
     layer_counts.values.sum - layer_counts.fetch('unknown', 0)
   end
 
-  def compute_ref_counts
-    ref_total = layer_counts.fetch('ref_code', 0)
-    verified_node = json_text_node(attr_table, :evidence, 'ref_code_verified')
-    verified = ref_code_scope.where(verified_node.eq('true')).count
-    unverified = ref_code_scope.where(verified_node.eq('false')).count
-    generic = ref_code_scope.where(attr_table[:origin_label].eq('Link rastreado')).count
-
-    {
-      verified_ref_code_count: verified,
-      unverified_ref_code_count: unverified,
-      unchecked_ref_code_count: [ref_total - verified - unverified, 0].max,
-      ref_code_verification_rate: percentage(verified, ref_total),
-      generic_tracked_link_count: generic
-    }
-  end
-
-  def count_with_campaign
-    tracked_scope.where(present_node(:campaign_label).or(present_node(:utm_campaign))).count
-  end
-
-  def count_with_creative
-    predicate = present_node(:content_label).or(present_node(:utm_content)).or(present_node(:ad_title))
-    tracked_scope.where(predicate).count
-  end
-
-  def conflict_scope
+  def conflict_predicate
     ad_conflict = json_text_node(attr_table, :evidence, 'ad_conflict').eq('true')
     timing_anomaly = json_text_node(attr_table, :evidence, 'timing_anomaly').eq('true')
-    tracked_scope.where(ad_conflict.or(timing_anomaly))
+    ad_conflict.or(timing_anomaly)
   end
 
   def unverified_ref_scope
@@ -95,11 +119,15 @@ class V2::Reports::TrackingAudit::QualityAnalyzer
     ref_code_scope.where(verified_node.eq('false'))
   end
 
-  def build_conflict_samples
-    load_samples(conflict_scope).map { |conversation| serialize_conflict(conversation) }
+  def build_conflict_samples(count)
+    return [] unless count.positive?
+
+    load_samples(tracked_scope.where(conflict_predicate)).map { |conversation| serialize_conflict(conversation) }
   end
 
-  def build_unverified_ref_samples
+  def build_unverified_ref_samples(count)
+    return [] unless count.positive?
+
     load_samples(unverified_ref_scope).map { |conversation| serialize_unverified_ref(conversation) }
   end
 
