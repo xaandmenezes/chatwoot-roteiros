@@ -276,11 +276,9 @@ RSpec.describe '/api/v1/widget/conversations/toggle_typing', type: :request do
 
   describe 'POST /api/v1/widget/conversations/transcript' do
     context 'with a conversation' do
-      it 'sends transcript email' do
+      it 'skips transcript email by default when PSR_USER_EMAILS_ONLY is enabled' do
         contact.update(email: 'test@test.com')
-        mailer = double
-        allow(ConversationReplyMailer).to receive(:with).and_return(mailer)
-        allow(mailer).to receive(:conversation_transcript)
+        expect(ConversationReplyMailer).not_to receive(:with)
 
         post '/api/v1/widget/conversations/transcript',
              headers: { 'X-Auth-Token' => token },
@@ -288,8 +286,25 @@ RSpec.describe '/api/v1/widget/conversations/toggle_typing', type: :request do
              as: :json
 
         expect(response).to have_http_status(:success)
-        expect(mailer).to have_received(:conversation_transcript).with(conversation, 'test@test.com')
         contact.update(email: nil)
+      end
+
+      it 'sends transcript email when PSR_USER_EMAILS_ONLY is false' do
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+          contact.update(email: 'test@test.com')
+          mailer = double
+          allow(ConversationReplyMailer).to receive(:with).and_return(mailer)
+          allow(mailer).to receive(:conversation_transcript)
+
+          post '/api/v1/widget/conversations/transcript',
+               headers: { 'X-Auth-Token' => token },
+               params: { website_token: web_widget.website_token },
+               as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(mailer).to have_received(:conversation_transcript).with(conversation, 'test@test.com')
+          contact.update(email: nil)
+        end
       end
     end
   end

@@ -115,14 +115,26 @@ RSpec.describe AutomationRules::ActionService do
         rule.actions << { action_name: 'send_email_to_team', action_params: [{ team_ids: [team.id], message: 'Hello' }] }
       end
 
-      it 'will send email to team' do
-        expect(TeamNotifications::AutomationNotificationMailer).to receive(:conversation_creation).with(conversation, team, 'Hello').and_call_original
+      it 'skips team email when PSR_USER_EMAILS_ONLY is enabled by default' do
+        expect(TeamNotifications::AutomationNotificationMailer).not_to receive(:conversation_creation)
         described_class.new(rule, account, conversation).perform
+      end
+
+      it 'will send email to team when PSR_USER_EMAILS_ONLY is false' do
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+          expect(TeamNotifications::AutomationNotificationMailer)
+            .to receive(:conversation_creation).with(conversation, team, 'Hello').and_call_original
+          described_class.new(rule, account, conversation).perform
+        end
       end
     end
 
     describe 'team ownership for stored email actions' do
       let(:foreign_team) { create(:team) }
+
+      around do |example|
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+      end
 
       before do
         allow(account).to receive(:within_email_rate_limit?).and_return(true)
@@ -180,6 +192,10 @@ RSpec.describe AutomationRules::ActionService do
     end
 
     describe '#perform with send_email_transcript action' do
+      around do |example|
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+      end
+
       before do
         allow(account).to receive(:email_transcript_enabled?).and_return(true)
         allow(account).to receive(:within_email_rate_limit?).and_return(true)

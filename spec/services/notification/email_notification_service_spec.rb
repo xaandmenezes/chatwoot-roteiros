@@ -16,56 +16,67 @@ describe Notification::EmailNotificationService do
   end
 
   describe '#perform' do
-    context 'when notification is read' do
-      before do
-        notification.update!(read_at: Time.current)
-      end
-
-      it 'does not send email' do
-        expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
-        described_class.new(notification: notification).perform
-      end
+    it 'does not send email by default when PSR_USER_EMAILS_ONLY is enabled' do
+      expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
+      described_class.new(notification: notification).perform
     end
 
-    context 'when agent is not confirmed' do
-      before do
-        agent.update!(confirmed_at: nil)
+    context 'when PSR_USER_EMAILS_ONLY is false' do
+      around do |example|
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
       end
 
-      it 'does not send email' do
-        expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
-        described_class.new(notification: notification).perform
-      end
-    end
+      context 'when notification is read' do
+        before do
+          notification.update!(read_at: Time.current)
+        end
 
-    context 'when agent is confirmed' do
-      before do
-        allow(AgentNotifications::ConversationNotificationsMailer).to receive(:with).and_return(mailer)
-        allow(mailer).to receive(:public_send).and_return(mailer_action)
-        allow(mailer_action).to receive(:deliver_later)
+        it 'does not send email' do
+          expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
+          described_class.new(notification: notification).perform
+        end
       end
 
-      it 'sends email' do
-        described_class.new(notification: notification).perform
-        expect(mailer).to have_received(:public_send).with(
-          'conversation_creation',
-          conversation,
-          agent,
-          nil
-        )
-      end
-    end
+      context 'when agent is not confirmed' do
+        before do
+          agent.update!(confirmed_at: nil)
+        end
 
-    context 'when user is not subscribed to notification type' do
-      before do
-        notification_setting = agent.notification_settings.find_by(account_id: account.id)
-        notification_setting.selected_email_flags = []
-        notification_setting.save!
+        it 'does not send email' do
+          expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
+          described_class.new(notification: notification).perform
+        end
       end
 
-      it 'does not send email' do
-        expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
-        described_class.new(notification: notification).perform
+      context 'when agent is confirmed' do
+        before do
+          allow(AgentNotifications::ConversationNotificationsMailer).to receive(:with).and_return(mailer)
+          allow(mailer).to receive(:public_send).and_return(mailer_action)
+          allow(mailer_action).to receive(:deliver_later)
+        end
+
+        it 'sends email' do
+          described_class.new(notification: notification).perform
+          expect(mailer).to have_received(:public_send).with(
+            'conversation_creation',
+            conversation,
+            agent,
+            nil
+          )
+        end
+      end
+
+      context 'when user is not subscribed to notification type' do
+        before do
+          notification_setting = agent.notification_settings.find_by(account_id: account.id)
+          notification_setting.selected_email_flags = []
+          notification_setting.save!
+        end
+
+        it 'does not send email' do
+          expect(AgentNotifications::ConversationNotificationsMailer).not_to receive(:with)
+          described_class.new(notification: notification).perform
+        end
       end
     end
   end

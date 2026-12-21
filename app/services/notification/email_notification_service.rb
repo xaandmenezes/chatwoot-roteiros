@@ -2,6 +2,7 @@ class Notification::EmailNotificationService
   pattr_initialize [:notification!]
 
   def perform
+    return unless Psr::OutboundEmailPolicy.allow_non_user_emails?
     # don't send emails if user read the push notification already
     return if notification.read_at.present? || !notification.deliverable?
     # don't send emails if user is not confirmed

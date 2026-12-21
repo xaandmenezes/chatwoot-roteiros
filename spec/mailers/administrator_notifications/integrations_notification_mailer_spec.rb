@@ -4,6 +4,10 @@ require Rails.root.join 'spec/mailers/administrator_notifications/shared/smtp_co
 RSpec.describe AdministratorNotifications::IntegrationsNotificationMailer do
   include_context 'with smtp config'
 
+  around do |example|
+    with_modified_env('PSR_USER_EMAILS_ONLY' => 'false') { example.run }
+  end
+
   let!(:account) { create(:account) }
   let!(:administrator) { create(:user, :administrator, email: 'admin@example.com', account: account) }
   let!(:another_administrator) { create(:user, :administrator, email: 'owner@example.com', account: account) }

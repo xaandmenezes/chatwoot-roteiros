@@ -85,6 +85,7 @@ class ActionService
   end
 
   def send_email_transcript(emails)
+    return unless Psr::OutboundEmailPolicy.allow_non_user_emails?
     return unless @account.email_transcript_enabled?
 
     emails = emails[0].gsub(/\s+/, '').split(',')

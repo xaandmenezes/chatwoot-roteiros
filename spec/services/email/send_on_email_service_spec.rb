@@ -8,7 +8,16 @@ describe Email::SendOnEmailService do
   let(:message) { create(:message, conversation: conversation, message_type: 'outgoing') }
   let(:service) { described_class.new(message: message) }
 
+  it 'skips outbound email reply by default when PSR_USER_EMAILS_ONLY is enabled' do
+    expect(ConversationReplyMailer).not_to receive(:with)
+    service.perform
+  end
+
   describe '#perform with a forwarded email', type: :mailer do
+    around do |example|
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+    end
+
     let(:agent) { create(:user, account: account) }
     let(:mailer) { ConversationReplyMailer.new }
     let(:conversation) do
@@ -62,6 +71,10 @@ describe Email::SendOnEmailService do
   end
 
   describe '#perform' do
+    around do |example|
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+    end
+
     let(:mailer_context) { instance_double(ConversationReplyMailer) }
     let(:delivery) { instance_double(ActionMailer::MessageDelivery) }
     let(:email_message) { instance_double(Mail::Message) }

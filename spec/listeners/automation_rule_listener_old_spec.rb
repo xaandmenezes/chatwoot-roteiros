@@ -15,6 +15,10 @@ describe AutomationRuleListener do
   let(:user_1) { create(:user, role: 0) }
   let(:user_2) { create(:user, role: 0) }
 
+  around do |example|
+    with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+  end
+
   before do
     create(:custom_attribute_definition,
            attribute_key: 'customer_type',

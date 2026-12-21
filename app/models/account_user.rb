@@ -50,7 +50,7 @@ class AccountUser < ApplicationRecord
 
   def create_notification_setting
     setting = user.notification_settings.new(account_id: account.id)
-    setting.selected_email_flags = [:email_conversation_assignment]
+    setting.selected_email_flags = Psr::OutboundEmailPolicy.user_emails_only? ? [] : [:email_conversation_assignment]
     setting.selected_push_flags = [:push_conversation_assignment, :push_internal_chat_mention, :push_internal_chat_new_message]
     setting.save!
   end

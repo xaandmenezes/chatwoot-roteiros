@@ -168,8 +168,10 @@ class Notification < ApplicationRecord
   def process_notification_delivery
     Notification::PushNotificationJob.perform_later(self) if user_subscribed_to_notification?('push')
 
-    # Skip email notifications for internal chat and sales tasks (in-app and push only).
-    if !internal_chat_notification? && !sales_task_notification? && user_subscribed_to_notification?('email')
+    # Skip email notifications when outbound emails are restricted to user account emails,
+    # as well as for internal chat and sales tasks (in-app and push only).
+    if Psr::OutboundEmailPolicy.allow_non_user_emails? &&
+       !internal_chat_notification? && !sales_task_notification? && user_subscribed_to_notification?('email')
       Notification::EmailNotificationJob.perform_later(self)
     end
 
