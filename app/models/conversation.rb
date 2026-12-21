@@ -400,7 +400,11 @@ class Conversation < ApplicationRecord
 
   def ryze_group_classification_changed?
     identifiers = Array(previous_changes['additional_attributes']).map { |attributes| attributes&.[]('whatsapp_jid') }
-    binding_changed = previous_changes.key?('contact_inbox_id') || previous_changes.key?('contact_id') || identifiers.uniq.many?
+    group_jid_transition = identifiers.uniq.many? && (
+      identifiers.any? { |jid| Ryze::GroupConversations.group_jid?(jid) } ||
+      Ryze::GroupConversations.group_jid?(contact_inbox&.source_id)
+    )
+    binding_changed = previous_changes.key?('contact_inbox_id') || previous_changes.key?('contact_id') || group_jid_transition
     binding_changed && (Ryze::GroupConversations.enabled_inbox?(inbox) || Conversations::AssignmentAccess.enabled?(inbox))
   end
 

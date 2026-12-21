@@ -86,7 +86,7 @@ class Webhooks::RyzeController < ActionController::API
   end
 
   def heal_conversation_whatsapp_jid(event)
-    return unless inbox&.api? && event.direct_chat?
+    return unless direct_inbox_enabled? && inbox&.api? && event.direct_chat?
 
     Ryze::ConversationJidBinder.new(inbox: inbox, event: event).perform
   rescue ActiveRecord::ActiveRecordError => e

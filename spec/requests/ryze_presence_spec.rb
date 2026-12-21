@@ -50,7 +50,7 @@ RSpec.describe 'Ryze outgoing presence', type: :request do
 
   it 'requires conversation access and scopes presence to the opt-in conversation' do
     outsider = build_agent
-    other_chat = create(:conversation, inbox: inbox, account: account, additional_attributes: { whatsapp_jid: jid })
+    other_chat = create(:conversation, inbox: inbox, account: account, additional_attributes: { whatsapp_jid: '15550002222@s.whatsapp.net' })
 
     expect do
       pulse('typing', user: outsider)

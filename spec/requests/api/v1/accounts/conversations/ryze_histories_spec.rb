@@ -52,15 +52,24 @@ RSpec.describe 'Ryze historical sync API', type: :request do
         expect(created.additional_attributes).to eq('referral' => 'allowed')
       end
 
-      it 'preserves a valid whatsapp_jid for the authenticated bridge user while keeping history binding unverified' do
+      it 'preserves a valid whatsapp_jid only for API token bridge requests while keeping history binding unverified' do
         bridge_user = build_agent(inbox)
+        new_contact = create(:contact, account: account)
         new_jid = '5511888887777@s.whatsapp.net'
 
         with_modified_env(RYZE_NATIVE_BRIDGE_USER_ID: bridge_user.id.to_s) do
           post api_v1_account_conversations_path(account),
+               headers: bridge_user.create_new_auth_token,
+               as: :json,
+               params: { inbox_id: inbox.id, contact_id: new_contact.id, additional_attributes: attributes.merge(whatsapp_jid: new_jid) }
+          expect(response).to have_http_status(:ok)
+          dashboard_created = account.conversations.find_by!(display_id: response.parsed_body.fetch('id'))
+          expect(dashboard_created.additional_attributes).to eq('referral' => 'allowed')
+
+          post api_v1_account_conversations_path(account),
                headers: { api_access_token: bridge_user.access_token.token },
                as: :json,
-               params: { inbox_id: inbox.id, contact_id: contact.id, additional_attributes: attributes.merge(whatsapp_jid: new_jid) }
+               params: { inbox_id: inbox.id, contact_id: new_contact.id, additional_attributes: attributes.merge(whatsapp_jid: new_jid) }
         end
 
         expect(response).to have_http_status(:ok)
@@ -80,7 +89,8 @@ RSpec.describe 'Ryze historical sync API', type: :request do
         post history_path, as: :json, headers: agent.create_new_auth_token
         expect(response).to have_http_status(:not_found)
         Rake::Task['ryze:bind_history'].execute(account_id: account.id, display_id: conversation.display_id.to_s, jid: jid)
-        other = create(:conversation, account: account, inbox: inbox, additional_attributes: conversation.reload.additional_attributes)
+        copied_attributes = conversation.reload.additional_attributes.merge('whatsapp_jid' => '5511000000000@s.whatsapp.net')
+        other = create(:conversation, account: account, inbox: inbox, additional_attributes: copied_attributes)
         post api_v1_account_conversation_ryze_history_path(account, other.display_id), as: :json, headers: agent.create_new_auth_token
         expect(response).to have_http_status(:not_found)
 

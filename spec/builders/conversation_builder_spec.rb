@@ -142,7 +142,7 @@ describe ConversationBuilder do
         ) { example.run }
       end
 
-      it 'preserves valid direct whatsapp_jid for the authenticated bridge user while stripping all ryze_* keys' do
+      it 'preserves valid direct whatsapp_jid for API token bridge requests while stripping all ryze_* keys' do
         params = ActionController::Parameters.new(
           additional_attributes: {
             whatsapp_jid: direct_jid,
@@ -152,50 +152,81 @@ describe ConversationBuilder do
           }
         )
 
-        conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+        conversation = described_class.new(
+          contact_inbox: contact_api_inbox, params: params, user: bridge_user, api_token_request: true
+        ).perform.reload
 
         expect(conversation.additional_attributes).to eq('whatsapp_jid' => direct_jid, 'referral' => 'meta')
         expect(Ryze::HistoryBinding.verified?(conversation)).to be(false)
       end
 
-      it 'preserves valid @lid and @g.us whatsapp_jid values for the bridge user via Current.user' do
+      it 'preserves valid @lid and @g.us whatsapp_jid values for API token bridge requests via Current.user' do
         ['100200300400500@lid', '120363012345678901@g.us', '5511999999999-1592046600@g.us'].each do |jid|
           Current.user = bridge_user
+          other_contact = create(:contact, account: account)
+          other_ci = create(:contact_inbox, contact: other_contact, inbox: api_inbox)
           params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: jid })
-          conversation = described_class.new(contact_inbox: contact_api_inbox, params: params).perform.reload
+          conversation = described_class.new(contact_inbox: other_ci, params: params, api_token_request: true).perform.reload
           expect(conversation.additional_attributes).to eq('whatsapp_jid' => jid)
         end
       ensure
         Current.reset
       end
 
-      it 'strips whatsapp_jid and ryze_* keys for regular agents and unauthenticated callers' do
+      it 'strips whatsapp_jid for non-API bridge sessions, regular agents, and unauthenticated callers' do
         params = ActionController::Parameters.new(
           additional_attributes: { whatsapp_jid: direct_jid, ryze_history_binding: 'forged', referral: 'allowed' }
         )
 
-        agent_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: agent_user).perform.reload
-        anon_conv = described_class.new(contact_inbox: contact_api_inbox, params: params).perform.reload
+        session_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+        agent_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: agent_user, api_token_request: true).perform.reload
+        anon_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, api_token_request: true).perform.reload
 
+        expect(session_conv.additional_attributes).to eq('referral' => 'allowed')
         expect(agent_conv.additional_attributes).to eq('referral' => 'allowed')
         expect(anon_conv.additional_attributes).to eq('referral' => 'allowed')
       end
 
-      it 'strips invalid whatsapp_jid values even for the authenticated bridge user' do
-        ['invalid-jid', '12345@s.whatsapp.net', '12345@g.us', '5511999999999@evil.net', ''].each do |bad_jid|
+      it 'strips invalid whatsapp_jid values even for API token bridge requests' do
+        ['invalid-jid', '12345@s.whatsapp.net', 'not-digits@g.us', '5511999999999@evil.net', ''].each do |bad_jid|
           params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: bad_jid, referral: 'ok' })
-          conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+          conversation = described_class.new(
+            contact_inbox: contact_api_inbox, params: params, user: bridge_user, api_token_request: true
+          ).perform.reload
           expect(conversation.additional_attributes).to eq('referral' => 'ok')
         end
       end
 
-      it 'strips duplicate whatsapp_jid when another conversation in the same inbox already owns it' do
-        create(:conversation, account: account, inbox: api_inbox, additional_attributes: { 'whatsapp_jid' => direct_jid })
-        params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: direct_jid, referral: 'ok' })
+      it 'strips whatsapp_jid on duplicate JID, BR phone variant, same-contact split-brain, or concurrent unique violation' do
+        create(:conversation, account: account, inbox: api_inbox, additional_attributes: { 'whatsapp_jid' => '551199999999@s.whatsapp.net' })
+        variant_params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: direct_jid, referral: 'variant' })
+        variant_conv = described_class.new(
+          contact_inbox: contact_api_inbox, params: variant_params, user: bridge_user, api_token_request: true
+        ).perform.reload
+        expect(variant_conv.additional_attributes).to eq('referral' => 'variant')
 
-        conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+        create(:conversation, account: account, inbox: api_inbox, contact: contact, contact_inbox: contact_api_inbox,
+                              additional_attributes: { 'whatsapp_jid' => '100200300400500@lid' })
+        split_params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: '5511888887777@s.whatsapp.net', referral: 'split' })
+        split_conv = described_class.new(
+          contact_inbox: contact_api_inbox, params: split_params, user: bridge_user, api_token_request: true
+        ).perform.reload
+        expect(split_conv.additional_attributes).to eq('referral' => 'split')
 
-        expect(conversation.additional_attributes).to eq('referral' => 'ok')
+        race_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
+        race_params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: '5511777776666@s.whatsapp.net', referral: 'race' })
+        raised = false
+        allow(Conversation).to receive(:create!).and_wrap_original do |original, *args|
+          unless raised
+            raised = true
+            raise ActiveRecord::RecordNotUnique, "duplicate key value violates unique constraint \"#{Ryze::WhatsappJid::UNIQUE_INDEX_NAME}\""
+          end
+
+          original.call(*args)
+        end
+
+        race_conv = described_class.new(contact_inbox: race_ci, params: race_params, user: bridge_user, api_token_request: true).perform.reload
+        expect(race_conv.additional_attributes).to eq('referral' => 'race')
       end
     end
   end

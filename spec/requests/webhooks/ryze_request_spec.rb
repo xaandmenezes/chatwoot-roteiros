@@ -581,13 +581,16 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
       end
     end
 
-    it 'never binds a duplicate whatsapp_jid when another conversation already owns it' do
-      create(:conversation, account: account, inbox: inbox, additional_attributes: { 'whatsapp_jid' => jid })
+    it 'never binds a duplicate whatsapp_jid or writes when RYZE_DIRECT_INBOX_ENABLED is false' do
       target = create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox)
       create(:message, account: account, inbox: inbox, conversation: target, message_type: :incoming, source_id: 'WA-HEAL-1')
 
-      post_event(text_payload)
+      with_modified_env(RYZE_DIRECT_INBOX_ENABLED: 'false') { post_event(text_payload) }
+      expect(response).to have_http_status(:ok)
+      expect(target.reload.additional_attributes['whatsapp_jid']).to be_nil
 
+      create(:conversation, account: account, inbox: inbox, additional_attributes: { 'whatsapp_jid' => jid })
+      with_modified_env(RYZE_DIRECT_INBOX_ENABLED: 'true') { post_event(text_payload) }
       expect(response).to have_http_status(:ok)
       expect(target.reload.additional_attributes['whatsapp_jid']).to be_nil
     end
