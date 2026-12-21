@@ -102,7 +102,7 @@ RSpec.describe Ryze::ConversationJidBinder do
 
   it 'ignores ambiguous contacts and invalid JIDs' do
     create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox)
-    duplicate_contact = create(:contact, account: account, phone_number: '+5511999999999')
+    duplicate_contact = create(:contact, account: account, phone_number: '+551199999999')
     create(:contact_inbox, contact: duplicate_contact, inbox: inbox, source_id: 'legacy-dup')
 
     ambiguous_event = build_event(chat: { jid: jid, type: 'private' })

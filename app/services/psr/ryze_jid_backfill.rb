@@ -59,7 +59,7 @@ class Psr::RyzeJidBackfill
   end
 
   def parse_positive_integer(value, name)
-    parsed = Integer(value, 10)
+    parsed = value.is_a?(Integer) ? value : Integer(value, 10)
     raise ArgumentError, "#{name} must be positive" unless parsed.positive?
 
     parsed

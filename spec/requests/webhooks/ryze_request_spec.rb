@@ -562,6 +562,9 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
       )
 
       with_modified_env(
+        RYZE_WEBHOOK_SECRET: secret,
+        RYZE_INSTANCE_NAME: instance_name,
+        RYZE_INBOX_ID: inbox.id.to_s,
         RYZE_DIRECT_INBOX_ENABLED: 'true',
         RYZE_EDIT_API_TOKEN: 'edit-token',
         RYZE_HISTORY_BINDING_SECRET: 'test-only-binding-secret'
