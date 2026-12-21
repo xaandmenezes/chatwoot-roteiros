@@ -6,6 +6,7 @@ class Email::SendOnEmailService < Base::SendOnChannelService
   end
 
   def perform_reply
+    return unless Psr::OutboundEmailPolicy.allow_non_user_emails?
     return unless message.email_notifiable_message?
 
     reply_mail = ConversationReplyMailer.with(account: message.account).email_reply(message).deliver_now

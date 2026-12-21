@@ -20,14 +20,30 @@ RSpec.describe ConversationReplyEmailJob, type: :job do
     end.to have_enqueued_job(described_class).on_queue('mailers')
   end
 
-  it 'calls reply_with_summary when last incoming message was not email' do
+  it 'clears redis lock without sending email when PSR_USER_EMAILS_ONLY is enabled by default' do
+    expected_key = format(Redis::Alfred::CONVERSATION_MAILER_KEY, conversation_id: conversation.id)
+    allow(Redis::Alfred).to receive(:delete)
+
     described_class.perform_now(conversation.id, 123)
-    expect(mailer).to have_received(:reply_with_summary)
+
+    expect(Redis::Alfred).to have_received(:delete).with(expected_key)
+    expect(ConversationReplyMailer).not_to have_received(:with)
   end
 
-  it 'calls reply_without_summary when last incoming message was email' do
-    create(:message, conversation: conversation, message_type: :incoming, content_type: 'incoming_email')
-    described_class.perform_now(conversation.id, 123)
-    expect(mailer).to have_received(:reply_without_summary)
+  context 'when PSR_USER_EMAILS_ONLY is false' do
+    around do |example|
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+    end
+
+    it 'calls reply_with_summary when last incoming message was not email' do
+      described_class.perform_now(conversation.id, 123)
+      expect(mailer).to have_received(:reply_with_summary)
+    end
+
+    it 'calls reply_without_summary when last incoming message was email' do
+      create(:message, conversation: conversation, message_type: :incoming, content_type: 'incoming_email')
+      described_class.perform_now(conversation.id, 123)
+      expect(mailer).to have_received(:reply_without_summary)
+    end
   end
 end

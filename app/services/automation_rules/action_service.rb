@@ -69,6 +69,8 @@ class AutomationRules::ActionService < ActionService
   end
 
   def send_email_to_team(params)
+    return unless Psr::OutboundEmailPolicy.allow_non_user_emails?
+
     teams = @account.teams.where(id: params[0][:team_ids])
 
     teams.each do |team|

@@ -1393,17 +1393,29 @@ RSpec.describe 'Conversations API', type: :request do
         create(:inbox_member, user: agent, inbox: conversation.inbox)
       end
 
-      it 'mutes conversation' do
-        mailer = double
-        allow(ConversationReplyMailer).to receive(:with).and_return(mailer)
-        allow(mailer).to receive(:conversation_transcript)
+      it 'skips transcript mailer by default when PSR_USER_EMAILS_ONLY is enabled' do
+        expect(ConversationReplyMailer).not_to receive(:with)
         post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/transcript",
              headers: agent.create_new_auth_token,
              params: params,
              as: :json
 
         expect(response).to have_http_status(:success)
-        expect(mailer).to have_received(:conversation_transcript).with(conversation, 'test@test.com')
+      end
+
+      it 'sends transcript email when PSR_USER_EMAILS_ONLY is false' do
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+          mailer = double
+          allow(ConversationReplyMailer).to receive(:with).and_return(mailer)
+          allow(mailer).to receive(:conversation_transcript)
+          post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/transcript",
+               headers: agent.create_new_auth_token,
+               params: params,
+               as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(mailer).to have_received(:conversation_transcript).with(conversation, 'test@test.com')
+        end
       end
 
       it 'renders error when parameter missing' do

@@ -19,6 +19,7 @@ class Messages::SendEmailNotificationService
   private
 
   def should_send_email_notification?
+    return false unless Psr::OutboundEmailPolicy.allow_non_user_emails?
     return false unless message.email_notifiable_message?
     return false if message.conversation.contact.email.blank?
     return false unless message.account.within_email_rate_limit?

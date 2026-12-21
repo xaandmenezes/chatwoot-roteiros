@@ -141,7 +141,7 @@ class Shopify::SignupService < AccountBuilder
   def recover_committed_shopify_signup(error)
     ChatwootExceptionTracker.new(error, account: @account).capture_exception
     @user.notification_settings.find_or_create_by!(account: @account) do |setting|
-      setting.selected_email_flags = [:email_conversation_assignment]
+      setting.selected_email_flags = Psr::OutboundEmailPolicy.user_emails_only? ? [] : [:email_conversation_assignment]
       setting.selected_push_flags = [:push_conversation_assignment]
     end
     finalize_shopify_signup
