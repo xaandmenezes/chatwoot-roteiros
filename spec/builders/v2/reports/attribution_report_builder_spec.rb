@@ -79,7 +79,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
           attribution_rate: 66.67,
           open_conversations: 1,
           resolved_conversations: 1,
-          by_channel: { meta_ads: 1, tracked_link: 1, untracked: 1 },
+          by_channel: { meta_ads: 1, tracked_link: 1, other: 0, untracked: 1 },
           total_leads: 3,
           tracked_leads: 2,
           tracking_rate: 66.67,
@@ -99,7 +99,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
           params: default_params.merge(attribution_scope: 'first_touch')
         ).build
 
-        expect(result[:summary][:by_channel]).to eq(meta_ads: 1, tracked_link: 0, untracked: 2)
+        expect(result[:summary][:by_channel]).to eq(meta_ads: 1, tracked_link: 0, other: 0, untracked: 2)
         meta_row = result[:rows].find { |r| r[:channel] == 'meta_ads' }
         expect(meta_row).to include(campaign: 'lead_camp', content: 'lead_video', ad_ids: ['lead_ad_1'], open_count: 1)
       end
@@ -177,7 +177,7 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
         ).build
 
         expect(result[:summary][:total_conversations]).to eq(1)
-        expect(result[:summary][:by_channel]).to eq(meta_ads: 1, tracked_link: 0, untracked: 0)
+        expect(result[:summary][:by_channel]).to eq(meta_ads: 1, tracked_link: 0, other: 0, untracked: 0)
         expect(result[:rows].first[:conversations_count]).to eq(1)
       end
 
@@ -581,9 +581,42 @@ RSpec.describe V2::Reports::AttributionReportBuilder do
 
       closed_result = described_class.new(account: account, user: admin, params: period_params.merge(date_mode: 'closed_at')).build
 
-      expect(closed_result[:summary][:by_channel]).to eq(meta_ads: 0, tracked_link: 0, untracked: 0)
+      expect(closed_result[:summary][:by_channel]).to eq(meta_ads: 0, tracked_link: 0, other: 0, untracked: 0)
       expect(closed_result[:summary][:converted_count]).to eq(1)
       expect(closed_result[:timeseries].sum { |bucket| bucket[:converted] }).to eq(1)
+    end
+
+    it 'buckets text-rule and tag-map attributions under other instead of tracked_link and filters accurately' do
+      conv_ref = create_attributed_conversation(created_at: Time.utc(2026, 11, 11, 14, 0, 0))
+      Psr::ConversationAttribution.create!(
+        conversation: conv_ref, resolution_method: 'ref_code', confidence: 99,
+        origin_channel: 'tracked_link', origin_label: 'Google Ads'
+      )
+      conv_rule = create_attributed_conversation(created_at: Time.utc(2026, 11, 11, 15, 0, 0))
+      Psr::ConversationAttribution.create!(
+        conversation: conv_rule, resolution_method: 'attribution_rule', confidence: 85,
+        origin_channel: 'instagram', origin_label: 'Instagram'
+      )
+      conv_tag = create_attributed_conversation(created_at: Time.utc(2026, 11, 11, 16, 0, 0))
+      Psr::ConversationAttribution.create!(
+        conversation: conv_tag, resolution_method: 'tag_map', confidence: 55,
+        origin_channel: 'indicacao', origin_label: 'Indicação'
+      )
+
+      all_result = described_class.new(account: account, user: admin, params: period_params.merge(view: 'origin')).build
+      expect(all_result[:summary][:by_channel]).to eq(meta_ads: 0, tracked_link: 1, other: 2, untracked: 0)
+
+      tracked_only = described_class.new(
+        account: account, user: admin, params: period_params.merge(view: 'origin', origin_channel: 'tracked_link')
+      ).build
+      expect(tracked_only[:summary][:total_leads]).to eq(1)
+      expect(tracked_only[:rows].map { |row| row[:origin_label] }).to eq(['Google Ads'])
+
+      other_only = described_class.new(
+        account: account, user: admin, params: period_params.merge(view: 'origin', origin_channel: 'other')
+      ).build
+      expect(other_only[:summary][:total_leads]).to eq(2)
+      expect(other_only[:rows].map { |row| row[:origin_label] }).to contain_exactly('Instagram', 'Indicação')
     end
   end
 end

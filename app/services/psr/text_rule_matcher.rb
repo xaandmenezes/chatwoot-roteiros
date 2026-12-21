@@ -139,14 +139,24 @@ class Psr::TextRuleMatcher
   ].freeze
 
   DEFAULT_RULES = (CTWA_RULES + EXTRA_RULES).sort_by { |rule| rule[:priority] }.freeze
+  CTWA_MARKER_RULES = DEFAULT_RULES.select { |rule| rule[:rule_type] == 'text_marker' }.freeze
 
   def self.match(text)
+    match_from(text, DEFAULT_RULES)
+  end
+
+  def self.match_ctwa(text)
+    match_from(text, CTWA_MARKER_RULES)
+  end
+
+  def self.match_from(text, rules)
     return nil if text.blank?
 
     candidate = text.to_s.first(MAX_CANDIDATE_LENGTH).downcase
-    matched = DEFAULT_RULES.find { |rule| candidate.include?(rule[:pattern].downcase) }
+    matched = rules.find { |rule| candidate.include?(rule[:pattern].downcase) }
     return nil unless matched
 
     Match.new(**matched)
   end
+  private_class_method :match_from
 end

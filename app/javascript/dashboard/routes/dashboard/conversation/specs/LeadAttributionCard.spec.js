@@ -281,4 +281,38 @@ describe('LeadAttributionCard', () => {
     expect(wrapper.text()).toContain('Conversa 20');
     expect(wrapper.text()).not.toContain('Conversa 10 Obsoleta');
   });
+
+  it('shows distinct first touch origin and unverified ref badge when present', async () => {
+    psrAttributionAPI.get.mockResolvedValue({
+      data: {
+        attribution: {
+          id: 30,
+          resolution_method: 'ref_code',
+          confidence: 90,
+          origin_label: 'Google Ads',
+          route_name: 'Site PSR',
+          ref_code: 'UNVF',
+          ref_code_verified: false,
+          first_touch: {
+            origin_label: 'Google Orgânico',
+          },
+        },
+        journey: [],
+        touches: [],
+      },
+    });
+
+    const wrapper = mountCard(30);
+    await flushPromises();
+
+    const text = wrapper.text();
+    expect(text).toContain('Google Ads');
+    expect(text).toContain('Google Orgânico');
+    expect(text).toContain(
+      'CONVERSATION_SIDEBAR.LEAD_ATTRIBUTION.FIELDS.FIRST_TOUCH'
+    );
+    expect(text).toContain(
+      'CONVERSATION_SIDEBAR.LEAD_ATTRIBUTION.UNVERIFIED_REF'
+    );
+  });
 });

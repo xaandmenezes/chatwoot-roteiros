@@ -68,15 +68,38 @@ class V2::Reports::Attribution::ViewDefinition
     V2::Reports::Attribution::LabelMappingNodeBuilder.new(account: account, mapping_type: mapping_type).build
   end
 
+  def nullif_blank(node)
+    trimmed = Arel::Nodes::NamedFunction.new('BTRIM', [node])
+    Arel::Nodes::NamedFunction.new('NULLIF', [trimmed, Arel::Nodes.build_quoted('')])
+  end
+
+  def effective_first_touch_source_node
+    ft_source = nullif_blank(attr_table[:first_touch_source])
+    lead_source = nullif_blank(legacy_attribution_node(:source, 'first_touch'))
+    Arel::Nodes::NamedFunction.new('COALESCE', [ft_source, lead_source])
+  end
+
   def guarded_first_touch_referrer_node
-    ft_source = attr_table[:first_touch_source]
-    lead_source = legacy_attribution_node(:source, 'first_touch')
-    no_source = ft_source.eq(nil).or(ft_source.eq('')).and(lead_source.eq(nil).or(lead_source.eq('')))
+    effective_source = effective_first_touch_source_node
+    lowered_source = Arel::Nodes::NamedFunction.new('LOWER', [effective_source])
+    generic_source = effective_source.eq(nil).or(lowered_source.in(['', 'site', 'website']))
 
     Arel::Nodes::Case.new
-                     .when(no_source)
+                     .when(first_touch_resolved_node.eq(nil).and(generic_source))
                      .then(attr_table[:first_touch_referrer])
                      .else(nil)
+  end
+
+  def first_touch_resolved_node
+    evidence_origin = nullif_blank(json_text_node(attr_table, :evidence, 'first_touch_origin'))
+    lp = attr_table[:first_touch_landing_path]
+    google_param = lp.matches('%gclid=%').or(lp.matches('%wbraid=%')).or(lp.matches('%gbraid=%')).or(lp.matches('%gad_source=%'))
+    ad_network = Arel::Nodes::Case.new
+                                  .when(google_param).then(Arel::Nodes.build_quoted('Google Ads'))
+                                  .when(lp.matches('%ttclid=%')).then(Arel::Nodes.build_quoted('TikTok Ads'))
+                                  .else(nil)
+
+    Arel::Nodes::NamedFunction.new('COALESCE', [evidence_origin, ad_network])
   end
 
   def origin_nodes
@@ -105,7 +128,8 @@ class V2::Reports::Attribution::ViewDefinition
       attr_table[:route_name],
       legacy_attribution_node(:channel, 'first_touch'),
       legacy_attribution_node(:source, 'first_touch'),
-      legacy_attribution_node(:medium, 'first_touch')
+      legacy_attribution_node(:medium, 'first_touch'),
+      first_touch_resolved_node
     ]
   end
 
@@ -136,6 +160,7 @@ class V2::Reports::Attribution::ViewDefinition
       legacy_attribution_node(:source, 'first_touch'),
       legacy_attribution_node(:medium, 'first_touch'),
       legacy_attribution_node(:channel, 'first_touch'),
+      first_touch_resolved_node,
       attr_table[:route_name],
       attr_table[:route_slug],
       attr_table[:origin_label],

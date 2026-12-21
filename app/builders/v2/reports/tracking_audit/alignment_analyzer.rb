@@ -1,5 +1,6 @@
 class V2::Reports::TrackingAudit::AlignmentAnalyzer
   AUTOMATIC_METHODS = %w[ref_code ad_payload attribution_rule temporal_window].freeze
+  SYSTEM_GENERATED_LABELS = %w[link-rastreado meta-ads].freeze
 
   def initialize(account:, scoped_conversations:, sample_limit:)
     @account = account
@@ -19,6 +20,7 @@ class V2::Reports::TrackingAudit::AlignmentAnalyzer
     {
       matrix: {
         configured: true,
+        excluded_system_labels: excluded_system_labels,
         tracked_origins: cells.pluck(:tracked_origin).uniq.sort,
         manual_origins: cells.pluck(:manual_origin).uniq.sort,
         cells: cells,
@@ -36,19 +38,26 @@ class V2::Reports::TrackingAudit::AlignmentAnalyzer
     active_origin_mappings.any?
   end
 
+  def all_origin_mappings
+    @all_origin_mappings ||= account.psr_label_mappings.active.by_type('origin').order(priority: :asc, id: :asc).to_a
+  end
+
   def active_origin_mappings
-    @active_origin_mappings ||= account.psr_label_mappings
-                                       .active
-                                       .by_type('origin')
-                                       .order(priority: :asc, id: :asc)
-                                       .to_a
+    @active_origin_mappings ||= all_origin_mappings.reject { |m| SYSTEM_GENERATED_LABELS.include?(m.label_title) }
+  end
+
+  def excluded_system_labels
+    @excluded_system_labels ||= all_origin_mappings.filter_map { |m| m.label_title if SYSTEM_GENERATED_LABELS.include?(m.label_title) }
   end
 
   EMPTY_TOTALS = { compared: 0, aligned: 0, divergent: 0, alignment_rate: 0.0 }.freeze
 
   def empty_result(configured:)
     {
-      matrix: { configured: configured, tracked_origins: [], manual_origins: [], cells: [], totals: EMPTY_TOTALS },
+      matrix: {
+        configured: configured, excluded_system_labels: excluded_system_labels,
+        tracked_origins: [], manual_origins: [], cells: [], totals: EMPTY_TOTALS
+      },
       divergent_samples: []
     }
   end
@@ -120,17 +129,11 @@ class V2::Reports::TrackingAudit::AlignmentAnalyzer
 
   def tagging_exists_node(tag_ids)
     taggings = ActsAsTaggableOn::Tagging.arel_table
-    conversations = Conversation.arel_table
-
-    Arel::SelectManager.new(taggings)
-                       .project(1)
-                       .where(
-                         taggings[:taggable_id].eq(conversations[:id])
-                           .and(taggings[:taggable_type].eq('Conversation'))
-                           .and(taggings[:context].eq('labels'))
-                           .and(taggings[:tag_id].in(tag_ids))
-                       )
-                       .exists
+    predicate = taggings[:taggable_id].eq(Conversation.arel_table[:id])
+                                      .and(taggings[:taggable_type].eq('Conversation'))
+                                      .and(taggings[:context].eq('labels'))
+                                      .and(taggings[:tag_id].in(tag_ids))
+    Arel::SelectManager.new(taggings).project(1).where(predicate).exists
   end
 
   def build_cells(grouped)

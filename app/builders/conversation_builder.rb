@@ -1,5 +1,5 @@
 class ConversationBuilder
-  pattr_initialize [:params!, :contact_inbox!]
+  pattr_initialize [:params!, :contact_inbox!, { user: nil }, { api_token_request: false }]
 
   SERVER_MANAGED_ADDITIONAL_ATTRIBUTES = %w[auto_reply captain_waiting_resolved_at].freeze
   CHANNEL_MANAGED_ADDITIONAL_ATTRIBUTES = {
@@ -21,7 +21,24 @@ class ConversationBuilder
   end
 
   def create_new_conversation
-    ::Conversation.create!(conversation_params)
+    return ::Conversation.create!(conversation_params) unless Ryze::HistoryBinding.direct_inbox?(@contact_inbox.inbox)
+
+    create_ryze_conversation
+  end
+
+  def create_ryze_conversation
+    @contact_inbox.with_lock do
+      attrs = conversation_params
+      create_with_jid_fallback(attrs)
+    end
+  end
+
+  def create_with_jid_fallback(attrs)
+    ::Conversation.transaction(requires_new: true) { ::Conversation.create!(attrs) }
+  rescue ActiveRecord::RecordNotUnique => e
+    raise unless attrs[:additional_attributes]['whatsapp_jid'].present? && Ryze::WhatsappJid.duplicate_index_error?(e)
+
+    ::Conversation.create!(attrs.merge(additional_attributes: attrs[:additional_attributes].except('whatsapp_jid')))
   end
 
   def conversation_params
@@ -52,6 +69,33 @@ class ConversationBuilder
     filtered = attributes.to_h.except(*SERVER_MANAGED_ADDITIONAL_ATTRIBUTES, *channel_attributes)
     return filtered unless Ryze::HistoryBinding.direct_inbox?(@contact_inbox.inbox)
 
-    filtered.reject { |key, _| key == 'whatsapp_jid' || key.start_with?('ryze_') }
+    sanitize_ryze_additional_attributes(filtered)
+  end
+
+  def sanitize_ryze_additional_attributes(filtered)
+    sanitized = filtered.reject { |key, _| key == 'whatsapp_jid' || key.start_with?('ryze_') }
+    jid = filtered['whatsapp_jid']
+    sanitized['whatsapp_jid'] = jid if preserve_ryze_whatsapp_jid?(jid)
+    sanitized
+  end
+
+  def preserve_ryze_whatsapp_jid?(jid)
+    @api_token_request == true &&
+      Ryze::OutboundDelivery.bridge_user?(@user || Current.user) &&
+      valid_ryze_whatsapp_jid?(jid) &&
+      !whatsapp_jid_conflict_in_inbox?(jid)
+  end
+
+  def valid_ryze_whatsapp_jid?(jid)
+    jid.is_a?(String) && (jid.match?(Ryze::OutgoingEditEligibility::DIRECT_JID) || Ryze::GroupConversations.group_jid?(jid))
+  end
+
+  def whatsapp_jid_conflict_in_inbox?(jid)
+    inbox = @contact_inbox.inbox
+    scope = inbox.conversations.where(account_id: inbox.account_id)
+    candidates = Ryze::WhatsappJid.expand_candidates(jid)
+    return true if scope.where(Ryze::WhatsappJid.in_condition(candidates)).exists?
+
+    scope.where(contact_id: @contact_inbox.contact_id).where(Ryze::WhatsappJid.present_condition).exists?
   end
 end

@@ -877,6 +877,7 @@
         "ALL": "All channels",
         "META_ADS": "Meta Ads",
         "TRACKED_LINK": "Tracked Link",
+        "OTHER": "Other origins",
         "UNTRACKED": "Untracked"
       },
       "INBOX_LABEL": "Inbox",
@@ -942,6 +943,7 @@
     "CHANNELS": {
       "META_ADS": "Meta Ads",
       "TRACKED_LINK": "Tracked Link",
+      "OTHER": "Other origins",
       "UNTRACKED": "Untracked"
     },
     "FUNNEL": {
@@ -1072,9 +1074,28 @@
         "UNKNOWN": "No Origin (unknown)"
       }
     },
+    "QUALITY": {
+      "TITLE": "Reliability & Signal Quality",
+      "ORIGIN_SPLIT": {
+        "LABEL": "Automatic Origins",
+        "SUBTITLE": "{declared} declared-only (manual tag)"
+      },
+      "REF_VERIFICATION": {
+        "LABEL": "Verified (ref) Codes",
+        "SUBTITLE": "{verified} verified · {unverified} not found · {generic} still generic"
+      },
+      "CAMPAIGN_CREATIVE": {
+        "LABEL": "Campaign Coverage",
+        "SUBTITLE": "{campaigns} with campaign · {creatives} with creative"
+      },
+      "CONFLICTS": {
+        "LABEL": "Conflicting Signals",
+        "SUBTITLE": "{unchecked} ref codes pending verification"
+      }
+    },
     "MATRIX": {
-      "TITLE": "Alignment Matrix (Tracked Origin × Manual Label)",
-      "UNCONFIGURED": "Configure origin label mappings in Funnel & Tracking settings to compare automatic origins against manual labels.",
+      "TITLE": "Alignment Matrix (Automatic Origin × Declared Origin)",
+      "UNCONFIGURED": "Configure declared origin label mappings in Funnel & Tracking settings to compare automatic origins against declared origins (system tags like link-rastreado and meta-ads are excluded).",
       "CONFIGURE_ACTION": "Configure mappings",
       "EMPTY": "No conversations with both automatic attribution and mapped origin labels in this period.",
       "TRACKED_HEADER": "Tracked Origin",
@@ -1090,8 +1111,12 @@
       "TABS": {
         "DIVERGENT": "Divergent ({count})",
         "UNKNOWN": "No Origin ({count})",
-        "UNRESOLVED_LID": "Unresolved LIDs ({count})"
+        "UNRESOLVED_LID": "Unresolved LIDs ({count})",
+        "CONFLICTS": "Conflicts ({count})",
+        "UNVERIFIED_REF": "Unverified Refs ({count})"
       },
+      "AD_CONFLICT_BADGE": "ref_code × CTWA conflict",
+      "TIMING_ANOMALY_BADGE": "Click after message",
       "EMPTY": "No conversations in this category for the selected filters.",
       "OPEN_CONVERSATION": "Open conversation",
       "TRACKED_LABEL": "Tracked",

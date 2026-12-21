@@ -567,6 +567,7 @@
       "EMPTY": "Nenhuma atribuição registrada para esta conversa.",
       "STICKY_5D": "Sticky 5d",
       "REF_BADGE": "#{code}",
+      "UNVERIFIED_REF": "Ref não verificado",
       "CONFIDENCE_LABEL": "{confidence}% de confiança",
       "METHODS": {
         "REF_CODE": "Código REF",
@@ -578,6 +579,7 @@
       },
       "FIELDS": {
         "ORIGIN": "Origem",
+        "FIRST_TOUCH": "Primeiro toque",
         "ROUTE": "Rota",
         "CAMPAIGN": "Campanha",
         "CONTENT": "Criativo / Conteúdo",

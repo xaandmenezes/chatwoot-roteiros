@@ -50,6 +50,26 @@ RSpec.describe Psr::ApplyTagAttributionJob do
     expect(attr.confidence).to eq(65)
   end
 
+  it 'upgrades unverified ref_code attributions (confidence < 55) to tag_map (55)' do
+    Psr::ConversationAttribution.create!(
+      conversation: conversation,
+      resolution_method: 'ref_code',
+      confidence: 50,
+      origin_channel: 'tracked_link',
+      origin_label: 'Link rastreado',
+      ref_code: 'UNVER1',
+      evidence: { 'layer' => 'ref_code', 'ref_code' => 'UNVER1', 'track_psr_checked' => true, 'ref_code_verified' => false }
+    )
+    conversation.update_labels(['google-ads'])
+
+    with_modified_env(PSR_ATTRIBUTION_ENABLED: 'true') do
+      described_class.perform_now(conversation.id)
+    end
+
+    attr = conversation.reload.psr_conversation_attribution
+    expect(attr).to have_attributes(resolution_method: 'tag_map', confidence: 55, origin_label: 'Google Ads')
+  end
+
   it 'skips group conversations and conversations without matching origin labels' do
     group_contact = create(:contact, account: account, identifier: '120363002@g.us')
     group_ci = create(:contact_inbox, contact: group_contact, inbox: inbox, source_id: '120363002@g.us')

@@ -2,7 +2,7 @@ class V2::Reports::Attribution::Params
   ALLOWED_GROUP_BY = %w[day week month].freeze
   ALLOWED_DATE_MODES = %w[cohort closed_at].freeze
   ALLOWED_ATTRIBUTION_SCOPES = %w[session first_touch].freeze
-  ALLOWED_ORIGIN_CHANNELS = %w[meta_ads tracked_link untracked].freeze
+  ALLOWED_ORIGIN_CHANNELS = %w[meta_ads tracked_link other untracked].freeze
   ALLOWED_VIEWS = %w[origin campaigns first_touch_bridge passeio travel_month].freeze
   ALLOWED_STAGE_ROLES = %w[all open_quote converted].freeze
   EMPTY_FILTER_VALUE = '__none__'.freeze

@@ -30,10 +30,13 @@ class Psr::ConversationJourneyBuilder
   def first_touch_step
     return nil unless first_touch_present?
 
-    label = Psr::AttributionLabels.origin_label_for(
-      source: @attribution.first_touch_source,
-      medium: @attribution.first_touch_medium
-    ) || @attribution.first_touch_referrer.presence || I18n.t('psr.attribution.journey.first_touch')
+    label = @attribution.evidence&.[]('first_touch_origin').to_s.strip.presence ||
+            Psr::ClickOriginResolver.resolve_first_touch(
+              source: @attribution.first_touch_source,
+              medium: @attribution.first_touch_medium,
+              referrer: @attribution.first_touch_referrer,
+              landing_path: @attribution.first_touch_landing_path
+            ) || @attribution.first_touch_referrer.presence || I18n.t('psr.attribution.journey.first_touch')
 
     detail = [
       Psr::AttributionLabels.friendly_campaign_label(@attribution.first_touch_campaign),

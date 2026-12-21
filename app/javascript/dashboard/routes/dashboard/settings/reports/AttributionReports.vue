@@ -39,6 +39,7 @@ const createEmptyReportData = () => ({
     by_channel: {
       meta_ads: 0,
       tracked_link: 0,
+      other: 0,
       untracked: 0,
     },
     total_leads: 0,
@@ -156,6 +157,10 @@ const channelOptions = computed(() => [
   {
     value: 'tracked_link',
     label: t('ATTRIBUTION_REPORTS.FILTERS.CHANNELS.TRACKED_LINK'),
+  },
+  {
+    value: 'other',
+    label: t('ATTRIBUTION_REPORTS.FILTERS.CHANNELS.OTHER'),
   },
   {
     value: 'untracked',
