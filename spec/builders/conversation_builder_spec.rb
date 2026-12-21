@@ -126,5 +126,77 @@ describe ConversationBuilder do
         expect(conversation.id).to eq(existing_conversation.id)
       end
     end
+
+    context 'when creating a conversation in the configured Ryze direct inbox' do
+      let(:bridge_user) { create(:user, account: account) }
+      let(:agent_user) { create(:user, account: account) }
+      let(:direct_jid) { '5511999999999@s.whatsapp.net' }
+
+      around do |example|
+        with_modified_env(
+          RYZE_DIRECT_INBOX_ENABLED: 'true',
+          RYZE_INBOX_ID: api_inbox.id.to_s,
+          RYZE_NATIVE_BRIDGE_USER_ID: bridge_user.id.to_s,
+          RYZE_INSTANCE_NAME: 'psr-test',
+          RYZE_HISTORY_BINDING_SECRET: 'test-only-binding-secret'
+        ) { example.run }
+      end
+
+      it 'preserves valid direct whatsapp_jid for the authenticated bridge user while stripping all ryze_* keys' do
+        params = ActionController::Parameters.new(
+          additional_attributes: {
+            whatsapp_jid: direct_jid,
+            ryze_history_binding: 'forged-signature',
+            ryze_outbound_delivery: { state: 'confirmed' },
+            referral: 'meta'
+          }
+        )
+
+        conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+
+        expect(conversation.additional_attributes).to eq('whatsapp_jid' => direct_jid, 'referral' => 'meta')
+        expect(Ryze::HistoryBinding.verified?(conversation)).to be(false)
+      end
+
+      it 'preserves valid @lid and @g.us whatsapp_jid values for the bridge user via Current.user' do
+        ['100200300400500@lid', '120363012345678901@g.us', '5511999999999-1592046600@g.us'].each do |jid|
+          Current.user = bridge_user
+          params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: jid })
+          conversation = described_class.new(contact_inbox: contact_api_inbox, params: params).perform.reload
+          expect(conversation.additional_attributes).to eq('whatsapp_jid' => jid)
+        end
+      ensure
+        Current.reset
+      end
+
+      it 'strips whatsapp_jid and ryze_* keys for regular agents and unauthenticated callers' do
+        params = ActionController::Parameters.new(
+          additional_attributes: { whatsapp_jid: direct_jid, ryze_history_binding: 'forged', referral: 'allowed' }
+        )
+
+        agent_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: agent_user).perform.reload
+        anon_conv = described_class.new(contact_inbox: contact_api_inbox, params: params).perform.reload
+
+        expect(agent_conv.additional_attributes).to eq('referral' => 'allowed')
+        expect(anon_conv.additional_attributes).to eq('referral' => 'allowed')
+      end
+
+      it 'strips invalid whatsapp_jid values even for the authenticated bridge user' do
+        ['invalid-jid', '12345@s.whatsapp.net', '12345@g.us', '5511999999999@evil.net', ''].each do |bad_jid|
+          params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: bad_jid, referral: 'ok' })
+          conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+          expect(conversation.additional_attributes).to eq('referral' => 'ok')
+        end
+      end
+
+      it 'strips duplicate whatsapp_jid when another conversation in the same inbox already owns it' do
+        create(:conversation, account: account, inbox: api_inbox, additional_attributes: { 'whatsapp_jid' => direct_jid })
+        params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: direct_jid, referral: 'ok' })
+
+        conversation = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
+
+        expect(conversation.additional_attributes).to eq('referral' => 'ok')
+      end
+    end
   end
 end

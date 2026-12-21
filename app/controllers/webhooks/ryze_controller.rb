@@ -11,6 +11,7 @@ class Webhooks::RyzeController < ActionController::API
 
     Ryze::PayloadSchemaLogger.log_if_enabled(params)
     enqueue_ad_origin_attribution(event)
+    heal_conversation_whatsapp_jid(event)
     log_pilot_event(event)
     dispatch_event(event)
   end
@@ -82,6 +83,14 @@ class Webhooks::RyzeController < ActionController::API
       Array(request.get_header('action_dispatch.parameter_filter')) + %i[data instanceData]
     )
     super
+  end
+
+  def heal_conversation_whatsapp_jid(event)
+    return unless inbox&.api? && event.direct_chat?
+
+    Ryze::ConversationJidBinder.new(inbox: inbox, event: event).perform
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.warn("Ryze conversation JID self-heal failed (#{e.class})")
   end
 
   def log_pilot_event(event)

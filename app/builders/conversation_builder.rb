@@ -1,5 +1,5 @@
 class ConversationBuilder
-  pattr_initialize [:params!, :contact_inbox!]
+  pattr_initialize [:params!, :contact_inbox!, { user: nil }]
 
   SERVER_MANAGED_ADDITIONAL_ATTRIBUTES = %w[auto_reply captain_waiting_resolved_at].freeze
   CHANNEL_MANAGED_ADDITIONAL_ATTRIBUTES = {
@@ -7,6 +7,7 @@ class ConversationBuilder
     'Channel::Tiktok' => %w[conversation_id tiktok_capabilities].freeze,
     'Channel::Whatsapp' => %w[call_permission_requests call_permission_requested_at call_permission_request_message_id].freeze
   }.freeze
+  RYZE_GROUP_JID = /\A\d{8,20}(?:-\d{1,15})?@g\.us\z/
 
   def perform
     look_up_exising_conversation || create_new_conversation
@@ -52,6 +53,35 @@ class ConversationBuilder
     filtered = attributes.to_h.except(*SERVER_MANAGED_ADDITIONAL_ATTRIBUTES, *channel_attributes)
     return filtered unless Ryze::HistoryBinding.direct_inbox?(@contact_inbox.inbox)
 
-    filtered.reject { |key, _| key == 'whatsapp_jid' || key.start_with?('ryze_') }
+    sanitize_ryze_additional_attributes(filtered)
+  end
+
+  def sanitize_ryze_additional_attributes(filtered)
+    sanitized = filtered.reject { |key, _| key == 'whatsapp_jid' || key.start_with?('ryze_') }
+    jid = filtered['whatsapp_jid']
+    sanitized['whatsapp_jid'] = jid if preserve_ryze_whatsapp_jid?(jid)
+    sanitized
+  end
+
+  def preserve_ryze_whatsapp_jid?(jid)
+    Ryze::OutboundDelivery.bridge_user?(@user || Current.user) &&
+      valid_ryze_whatsapp_jid?(jid) &&
+      !whatsapp_jid_taken_in_inbox?(jid)
+  end
+
+  def valid_ryze_whatsapp_jid?(jid)
+    jid.is_a?(String) && (jid.match?(Ryze::OutgoingEditEligibility::DIRECT_JID) || jid.match?(RYZE_GROUP_JID))
+  end
+
+  def whatsapp_jid_taken_in_inbox?(jid)
+    jid_attr = Arel::Nodes::InfixOperation.new(
+      '->>',
+      Conversation.arel_table[:additional_attributes],
+      Arel::Nodes.build_quoted('whatsapp_jid')
+    )
+    @contact_inbox.inbox.conversations
+                  .where(account_id: @contact_inbox.inbox.account_id)
+                  .where(jid_attr.eq(jid))
+                  .exists?
   end
 end
