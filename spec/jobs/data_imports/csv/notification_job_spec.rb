@@ -2,7 +2,7 @@ require 'rails_helper'
 
 RSpec.describe DataImports::Csv::NotificationJob do
   around do |example|
-    with_modified_env(FRONTEND_URL: 'https://app.example.com', SMTP_ADDRESS: 'smtp.example.com') { example.run }
+    with_modified_env(FRONTEND_URL: 'https://app.example.com', SMTP_ADDRESS: 'smtp.example.com', PSR_USER_EMAILS_ONLY: 'false') { example.run }
   end
 
   before do

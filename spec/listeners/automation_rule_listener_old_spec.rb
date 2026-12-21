@@ -123,15 +123,17 @@ describe AutomationRuleListener do
       end
 
       it 'triggers automation rule send message to the contacts' do
-        expect(conversation.messages).to be_empty
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+          expect(conversation.messages).to be_empty
 
-        expect(TeamNotifications::AutomationNotificationMailer).to receive(:conversation_creation)
+          expect(TeamNotifications::AutomationNotificationMailer).to receive(:conversation_creation)
 
-        listener.conversation_updated(event)
+          listener.conversation_updated(event)
 
-        conversation.reload
+          conversation.reload
 
-        expect(conversation.messages.first.content).to eq('Send this message.')
+          expect(conversation.messages.first.content).to eq('Send this message.')
+        end
       end
 
       it 'triggers automation rule to mute conversation' do

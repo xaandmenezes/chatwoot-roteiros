@@ -6,7 +6,26 @@ describe Messages::SendEmailNotificationService do
   let(:message) { create(:message, conversation: conversation, message_type: 'outgoing') }
   let(:service) { described_class.new(message: message) }
 
+  context 'when PSR_USER_EMAILS_ONLY is enabled by default' do
+    let(:inbox) { create(:inbox, account: account, channel: create(:channel_widget, account: account, continuity_via_email: true)) }
+    let(:conversation) { create(:conversation, account: account, inbox: inbox) }
+
+    before do
+      conversation.contact.update!(email: 'test@example.com')
+      ActiveJob::Base.queue_adapter = :test
+    end
+
+    it 'does not enqueue ConversationReplyEmailJob' do
+      expect(service.send(:should_send_email_notification?)).to be(false)
+      expect { service.perform }.not_to have_enqueued_job(ConversationReplyEmailJob)
+    end
+  end
+
   describe '#perform' do
+    around do |example|
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+    end
+
     context 'when email notification should be sent' do
       let(:inbox) { create(:inbox, account: account, channel: create(:channel_widget, account: account, continuity_via_email: true)) }
       let(:conversation) { create(:conversation, account: account, inbox: inbox) }
@@ -129,6 +148,10 @@ describe Messages::SendEmailNotificationService do
   end
 
   describe '#should_send_email_notification?' do
+    around do |example|
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+    end
+
     context 'with WebWidget channel' do
       let(:inbox) { create(:inbox, account: account, channel: create(:channel_widget, account: account, continuity_via_email: true)) }
       let(:conversation) { create(:conversation, account: account, inbox: inbox) }

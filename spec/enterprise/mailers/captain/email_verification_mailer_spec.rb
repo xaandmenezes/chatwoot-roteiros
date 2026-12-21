@@ -39,8 +39,14 @@ RSpec.describe Captain::EmailVerificationMailer do
       end
     end
 
-    it 'is true when SMTP is configured' do
+    it 'is false by default even when SMTP is configured because PSR_USER_EMAILS_ONLY is enabled' do
       with_modified_env SMTP_ADDRESS: 'smtp.example.com' do
+        expect(described_class.deliverable?).to be(false)
+      end
+    end
+
+    it 'is true when SMTP is configured and PSR_USER_EMAILS_ONLY is false' do
+      with_modified_env SMTP_ADDRESS: 'smtp.example.com', PSR_USER_EMAILS_ONLY: 'false' do
         expect(described_class.deliverable?).to be(true)
       end
     end

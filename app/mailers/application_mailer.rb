@@ -4,6 +4,7 @@ class ApplicationMailer < ActionMailer::Base
   default from: ENV.fetch('MAILER_SENDER_EMAIL', 'Chatwoot <accounts@chatwoot.com>')
   before_action { ensure_current_account(params.try(:[], :account)) }
   around_action :switch_locale
+  after_action :enforce_outbound_email_policy
   layout 'mailer/base'
   # Fetch template from Database if available
   # Order: Account Specific > Installation Specific > Fallback to file
@@ -15,10 +16,18 @@ class ApplicationMailer < ActionMailer::Base
   rescue_from(*ExceptionList::SMTP_EXCEPTIONS, with: :handle_smtp_exceptions)
 
   def smtp_config_set_or_development?
+    return false unless Psr::OutboundEmailPolicy.allowed_mailer?(self.class)
+
     ENV.fetch('SMTP_ADDRESS', nil).present? || Rails.env.development?
   end
 
   private
+
+  def enforce_outbound_email_policy
+    return if Psr::OutboundEmailPolicy.allowed_mailer?(self.class)
+
+    message.perform_deliveries = false if @_mail_was_called && message.respond_to?(:perform_deliveries=)
+  end
 
   def handle_smtp_exceptions(message)
     Rails.logger.warn 'Failed to send Email'

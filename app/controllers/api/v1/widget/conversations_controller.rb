@@ -81,6 +81,7 @@ class Api::V1::Widget::ConversationsController < Api::V1::Widget::BaseController
   private
 
   def send_transcript_email
+    return unless Psr::OutboundEmailPolicy.allow_non_user_emails?
     return if conversation.contact&.email.blank?
 
     ConversationReplyMailer.with(account: conversation.account).conversation_transcript(

@@ -24,7 +24,11 @@ class Api::V1::Accounts::NotificationSettingsController < Api::V1::Accounts::Bas
   end
 
   def update_flags
-    @notification_setting.selected_email_flags = notification_setting_params[:selected_email_flags]
+    @notification_setting.selected_email_flags = if Psr::OutboundEmailPolicy.user_emails_only?
+                                                   []
+                                                 else
+                                                   notification_setting_params[:selected_email_flags]
+                                                 end
     @notification_setting.selected_push_flags = notification_setting_params[:selected_push_flags]
   end
 end

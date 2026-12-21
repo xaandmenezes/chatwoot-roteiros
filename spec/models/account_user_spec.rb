@@ -9,11 +9,18 @@ RSpec.describe AccountUser do
   let!(:inbox) { create(:inbox, account: account_user.account) }
 
   describe 'notification_settings' do
-    it 'gets created with the right default settings' do
+    it 'gets created without email notification flags enabled by default' do
       expect(account_user.user.notification_settings).not_to be_nil
 
       expect(account_user.user.notification_settings.first.email_conversation_creation?).to be(false)
-      expect(account_user.user.notification_settings.first.email_conversation_assignment?).to be(true)
+      expect(account_user.user.notification_settings.first.email_conversation_assignment?).to be(false)
+    end
+
+    it 'enables email_conversation_assignment when PSR_USER_EMAILS_ONLY is false' do
+      with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+        unlocked_account_user = create(:account_user)
+        expect(unlocked_account_user.user.notification_settings.first.email_conversation_assignment?).to be(true)
+      end
     end
   end
 

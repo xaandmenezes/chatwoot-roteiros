@@ -40,7 +40,7 @@ RSpec.describe 'Notification Settings API', type: :request do
     context 'when it is an authenticated user' do
       let(:agent) { create(:user, account: account, role: :agent) }
 
-      it 'updates the email related notification flags' do
+      it 'clears email notification flags while user-only email policy is active' do
         put "/api/v1/accounts/#{account.id}/notification_settings",
             params: { notification_settings: { selected_email_flags: ['email_conversation_assignment'] } },
             headers: agent.create_new_auth_token,
@@ -51,7 +51,19 @@ RSpec.describe 'Notification Settings API', type: :request do
         agent.reload
         expect(json_response['user_id']).to eq(agent.id)
         expect(json_response['account_id']).to eq(account.id)
-        expect(json_response['selected_email_flags']).to eq(['email_conversation_assignment'])
+        expect(json_response['selected_email_flags']).to eq([])
+      end
+
+      it 'updates the email related notification flags when PSR_USER_EMAILS_ONLY is false' do
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
+          put "/api/v1/accounts/#{account.id}/notification_settings",
+              params: { notification_settings: { selected_email_flags: ['email_conversation_assignment'] } },
+              headers: agent.create_new_auth_token,
+              as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(response.parsed_body['selected_email_flags']).to eq(['email_conversation_assignment'])
+        end
       end
     end
   end
