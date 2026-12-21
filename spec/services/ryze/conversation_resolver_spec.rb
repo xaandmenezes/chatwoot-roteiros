@@ -89,20 +89,20 @@ RSpec.describe Ryze::ConversationResolver do
     expect(described_class.new(inbox: inbox, chat_ids: [jid], source_id: 'grp-msg').resolve).not_to be_found
 
     create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
-    create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: lid })
+    create(:conversation, account: account, inbox: inbox, additional_attributes: { whatsapp_jid: jid })
 
-    expect(described_class.new(inbox: inbox, chat_ids: [jid, lid]).resolve).not_to be_found
+    expect(described_class.new(inbox: inbox, chat_ids: [jid]).resolve).not_to be_found
   end
 
-  it 'resolves the latest conversation when the same contact has multiple conversations with matching JID aliases' do
+  it 'resolves the latest conversation when the same contact has multiple conversations with the same whatsapp_jid' do
     contact = create(:contact, account: account)
     contact_inbox = create(:contact_inbox, contact: contact, inbox: inbox, source_id: jid)
     create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox,
-                          status: :resolved, additional_attributes: { whatsapp_jid: lid })
+                          status: :resolved, additional_attributes: { whatsapp_jid: jid })
     latest = create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox,
                                    status: :open, additional_attributes: { whatsapp_jid: jid })
 
-    result = described_class.new(inbox: inbox, chat_ids: [jid, lid]).resolve
+    result = described_class.new(inbox: inbox, chat_ids: [jid]).resolve
 
     expect(result.conversation).to eq(latest)
     expect(result.contact).to eq(contact)

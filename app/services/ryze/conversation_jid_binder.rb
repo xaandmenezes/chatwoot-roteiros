@@ -160,7 +160,7 @@ class Ryze::ConversationJidBinder
   end
 
   def jid_taken_in_inbox?(jids)
-    @inbox.conversations.where(account_id: @inbox.account_id).where(Ryze::WhatsappJid.node.in(jids)).exists?
+    @inbox.conversations.where(account_id: @inbox.account_id).where(Ryze::WhatsappJid.in_condition(jids)).exists?
   end
 
   def contact_owns_any_jid?(contact_id)

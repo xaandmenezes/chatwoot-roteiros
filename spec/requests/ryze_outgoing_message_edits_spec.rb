@@ -300,7 +300,6 @@ RSpec.describe 'Ryze outgoing message edits', type: :request do
   end
 
   it 'rejects another conversation with the same inbox and WhatsApp ID' do
-    conversation.update!(additional_attributes: {})
     other_conversation = create(:conversation, inbox: inbox, account: account, additional_attributes: { whatsapp_jid: jid })
     message.update!(conversation: other_conversation)
     other_path = edit_content_api_v1_account_conversation_message_path(account.id, other_conversation.display_id, message.id)

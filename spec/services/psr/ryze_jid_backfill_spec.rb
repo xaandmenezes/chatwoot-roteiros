@@ -159,6 +159,14 @@ RSpec.describe Psr::RyzeJidBackfill do
       expect(succeeding.reload.additional_attributes['whatsapp_jid']).to eq('5511999997772@s.whatsapp.net')
       expect(Rails.logger).to have_received(:warn).with(/conversation_id=#{failing.id}/)
     end
+
+    it 'builds partial-index-compatible IN predicates with explicit non-null and non-empty guards' do
+      sql = Ryze::WhatsappJid.in_condition(['5511999999999@s.whatsapp.net']).to_sql
+
+      expect(sql).to include('IS NOT NULL')
+      expect(sql).to match(/(!=|<>)\s*''/)
+      expect(sql).to include("IN ('5511999999999@s.whatsapp.net')")
+    end
   end
 
   describe 'rake task psr:backfill_whatsapp_jid' do

@@ -89,8 +89,7 @@ RSpec.describe 'Ryze historical sync API', type: :request do
         post history_path, as: :json, headers: agent.create_new_auth_token
         expect(response).to have_http_status(:not_found)
         Rake::Task['ryze:bind_history'].execute(account_id: account.id, display_id: conversation.display_id.to_s, jid: jid)
-        copied_attributes = conversation.reload.additional_attributes.merge('whatsapp_jid' => '5511000000000@s.whatsapp.net')
-        other = create(:conversation, account: account, inbox: inbox, additional_attributes: copied_attributes)
+        other = create(:conversation, account: account, inbox: inbox, additional_attributes: conversation.reload.additional_attributes)
         post api_v1_account_conversation_ryze_history_path(account, other.display_id), as: :json, headers: agent.create_new_auth_token
         expect(response).to have_http_status(:not_found)
 

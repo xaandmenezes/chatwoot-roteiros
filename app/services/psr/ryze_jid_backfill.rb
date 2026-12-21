@@ -138,7 +138,7 @@ class Psr::RyzeJidBackfill
   end
 
   def existing_jids_in_inbox(jids)
-    @account.conversations.where(inbox_id: @inbox.id).where(Ryze::WhatsappJid.node.in(jids)).pluck(Ryze::WhatsappJid.node).to_set
+    @account.conversations.where(inbox_id: @inbox.id).where(Ryze::WhatsappJid.in_condition(jids)).pluck(Ryze::WhatsappJid.node).to_set
   end
 
   def contacts_with_existing_jid(contact_ids)
@@ -204,7 +204,7 @@ class Psr::RyzeJidBackfill
 
   def jid_or_contact_taken?(contact_id, conflict_jids)
     scope = @account.conversations.where(inbox_id: @inbox.id)
-    scope.where(Ryze::WhatsappJid.node.in(conflict_jids)).exists? ||
+    scope.where(Ryze::WhatsappJid.in_condition(conflict_jids)).exists? ||
       scope.where(contact_id: contact_id).where(Ryze::WhatsappJid.present_condition).exists?
   end
 end

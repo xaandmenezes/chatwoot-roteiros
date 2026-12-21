@@ -94,7 +94,7 @@ class ConversationBuilder
     inbox = @contact_inbox.inbox
     scope = inbox.conversations.where(account_id: inbox.account_id)
     candidates = Ryze::WhatsappJid.expand_candidates(jid)
-    return true if scope.where(Ryze::WhatsappJid.node.in(candidates)).exists?
+    return true if scope.where(Ryze::WhatsappJid.in_condition(candidates)).exists?
 
     scope.where(contact_id: @contact_inbox.contact_id).where(Ryze::WhatsappJid.present_condition).exists?
   end

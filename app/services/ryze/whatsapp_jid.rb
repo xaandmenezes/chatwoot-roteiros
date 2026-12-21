@@ -29,6 +29,10 @@ module Ryze::WhatsappJid
     jid.not_eq(nil).and(jid.not_eq(''))
   end
 
+  def in_condition(jids)
+    present_condition.and(node.in(jids))
+  end
+
   def expand_candidates(jids)
     normalizer = Whatsapp::PhoneNormalizers::BrazilPhoneNormalizer.new
     Array(jids).flat_map { |jid| candidates_for_jid(jid, normalizer) }.uniq
