@@ -94,6 +94,17 @@ RSpec.describe 'WhatsApp group conversation lists', type: :request do
     expect(list('groups').fetch('payload')).to contain_exactly(include('id' => conversation.display_id, 'whatsapp_group' => true))
   end
 
+  it 'does not broadcast group classification change when binding a direct whatsapp_jid on a direct conversation' do
+    conversation = create_conversation('5511999999999')
+    allow(ActionCableBroadcastJob).to receive(:perform_later)
+
+    conversation.update!(additional_attributes: { 'whatsapp_jid' => direct_id })
+
+    expect(ActionCableBroadcastJob).not_to have_received(:perform_later).with(
+      anything, Events::Types::CONVERSATION_WHATSAPP_GROUP_CLASSIFICATION_CHANGED, anything
+    )
+  end
+
   it 'refreshes the inbox when a linked contact identifier changes' do
     group = create_conversation(group_id)
     create(:user, account: account, role: :agent)

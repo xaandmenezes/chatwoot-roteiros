@@ -533,4 +533,66 @@ RSpec.describe 'Ryze inbound message changes', type: :request do
       expect(Redis::Alfred.get(dedup_key)).to be_nil
     end
   end
+
+  context 'when self-healing missing whatsapp_jid from verified webhooks' do
+    let(:contact) { create(:contact, account: account, phone_number: '+5511999999999') }
+    let(:contact_inbox) { create(:contact_inbox, contact: contact, inbox: inbox, source_id: '5511999999999') }
+    let(:text_payload) do
+      {
+        event: 'message.exchange',
+        instanceData: { instance: instance_name },
+        data: {
+          id: 'WA-HEAL-1',
+          direction: 'incoming',
+          timestamp: '2026-12-20T12:00:00Z',
+          chat: { jid: jid, lid: lid, type: 'private' },
+          message: { type: 'text', content: 'Ola' }
+        }
+      }
+    end
+
+    it 'heals whatsapp_jid on a direct conversation missing it without granting Ryze::HistoryBinding' do
+      conversation = create(
+        :conversation,
+        account: account,
+        inbox: inbox,
+        contact: contact,
+        contact_inbox: contact_inbox,
+        additional_attributes: { 'umbler_historical_import' => true }
+      )
+
+      with_modified_env(
+        RYZE_WEBHOOK_SECRET: secret,
+        RYZE_INSTANCE_NAME: instance_name,
+        RYZE_INBOX_ID: inbox.id.to_s,
+        RYZE_DIRECT_INBOX_ENABLED: 'true',
+        RYZE_EDIT_API_TOKEN: 'edit-token',
+        RYZE_HISTORY_BINDING_SECRET: 'test-only-binding-secret'
+      ) do
+        post_event(text_payload)
+
+        expect(response).to have_http_status(:ok)
+        expect(conversation.reload.additional_attributes).to eq(
+          'umbler_historical_import' => true,
+          'whatsapp_jid' => jid
+        )
+        expect(Ryze::OutgoingEditEligibility.pilot_conversation?(conversation)).to be(true)
+        expect(Ryze::HistoryBinding.verified?(conversation)).to be(false)
+      end
+    end
+
+    it 'never binds a duplicate whatsapp_jid or writes when RYZE_DIRECT_INBOX_ENABLED is false' do
+      target = create(:conversation, account: account, inbox: inbox, contact: contact, contact_inbox: contact_inbox)
+      create(:message, account: account, inbox: inbox, conversation: target, message_type: :incoming, source_id: 'WA-HEAL-1')
+
+      with_modified_env(RYZE_DIRECT_INBOX_ENABLED: 'false') { post_event(text_payload) }
+      expect(response).to have_http_status(:ok)
+      expect(target.reload.additional_attributes['whatsapp_jid']).to be_nil
+
+      create(:conversation, account: account, inbox: inbox, additional_attributes: { 'whatsapp_jid' => jid })
+      with_modified_env(RYZE_DIRECT_INBOX_ENABLED: 'true') { post_event(text_payload) }
+      expect(response).to have_http_status(:ok)
+      expect(target.reload.additional_attributes['whatsapp_jid']).to be_nil
+    end
+  end
 end

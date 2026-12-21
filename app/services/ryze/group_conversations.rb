@@ -3,6 +3,10 @@ class Ryze::GroupConversations
   SCOPES = %w[groups inbox].freeze
 
   class << self
+    def group_jid?(value)
+      value.is_a?(String) && GROUP_JID.match?(value)
+    end
+
     def enabled_inbox?(inbox, inbox_id: configured_inbox_id)
       !!(inbox && inbox.id == inbox_id && inbox.api?)
     end
