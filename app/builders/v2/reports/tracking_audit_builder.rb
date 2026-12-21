@@ -25,15 +25,19 @@ class V2::Reports::TrackingAuditBuilder
     layer_counts = compute_layer_counts
     alignment = alignment_result
     lid = lid_result
+    quality = quality_result(layer_counts)
 
     {
       summary: build_summary(layer_counts, alignment[:matrix][:totals], lid[:count]),
+      quality: quality[:metrics],
       layers: build_layers(layer_counts),
       alignment_matrix: alignment[:matrix],
       samples: {
         divergent: alignment[:divergent_samples],
         unknown: unknown_samples,
-        unresolved_lid: lid[:samples]
+        unresolved_lid: lid[:samples],
+        conflicts: quality[:conflict_samples],
+        unverified_ref: quality[:unverified_ref_samples]
       }
     }
   end
@@ -157,6 +161,14 @@ class V2::Reports::TrackingAuditBuilder
   def lid_result
     @lid_result ||= V2::Reports::TrackingAudit::LidDetector.new(
       scoped_conversations: scoped_conversations,
+      sample_limit: sample_limit
+    ).build
+  end
+
+  def quality_result(layer_counts)
+    V2::Reports::TrackingAudit::QualityAnalyzer.new(
+      scoped_conversations: scoped_conversations,
+      layer_counts: layer_counts,
       sample_limit: sample_limit
     ).build
   end

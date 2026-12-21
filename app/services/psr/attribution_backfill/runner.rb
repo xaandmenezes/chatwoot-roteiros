@@ -3,7 +3,8 @@ class Psr::AttributionBackfill::Runner
 
   Result = Struct.new(
     :dry_run, :account_id, :inbox_id, :days_back, :since, :cursor_id, :until_at,
-    :max_conversations, :batch_size, :enrich_remote, :sync_stage_transitions, :include_contact_labels,
+    :max_conversations, :batch_size, :enrich_remote, :force_re_enrich, :snapshot_path, :snapshot_entries,
+    :sync_stage_transitions, :include_contact_labels,
     :inspected, :skipped_groups, :eligible, :created, :upgraded, :updated, :preserved, :unmatched, :errors,
     :by_method, :remote_candidates, :remote_hits, :remote_misses, :remote_errors, :remote_circuit_open,
     :metadata_eligible, :metadata_updated, :stage_transitions_eligible, :stage_transitions_created,
@@ -33,7 +34,10 @@ class Psr::AttributionBackfill::Runner
       include_contact_labels: @config[:include_contact_labels]
     )
     @remote_enricher = Psr::AttributionBackfill::RemoteEnricher.new(config: @config, client: @client)
-    @applier = Psr::AttributionBackfill::Applier.new(config: @config, remote_enricher: @remote_enricher)
+    @snapshot_store = Psr::AttributionBackfill::SnapshotStore.new(path: @config[:snapshot_path], enabled: !@config[:dry_run])
+    @applier = Psr::AttributionBackfill::Applier.new(
+      config: @config, remote_enricher: @remote_enricher, snapshot_store: @snapshot_store
+    )
     @stage_backfiller = Psr::AttributionBackfill::StageTransitionBackfiller.new(account: @account, dry_run: @config[:dry_run])
     @stats = initial_stats
   end
@@ -149,7 +153,11 @@ class Psr::AttributionBackfill::Runner
   def build_result
     Result.new(
       **result_config_attributes,
-      **@stats.merge(by_method: @stats[:by_method].dup, remote_circuit_open: @remote_enricher.circuit_open?)
+      **@stats.merge(
+        by_method: @stats[:by_method].dup,
+        remote_circuit_open: @remote_enricher.circuit_open?,
+        snapshot_entries: @snapshot_store.recorded_count
+      )
     )
   end
 
@@ -158,7 +166,8 @@ class Psr::AttributionBackfill::Runner
       dry_run: @config[:dry_run], account_id: @account.id, inbox_id: @config[:inbox_id],
       days_back: @config[:days_back], since: @config[:since], cursor_id: @config[:cursor_id], until_at: @config[:until_at],
       max_conversations: @config[:max_conversations], batch_size: @config[:batch_size],
-      enrich_remote: @config[:enrich_remote], sync_stage_transitions: @config[:sync_stage_transitions],
+      enrich_remote: @config[:enrich_remote], force_re_enrich: @config[:force_re_enrich],
+      snapshot_path: @config[:snapshot_path], sync_stage_transitions: @config[:sync_stage_transitions],
       include_contact_labels: @config[:include_contact_labels]
     }
   end

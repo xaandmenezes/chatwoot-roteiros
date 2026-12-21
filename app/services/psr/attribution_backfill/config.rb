@@ -14,7 +14,7 @@ class Psr::AttributionBackfill::Config
   ALLOWED_OPTIONS = %i[
     dry_run inbox_id days_back since cursor_id until_at max_conversations
     batch_size enrich_remote sync_stage_transitions include_contact_labels
-    sleep_ms max_remote_failures
+    sleep_ms max_remote_failures force_re_enrich snapshot_path
   ].freeze
 
   def self.build(options = {})
@@ -90,6 +90,8 @@ class Psr::AttributionBackfill::Config
   def remote_options
     {
       enrich_remote: self.class.parse_boolean!(@options.fetch(:enrich_remote, true), 'enrich_remote'),
+      force_re_enrich: self.class.parse_boolean!(@options.fetch(:force_re_enrich, false), 'force_re_enrich'),
+      snapshot_path: @options[:snapshot_path].to_s.strip.presence,
       sleep_ms: parse_non_negative_int!(@options.fetch(:sleep_ms, DEFAULT_SLEEP_MS), 'sleep_ms', max: MAX_SLEEP_MS),
       max_remote_failures: parse_positive_int!(@options.fetch(:max_remote_failures, DEFAULT_MAX_REMOTE_FAILURES), 'max_remote_failures')
     }

@@ -55,9 +55,24 @@ const createEmptyAuditData = () => ({
     alignment_rate: 0,
     unresolved_lid_count: 0,
   },
+  quality: {
+    automatic_origin_count: 0,
+    declared_only_count: 0,
+    verified_ref_code_count: 0,
+    unverified_ref_code_count: 0,
+    unchecked_ref_code_count: 0,
+    ref_code_verification_rate: 0,
+    generic_tracked_link_count: 0,
+    with_campaign_count: 0,
+    campaign_coverage_rate: 0,
+    with_creative_count: 0,
+    creative_coverage_rate: 0,
+    conflicting_signals_count: 0,
+  },
   layers: [],
   alignment_matrix: {
     configured: true,
+    excluded_system_labels: [],
     tracked_origins: [],
     manual_origins: [],
     cells: [],
@@ -72,6 +87,8 @@ const createEmptyAuditData = () => ({
     divergent: [],
     unknown: [],
     unresolved_lid: [],
+    conflicts: [],
+    unverified_ref: [],
   },
 });
 
@@ -108,6 +125,7 @@ const inboxOptions = computed(() => [
 const hasActiveFilters = computed(() => Boolean(selectedInboxId.value));
 
 const summary = computed(() => auditData.value.summary || {});
+const quality = computed(() => auditData.value.quality || {});
 const layers = computed(() => auditData.value.layers || []);
 const matrix = computed(() => auditData.value.alignment_matrix || {});
 const samples = computed(() => auditData.value.samples || {});
@@ -155,6 +173,44 @@ const kpiCards = computed(() => [
   },
 ]);
 
+const qualityCards = computed(() => [
+  {
+    key: 'origin_split',
+    label: t('TRACKING_AUDIT.QUALITY.ORIGIN_SPLIT.LABEL'),
+    value: formatCount(quality.value.automatic_origin_count),
+    subtitle: t('TRACKING_AUDIT.QUALITY.ORIGIN_SPLIT.SUBTITLE', {
+      declared: formatCount(quality.value.declared_only_count),
+    }),
+  },
+  {
+    key: 'ref_verification',
+    label: t('TRACKING_AUDIT.QUALITY.REF_VERIFICATION.LABEL'),
+    value: formatRate(quality.value.ref_code_verification_rate),
+    subtitle: t('TRACKING_AUDIT.QUALITY.REF_VERIFICATION.SUBTITLE', {
+      verified: formatCount(quality.value.verified_ref_code_count),
+      unverified: formatCount(quality.value.unverified_ref_code_count),
+      generic: formatCount(quality.value.generic_tracked_link_count),
+    }),
+  },
+  {
+    key: 'campaign_creative',
+    label: t('TRACKING_AUDIT.QUALITY.CAMPAIGN_CREATIVE.LABEL'),
+    value: formatRate(quality.value.campaign_coverage_rate),
+    subtitle: t('TRACKING_AUDIT.QUALITY.CAMPAIGN_CREATIVE.SUBTITLE', {
+      campaigns: formatCount(quality.value.with_campaign_count),
+      creatives: formatCount(quality.value.with_creative_count),
+    }),
+  },
+  {
+    key: 'conflicts',
+    label: t('TRACKING_AUDIT.QUALITY.CONFLICTS.LABEL'),
+    value: formatCount(quality.value.conflicting_signals_count),
+    subtitle: t('TRACKING_AUDIT.QUALITY.CONFLICTS.SUBTITLE', {
+      unchecked: formatCount(quality.value.unchecked_ref_code_count),
+    }),
+  },
+]);
+
 const layerLabel = key => {
   const labels = {
     ref_code: t('TRACKING_AUDIT.LAYERS.NAMES.REF_CODE'),
@@ -187,6 +243,18 @@ const sampleTabs = computed(() => [
     key: 'unresolved_lid',
     label: t('TRACKING_AUDIT.SAMPLES.TABS.UNRESOLVED_LID', {
       count: formatCount(summary.value.unresolved_lid_count),
+    }),
+  },
+  {
+    key: 'conflicts',
+    label: t('TRACKING_AUDIT.SAMPLES.TABS.CONFLICTS', {
+      count: formatCount(quality.value.conflicting_signals_count),
+    }),
+  },
+  {
+    key: 'unverified_ref',
+    label: t('TRACKING_AUDIT.SAMPLES.TABS.UNVERIFIED_REF', {
+      count: formatCount(quality.value.unverified_ref_code_count),
     }),
   },
 ]);
@@ -389,6 +457,33 @@ onMounted(() => {
               :class="layerBarClass(layer.key)"
             />
           </svg>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="rounded-xl bg-n-solid-2 p-5 shadow outline-1 outline outline-n-container"
+      data-test-id="audit-quality-section"
+    >
+      <h2 class="m-0 mb-4 text-heading-3 text-n-slate-12">
+        {{ t('TRACKING_AUDIT.QUALITY.TITLE') }}
+      </h2>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div
+          v-for="card in qualityCards"
+          :key="card.key"
+          data-test-id="audit-quality-card"
+          class="flex flex-col justify-between gap-1.5 rounded-lg bg-n-alpha-1 p-3.5"
+        >
+          <span class="text-xs font-medium text-n-slate-11">
+            {{ card.label }}
+          </span>
+          <span class="text-lg font-semibold tabular-nums text-n-slate-12">
+            {{ card.value }}
+          </span>
+          <span class="text-xs text-n-slate-10">
+            {{ card.subtitle }}
+          </span>
         </div>
       </div>
     </section>
@@ -618,6 +713,48 @@ onMounted(() => {
                   <span v-else>{{
                     t('TRACKING_AUDIT.SAMPLES.NO_LABELS')
                   }}</span>
+                </div>
+
+                <div
+                  v-else-if="activeSampleTab === 'conflicts'"
+                  class="flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <Label
+                    v-if="item.origin_label"
+                    compact
+                    color="blue"
+                    :label="item.origin_label"
+                  />
+                  <Label
+                    v-if="item.ad_conflict"
+                    compact
+                    color="amber"
+                    :label="t('TRACKING_AUDIT.SAMPLES.AD_CONFLICT_BADGE')"
+                  />
+                  <Label
+                    v-if="item.timing_anomaly"
+                    compact
+                    color="ruby"
+                    :label="t('TRACKING_AUDIT.SAMPLES.TIMING_ANOMALY_BADGE')"
+                  />
+                </div>
+
+                <div
+                  v-else-if="activeSampleTab === 'unverified_ref'"
+                  class="flex flex-wrap items-center gap-2 text-xs text-n-slate-11"
+                >
+                  <Label
+                    v-if="item.ref_code"
+                    compact
+                    color="amber"
+                    :label="`#${item.ref_code}`"
+                  />
+                  <Label
+                    v-if="item.origin_label"
+                    compact
+                    color="slate"
+                    :label="item.origin_label"
+                  />
                 </div>
 
                 <div

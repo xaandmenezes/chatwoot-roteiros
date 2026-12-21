@@ -1,4 +1,5 @@
 require 'rails_helper'
+require 'tmpdir'
 
 RSpec.describe Psr::AttributionBackfill::Runner do
   let(:account) { create(:account) }
@@ -236,6 +237,115 @@ RSpec.describe Psr::AttributionBackfill::Runner do
       expect(conv_ad_miss.psr_conversation_attribution.evidence).not_to have_key('ref_code_verified')
       expect(conv_nil.reload.psr_conversation_attribution.evidence).not_to include('ref_code_verified' => false)
       expect(result.remote_errors).to eq(1)
+    end
+
+    it 'skips checked confidence 50/90 ref_code rows when force_re_enrich is false while enriching unchecked provisional 90 rows' do
+      Dir.mktmpdir do |dir|
+        snapshot_path = File.join(dir, 'snap.jsonl')
+        conv_checked_50 = create_historical_conversation(created_at: 6.days.ago.change(usec: 0), inbound_text: 'Oi (ref: CHK50)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_checked_50, resolution_method: 'ref_code', confidence: 50,
+          origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'CHK50',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'CHK50', 'track_psr_checked' => true, 'ref_code_verified' => false }
+        )
+        conv_checked_90 = create_historical_conversation(created_at: 5.days.ago.change(usec: 0), inbound_text: 'Oi (ref: CHK90)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_checked_90, resolution_method: 'ref_code', confidence: 90,
+          origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'CHK90',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'CHK90', 'track_psr_checked' => true, 'ref_code_verified' => false }
+        )
+        conv_unchecked_90 = create_historical_conversation(created_at: 4.days.ago.change(usec: 0), inbound_text: 'Oi (ref: NEW90)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_unchecked_90, resolution_method: 'ref_code', confidence: 90,
+          origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'NEW90',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'NEW90', 'ref_code_verified' => false }
+        )
+
+        allow(track_client).to receive(:ref_code).with('NEW90').and_return(
+          'found' => true, 'utm_source' => 'google', 'utm_medium' => 'cpc', 'route' => { 'name' => 'Site PSR' }
+        )
+
+        result = described_class.new(
+          account: account, client: track_client, dry_run: false, days_back: 30,
+          force_re_enrich: false, snapshot_path: snapshot_path
+        ).perform
+
+        expect(result).to have_attributes(updated: 1, preserved: 2, snapshot_entries: 1)
+        expect(conv_unchecked_90.reload.psr_conversation_attribution).to have_attributes(confidence: 99, route_name: 'Site PSR')
+        expect(track_client).to have_received(:ref_code).with('NEW90').once
+        expect(track_client).not_to have_received(:ref_code).with('CHK50')
+        expect(track_client).not_to have_received(:ref_code).with('CHK90')
+      end
+    end
+
+    it 're-enriches checked confidence 50 and 90 ref_code rows to 99 when force_re_enrich is true' do
+      conv_50 = create_historical_conversation(created_at: 6.days.ago.change(usec: 0), inbound_text: 'Oi (ref: FRC50)')
+      Psr::ConversationAttribution.create!(
+        conversation: conv_50, resolution_method: 'ref_code', confidence: 50,
+        origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'FRC50',
+        evidence: { 'layer' => 'ref_code', 'ref_code' => 'FRC50', 'track_psr_checked' => true, 'ref_code_verified' => false }
+      )
+      conv_90 = create_historical_conversation(created_at: 5.days.ago.change(usec: 0), inbound_text: 'Oi (ref: FRC90)')
+      Psr::ConversationAttribution.create!(
+        conversation: conv_90, resolution_method: 'ref_code', confidence: 90,
+        origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'FRC90',
+        evidence: { 'layer' => 'ref_code', 'ref_code' => 'FRC90', 'track_psr_checked' => true, 'ref_code_verified' => false }
+      )
+
+      allow(track_client).to receive(:ref_code).with('FRC50').and_return(
+        'found' => true, 'utm_source' => 'google', 'utm_medium' => 'cpc', 'route' => { 'name' => 'Porto' }
+      )
+      allow(track_client).to receive(:ref_code).with('FRC90').and_return(
+        'found' => true, 'utm_source' => 'instagram', 'utm_medium' => 'cpc', 'route' => { 'name' => 'Caraíva' }
+      )
+
+      result = described_class.new(
+        account: account, client: track_client, dry_run: false, days_back: 30, force_re_enrich: true
+      ).perform
+
+      expect(result).to have_attributes(updated: 2, remote_hits: 2)
+      expect(conv_50.reload.psr_conversation_attribution).to have_attributes(confidence: 99, route_name: 'Porto')
+      expect(conv_90.reload.psr_conversation_attribution).to have_attributes(confidence: 99, route_name: 'Caraíva')
+    end
+
+    it 'downgrades unverified ref_code misses to 50 without downgrading verified rows or snapshotting no-op misses' do
+      Dir.mktmpdir do |dir|
+        snapshot_path = File.join(dir, 'miss_snap.jsonl')
+        conv_verified = create_historical_conversation(created_at: 6.days.ago.change(usec: 0), inbound_text: 'Oi (ref: VER99)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_verified, resolution_method: 'ref_code', confidence: 99,
+          origin_channel: 'tracked_link', origin_label: 'Google Ads', ref_code: 'VER99',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'VER99', 'track_psr_checked' => true, 'ref_code_verified' => true }
+        )
+        conv_unverified_legacy = create_historical_conversation(created_at: 5.days.ago.change(usec: 0), inbound_text: 'Oi (ref: LEG99)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_unverified_legacy, resolution_method: 'ref_code', confidence: 99,
+          origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'LEG99',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'LEG99' }
+        )
+        conv_already_50 = create_historical_conversation(created_at: 4.days.ago.change(usec: 0), inbound_text: 'Oi (ref: DONE50)')
+        Psr::ConversationAttribution.create!(
+          conversation: conv_already_50, resolution_method: 'ref_code', confidence: 50,
+          origin_channel: 'tracked_link', origin_label: 'Link rastreado', ref_code: 'DONE50',
+          evidence: { 'layer' => 'ref_code', 'ref_code' => 'DONE50', 'track_psr_checked' => true, 'ref_code_verified' => false }
+        )
+
+        allow(track_client).to receive(:ref_code).and_return('found' => false)
+
+        result = described_class.new(
+          account: account, client: track_client, dry_run: false, days_back: 30,
+          force_re_enrich: true, snapshot_path: snapshot_path
+        ).perform
+
+        expect(result).to have_attributes(remote_misses: 3, snapshot_entries: 1)
+        expect(conv_verified.reload.psr_conversation_attribution).to have_attributes(confidence: 99)
+        expect(conv_verified.psr_conversation_attribution.evidence['ref_code_verified']).to be(true)
+        expect(conv_unverified_legacy.reload.psr_conversation_attribution).to have_attributes(confidence: 50)
+        expect(conv_unverified_legacy.psr_conversation_attribution.evidence).to include(
+          'track_psr_checked' => true, 'ref_code_verified' => false
+        )
+        expect(conv_already_50.reload.psr_conversation_attribution).to have_attributes(confidence: 50)
+      end
     end
   end
 

@@ -46,6 +46,20 @@ const createAuditPayload = (overrides = {}) => ({
     alignment_rate: 80,
     unresolved_lid_count: 2,
   },
+  quality: {
+    automatic_origin_count: 15,
+    declared_only_count: 1,
+    verified_ref_code_count: 5,
+    unverified_ref_code_count: 1,
+    unchecked_ref_code_count: 0,
+    ref_code_verification_rate: 83.3,
+    generic_tracked_link_count: 1,
+    with_campaign_count: 10,
+    campaign_coverage_rate: 62.5,
+    with_creative_count: 8,
+    creative_coverage_rate: 50,
+    conflicting_signals_count: 1,
+  },
   layers: [
     { key: 'ref_code', confidence: 99, count: 6, percentage: 30 },
     { key: 'ad_payload', confidence: 95, count: 4, percentage: 20 },
@@ -114,6 +128,31 @@ const createAuditPayload = (overrides = {}) => ({
         resolution_method: 'ref_code',
       },
     ],
+    conflicts: [
+      {
+        id: 104,
+        display_id: 504,
+        contact_name: 'Lead Conflito',
+        inbox_name: 'WhatsApp',
+        assignee_name: 'Ana',
+        created_at: 1700000000,
+        origin_label: 'Meta Ads',
+        ad_conflict: true,
+        timing_anomaly: false,
+      },
+    ],
+    unverified_ref: [
+      {
+        id: 105,
+        display_id: 505,
+        contact_name: 'Lead Unverified',
+        inbox_name: 'WhatsApp',
+        assignee_name: null,
+        created_at: 1700000000,
+        origin_label: 'Link rastreado',
+        ref_code: 'BAD1',
+      },
+    ],
   },
   ...overrides,
 });
@@ -165,6 +204,9 @@ describe('TrackingAuditReports.vue', () => {
     expect(kpiValues).toEqual(['80%', '75%', '50%', '80%']);
 
     expect(wrapper.findAll('[data-test-id="audit-layer-row"]')).toHaveLength(6);
+    expect(wrapper.findAll('[data-test-id="audit-quality-card"]')).toHaveLength(
+      4
+    );
     expect(wrapper.findAll('[data-test-id="audit-matrix-row"]')).toHaveLength(
       2
     );
@@ -193,6 +235,24 @@ describe('TrackingAuditReports.vue', () => {
       '/app/accounts/7/conversations/503'
     );
     expect(lidLink.text()).toContain('12345678901234@lid');
+
+    await wrapper
+      .find('[data-test-id="audit-sample-tab-conflicts"]')
+      .trigger('click');
+    const conflictLink = wrapper.find('[data-test-id="audit-sample-link"]');
+    expect(conflictLink.attributes('href')).toBe(
+      '/app/accounts/7/conversations/504'
+    );
+    expect(conflictLink.text()).toContain('Meta Ads');
+
+    await wrapper
+      .find('[data-test-id="audit-sample-tab-unverified_ref"]')
+      .trigger('click');
+    const unverifiedLink = wrapper.find('[data-test-id="audit-sample-link"]');
+    expect(unverifiedLink.attributes('href')).toBe(
+      '/app/accounts/7/conversations/505'
+    );
+    expect(unverifiedLink.text()).toContain('#BAD1');
   });
 
   it('refetches when inbox filter changes and handles unconfigured origin mappings', async () => {
