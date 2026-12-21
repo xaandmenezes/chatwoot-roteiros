@@ -399,13 +399,15 @@ class Conversation < ApplicationRecord
   end
 
   def ryze_group_classification_changed?
-    identifiers = Array(previous_changes['additional_attributes']).map { |attributes| attributes&.[]('whatsapp_jid') }
-    group_jid_transition = identifiers.uniq.many? && (
-      identifiers.any? { |jid| Ryze::GroupConversations.group_jid?(jid) } ||
-      Ryze::GroupConversations.group_jid?(contact_inbox&.source_id)
-    )
-    binding_changed = previous_changes.key?('contact_inbox_id') || previous_changes.key?('contact_id') || group_jid_transition
+    binding_changed = previous_changes.key?('contact_inbox_id') || previous_changes.key?('contact_id') || ryze_group_jid_transition?
     binding_changed && (Ryze::GroupConversations.enabled_inbox?(inbox) || Conversations::AssignmentAccess.enabled?(inbox))
+  end
+
+  def ryze_group_jid_transition?
+    identifiers = Array(previous_changes['additional_attributes']).map { |attributes| attributes&.[]('whatsapp_jid') }
+    return false unless identifiers.uniq.many?
+
+    identifiers.any? { |jid| Ryze::GroupConversations.group_jid?(jid) } || Ryze::GroupConversations.group_jid?(contact_inbox&.source_id)
   end
 
   def invalidate_filtered_unread_count_conversation

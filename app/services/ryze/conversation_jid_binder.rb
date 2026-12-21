@@ -137,7 +137,7 @@ class Ryze::ConversationJidBinder
   end
 
   def non_open_priority(conversation)
-    [Ryze::WhatsappJid.umbler_marked?(conversation.additional_attributes) ? 1 : 0, -(conversation.last_activity_at&.to_i || 0), -conversation.id]
+    [Ryze::WhatsappJid.umbler_marked?(conversation.additional_attributes) ? 1 : 0, -conversation.last_activity_at.to_i, -conversation.id]
   end
 
   def bindable_conversation?(conversation)

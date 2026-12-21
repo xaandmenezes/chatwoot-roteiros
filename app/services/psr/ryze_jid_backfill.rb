@@ -150,10 +150,12 @@ class Psr::RyzeJidBackfill
     conversations = @account.conversations.where(inbox_id: @inbox.id, contact_id: contact_ids)
                             .where(Ryze::WhatsappJid.blank_condition).includes(:contact_inbox, :contact)
                             .order(last_activity_at: :desc, id: :desc)
-    conversations.group_by(&:contact_id).transform_values do |list|
-      eligible = list.select { |conv| classify_source_id(conv).first == :ok }
-      eligible.min_by { |conv| [conv.open? ? 0 : 1, -(conv.last_activity_at&.to_i || 0), -conv.id] }&.id
-    end
+    conversations.group_by(&:contact_id).transform_values { |list| elect_winner_id(list) }
+  end
+
+  def elect_winner_id(list)
+    eligible = list.select { |conv| classify_source_id(conv).first == :ok }
+    eligible.min_by { |conv| [conv.open? ? 0 : 1, -conv.last_activity_at.to_i, -conv.id] }&.id
   end
 
   def process_candidate(conversation, jid, context)
