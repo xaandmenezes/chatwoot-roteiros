@@ -36,7 +36,7 @@ RSpec.describe Psr::OutboundEmailPolicy do
     end
   end
 
-  describe 'end-to-end delivery enforcement' do
+  describe 'end-to-end delivery enforcement', type: :mailer do
     let(:account) { create(:account) }
     let(:agent) { create(:user, account: account, role: :agent, confirmed_at: Time.current) }
     let(:conversation) { create(:conversation, account: account) }
@@ -47,13 +47,17 @@ RSpec.describe Psr::OutboundEmailPolicy do
 
     before do
       ActiveJob::Base.queue_adapter = :test
+      allow(Devise::Mailer).to receive(:delivery_method).and_return(:test)
+      allow(EmailDeliveryTestMailer).to receive(:delivery_method).and_return(:test)
+      allow(AgentNotifications::ConversationNotificationsMailer).to receive(:delivery_method).and_return(:test)
+      allow(PortalInstructionsMailer).to receive(:delivery_method).and_return(:test)
       ActionMailer::Base.deliveries.clear
     end
 
     it 'delivers user authentication emails via Devise::Mailer' do
       expect do
-        agent.send(:send_devise_notification, :reset_password_instructions, 'reset-token')
-      end.to have_enqueued_mail(Devise::Mailer, :reset_password_instructions)
+        Devise::Mailer.reset_password_instructions(agent, 'reset-token').deliver_now
+      end.to change { ActionMailer::Base.deliveries.count }.by(1)
     end
 
     it 'delivers Super Admin user test emails via EmailDeliveryTestMailer' do

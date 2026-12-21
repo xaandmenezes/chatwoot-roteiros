@@ -15,6 +15,10 @@ describe AutomationRuleListener do
   let(:user_1) { create(:user, role: 0) }
   let(:user_2) { create(:user, role: 0) }
 
+  around do |example|
+    with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+  end
+
   before do
     create(:custom_attribute_definition,
            attribute_key: 'customer_type',
@@ -123,17 +127,15 @@ describe AutomationRuleListener do
       end
 
       it 'triggers automation rule send message to the contacts' do
-        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') do
-          expect(conversation.messages).to be_empty
+        expect(conversation.messages).to be_empty
 
-          expect(TeamNotifications::AutomationNotificationMailer).to receive(:conversation_creation)
+        expect(TeamNotifications::AutomationNotificationMailer).to receive(:conversation_creation)
 
-          listener.conversation_updated(event)
+        listener.conversation_updated(event)
 
-          conversation.reload
+        conversation.reload
 
-          expect(conversation.messages.first.content).to eq('Send this message.')
-        end
+        expect(conversation.messages.first.content).to eq('Send this message.')
       end
 
       it 'triggers automation rule to mute conversation' do
