@@ -58,6 +58,10 @@ import {
   isStickerMessage,
   RYZE_STICKER_ERROR_KEYS,
 } from './helpers/sticker';
+import {
+  getMessageDeliveryStatus,
+  isForwardableMessage,
+} from './helpers/forwardEligibility';
 
 /**
  * @typedef {Object} Attachment
@@ -133,6 +137,9 @@ const props = defineProps({
   canReact: { type: Boolean, default: false },
   ryzeReactions: { type: Object, default: null },
   hasPendingFiles: { type: Boolean, default: false },
+  selecting: { type: Boolean, default: false },
+  selected: { type: Boolean, default: false },
+  selectionFull: { type: Boolean, default: false },
   call: { type: Object, default: null }, // eslint-disable-line vue/no-unused-properties
   content: { type: String, default: null },
   contentAttributes: { type: Object, default: () => ({}) },
@@ -157,7 +164,7 @@ const props = defineProps({
   sourceId: { type: String, default: '' }, // eslint-disable-line vue/no-unused-properties
 });
 
-const emit = defineEmits(['retry']);
+const emit = defineEmits(['retry', 'toggleSelection']);
 
 const contextMenuPosition = ref({});
 const showBackgroundHighlight = ref(false);
@@ -482,12 +489,13 @@ const payloadForContextMenu = computed(() => {
   };
 });
 
-const deliveryStatus = computed(() => {
-  const state = props.additionalAttributes?.ryzeOutboundDelivery?.state;
-  const isWaiting =
-    props.ryzeDeliveryPending || ['queued', 'sending'].includes(state);
-  return isWaiting ? MESSAGE_STATUS.PROGRESS : props.status;
-});
+const deliveryStatus = computed(() =>
+  getMessageDeliveryStatus({
+    status: props.status,
+    ryzeDeliveryPending: props.ryzeDeliveryPending,
+    additionalAttributes: props.additionalAttributes,
+  })
+);
 
 const contextMenuEnabledOptions = computed(() => {
   const hasText = !!props.content;
@@ -504,6 +512,21 @@ const contextMenuEnabledOptions = computed(() => {
 
   return {
     ryzeDeleteScopes: props.ryzeDeleteScopes,
+    forward: isForwardableMessage(
+      {
+        id: props.id,
+        messageType: props.messageType,
+        status: props.status,
+        contentType: props.contentType,
+        content: props.content,
+        attachments: props.attachments,
+        private: props.private,
+        contentAttributes: props.contentAttributes,
+        additionalAttributes: props.additionalAttributes,
+        ryzeDeliveryPending: props.ryzeDeliveryPending,
+      },
+      inbox.value
+    ),
     copy: hasText,
     edit:
       props.canEditContent &&
@@ -702,9 +725,25 @@ provideMessageContext({
       {
         'group-with-next': shouldGroupWithNext,
         'bg-n-alpha-1': showBackgroundHighlight,
+        'bg-n-brand/10 rounded-lg': selected,
       },
     ]"
   >
+    <label
+      v-if="selecting && contextMenuEnabledOptions.forward"
+      class="flex items-center justify-center self-center shrink-0 p-2 cursor-pointer"
+    >
+      <input
+        type="checkbox"
+        class="size-4 accent-n-brand rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-n-brand"
+        :aria-label="
+          $t('CONVERSATION.CONTEXT_MENU.FORWARD.CHECK', { id: props.id })
+        "
+        :checked="selected"
+        :disabled="selectionFull && !selected"
+        @change="emit('toggleSelection')"
+      />
+    </label>
     <div v-if="variant === MESSAGE_VARIANTS.ACTIVITY">
       <ActivityBubble :content="content" />
     </div>
@@ -780,7 +819,7 @@ provideMessageContext({
         @retry="emit('retry')"
       />
       <div
-        v-if="shouldShowContextMenu"
+        v-if="shouldShowContextMenu && !selecting"
         class="[grid-area:bubble] self-start justify-self-start"
       >
         <ContextMenu
@@ -790,6 +829,7 @@ provideMessageContext({
           :message="payloadForContextMenu"
           :hide-button="
             !contextMenuEnabledOptions.edit &&
+            !contextMenuEnabledOptions.forward &&
             !contextMenuEnabledOptions.saveSticker &&
             !(
               ryzeDeleteScopes &&
@@ -801,6 +841,7 @@ provideMessageContext({
           @close="closeContextMenu"
           @reply-to="handleReplyTo"
           @forward-email="openForwardEmail"
+          @select-messages="emit('toggleSelection')"
         />
         <ForwardEmailPanel
           v-if="showForwardEmail"
