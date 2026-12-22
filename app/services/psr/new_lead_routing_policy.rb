@@ -22,8 +22,9 @@ class Psr::NewLeadRoutingPolicy
       return false if conversation.created_at < max_age_days_limit.days.ago
 
       public_msgs = conversation.messages.reorder(nil).where(private: false)
-      return false unless public_msgs.exists?(message_type: Message.message_types[:incoming])
-      return false if public_msgs.where(message_type: Message.message_types[:outgoing]).count > max_outgoing_limit
+      out_count = public_msgs.where(message_type: Message.message_types[:outgoing]).count
+      return false if out_count > max_outgoing_limit
+      return false if out_count.positive? && !public_msgs.exists?(message_type: Message.message_types[:incoming])
 
       !agent_replied?(public_msgs, conversation.account_id)
     end
