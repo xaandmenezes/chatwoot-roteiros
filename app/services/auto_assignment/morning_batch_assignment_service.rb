@@ -37,7 +37,6 @@ class AutoAssignment::MorningBatchAssignmentService
                  .without_dormant_umbler_imports
     scope = exclude_pilot_groups(scope)
     scope = filter_assignable_teams(scope)
-    scope = Psr::NewLeadRoutingPolicy.filter_new_leads(scope) if Psr::NewLeadRoutingPolicy.active?
     scope.reorder(created_at: :asc, id: :asc).limit(limit)
   end
 
@@ -54,7 +53,6 @@ class AutoAssignment::MorningBatchAssignmentService
   def next_equitable_agent(conversation, counts_by_agent)
     candidates = eligible_agents_for(conversation)
     return nil if candidates.empty?
-    return Psr::NewLeadRoutingPolicy.preferred_agent(candidates) if Psr::NewLeadRoutingPolicy.active?
 
     candidates.min_by { |member| [counts_by_agent.fetch(member.user_id, 0), member.user_id] }&.user
   end
@@ -66,10 +64,15 @@ class AutoAssignment::MorningBatchAssignmentService
                    .includes(:user)
 
     team = resolve_target_team(conversation)
-    return members.to_a if team.blank?
-    return [] unless team.allow_auto_assign?
+    candidates = if team.blank?
+                   members.to_a
+                 elsif team.allow_auto_assign?
+                   members.where(user_id: team.members.select(:id)).to_a
+                 else
+                   []
+                 end
 
-    members.where(user_id: team.members.select(:id)).to_a
+    Psr::NewLeadRoutingPolicy.eligible_agents_for_conversation(candidates, conversation, account_id: inbox.account_id)
   end
 
   def resolve_target_team(conversation)

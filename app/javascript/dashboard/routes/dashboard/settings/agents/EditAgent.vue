@@ -39,6 +39,10 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  onlyNewLeads: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const emit = defineEmits(['close']);
@@ -51,6 +55,7 @@ const { t } = useI18n();
 const agentName = ref(props.name);
 const agentAvailability = ref(props.availability);
 const selectedRoleId = ref(props.customRoleId || props.type);
+const onlyNewLeads = ref(props.onlyNewLeads);
 const agentCredentials = ref({ email: props.email });
 
 const rules = {
@@ -127,6 +132,7 @@ const editAgent = async () => {
       id: props.id,
       name: agentName.value,
       availability: agentAvailability.value,
+      only_new_leads: onlyNewLeads.value,
     };
 
     if (selectedRole.value.name.startsWith('custom_')) {
@@ -201,6 +207,25 @@ const resetPassword = async () => {
           </select>
           <span v-if="v$.agentAvailability.$error" class="message">
             {{ $t('AGENT_MGMT.EDIT.FORM.AGENT_AVAILABILITY.ERROR') }}
+          </span>
+        </label>
+      </div>
+
+      <div class="w-full mb-4 rounded-lg border border-n-weak p-3">
+        <label class="flex items-start gap-2.5 cursor-pointer mb-0">
+          <input
+            v-model="onlyNewLeads"
+            type="checkbox"
+            data-testid="only-new-leads-checkbox"
+            class="mt-1"
+          />
+          <span class="flex flex-col gap-0.5">
+            <span class="text-sm font-medium text-n-slate-12">
+              {{ $t('AGENT_MGMT.EDIT.FORM.ONLY_NEW_LEADS.LABEL') }}
+            </span>
+            <span class="text-xs font-normal text-n-slate-11">
+              {{ $t('AGENT_MGMT.EDIT.FORM.ONLY_NEW_LEADS.DESCRIPTION') }}
+            </span>
           </span>
         </label>
       </div>

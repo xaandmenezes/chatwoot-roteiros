@@ -10,15 +10,11 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
 
   before do
     account.enable_features!(:assignment_v2)
-    allow(ENV).to receive(:fetch).and_call_original
-    allow(ENV).to receive(:fetch).with('PSR_NEW_LEADS_ONLY_AGENT_EMAIL', '').and_return('cassia@example.com')
-    allow(ENV).to receive(:fetch).with('PSR_NEW_LEADS_ONLY_AGENT_ID', nil).and_return(nil)
-    allow(ENV).to receive(:fetch).with('PSR_NEW_LEAD_MAX_MESSAGES', nil).and_return('4')
-    allow(ENV).to receive(:fetch).with('PSR_NEW_LEAD_MAX_AGE_DAYS', nil).and_return('3')
+    account.account_users.find_by!(user: cassia).update!(only_new_leads: true)
   end
 
-  describe '.filter_new_leads' do
-    it 'includes only recent conversations with fewer than max real messages and no human reply' do
+  describe '.new_lead?' do
+    it 'returns true only for recent conversations with fewer than max messages and no human reply' do
       new_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
       create(:message, account: account, conversation: new_lead, message_type: :incoming, content: 'Oi')
 
@@ -31,8 +27,10 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
       answered_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
       create(:message, account: account, conversation: answered_lead, message_type: :outgoing, sender: vendas, content: 'Oi!')
 
-      result = described_class.filter_new_leads(inbox.conversations.unassigned.open)
-      expect(result).to contain_exactly(new_lead)
+      expect(described_class.new_lead?(new_lead)).to be(true)
+      expect(described_class.new_lead?(old_lead)).to be(false)
+      expect(described_class.new_lead?(chatty_lead)).to be(false)
+      expect(described_class.new_lead?(answered_lead)).to be(false)
     end
   end
 
@@ -45,24 +43,27 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
       )
     end
 
-    it 'routes new leads only to the preferred agent and leaves legacy conversations unassigned' do
-      new_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.hour.ago, last_activity_at: 1.hour.ago)
-      create(:message, account: account, conversation: new_lead, message_type: :incoming, content: 'Quero info')
+    it 'splits new leads across all agents and keeps legacy conversations away from only_new_leads agents' do
+      new_lead_one = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 2.hours.ago, last_activity_at: 2.hours.ago)
+      create(:message, account: account, conversation: new_lead_one, message_type: :incoming, content: 'Oi 1')
+
+      new_lead_two = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.hour.ago, last_activity_at: 1.hour.ago)
+      create(:message, account: account, conversation: new_lead_two, message_type: :incoming, content: 'Oi 2')
 
       legacy = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 5.days.ago, last_activity_at: 1.hour.ago)
       create(:message, account: account, conversation: legacy, message_type: :incoming, content: 'Voltei')
 
       assigned = AutoAssignment::AssignmentService.new(inbox: inbox).perform_bulk_assignment
 
-      expect(assigned).to eq(1)
-      expect(new_lead.reload.assignee).to eq(cassia)
-      expect(legacy.reload.assignee).to be_nil
+      expect(assigned).to eq(3)
+      expect([new_lead_one.reload.assignee, new_lead_two.reload.assignee]).to contain_exactly(cassia, vendas)
+      expect(legacy.reload.assignee).to eq(vendas)
     end
   end
 
-  describe '.exclude_preferred_agent' do
-    it 'excludes the preferred agent from SLA reassignment targets' do
-      expect(described_class.exclude_preferred_agent([cassia_member, vendas_member])).to eq([vendas_member])
+  describe '.exclude_only_new_leads_agents' do
+    it 'excludes only_new_leads agents from SLA reassignment targets' do
+      expect(described_class.exclude_only_new_leads_agents([cassia_member, vendas_member], account_id: account.id)).to eq([vendas_member])
     end
   end
 end

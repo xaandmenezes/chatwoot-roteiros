@@ -20,7 +20,8 @@
       "ACTIONS": "Actions",
       "VERIFIED": "Verified",
       "VERIFICATION_PENDING": "Verification Pending",
-      "AVAILABLE_CUSTOM_ROLE": "Available custom role permissions"
+      "AVAILABLE_CUSTOM_ROLE": "Available custom role permissions",
+      "ONLY_NEW_LEADS_BADGE": "New leads only"
     },
     "ADD": {
       "TITLE": "Add agent to your team",
@@ -91,6 +92,10 @@
           "LABEL": "Availability",
           "PLACEHOLDER": "Please select an availability status",
           "ERROR": "Availability is required"
+        },
+        "ONLY_NEW_LEADS": {
+          "LABEL": "Receive new leads only",
+          "DESCRIPTION": "Only receives new conversations (up to 3 days old, fewer than 4 messages, and no prior human reply) in auto-assignment and is excluded from legacy reassignments."
         },
         "SUBMIT": "Edit Agent"
       },
