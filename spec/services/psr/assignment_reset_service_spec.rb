@@ -7,12 +7,6 @@ RSpec.describe Psr::AssignmentResetService do
   let!(:policy) { create(:assignment_policy, account: account, exclude_older_than_hours: 168) }
   let(:cassia) { create(:user, account: account, role: :agent, email: 'cassia@example.com') }
   let(:vendas) { create(:user, account: account, role: :agent, email: 'vendas@example.com') }
-
-  before do
-    create(:inbox_member, inbox: inbox, user: cassia)
-    create(:inbox_member, inbox: inbox, user: vendas)
-  end
-
   let(:real_time) { 2.days.ago.change(usec: 0) }
   let!(:vendas_chat) do
     chat = create(:conversation, account: account, inbox: inbox, assignee: cassia, created_at: 4.days.ago)
@@ -34,6 +28,11 @@ RSpec.describe Psr::AssignmentResetService do
     chat = create(:conversation, account: account, inbox: inbox, assignee: cassia, created_at: 10.days.ago)
     create(:message, account: account, conversation: chat, message_type: :incoming, created_at: 10.days.ago)
     chat
+  end
+
+  before do
+    create(:inbox_member, inbox: inbox, user: cassia)
+    create(:inbox_member, inbox: inbox, user: vendas)
   end
 
   it 'reports counts without mutating records in dry-run mode' do
