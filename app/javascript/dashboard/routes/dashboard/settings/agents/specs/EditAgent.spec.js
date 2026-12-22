@@ -52,6 +52,37 @@ it('applies inbox access before the footer without submitting profile changes', 
       role: 'agent',
       custom_role_id: null,
       availability: 'offline',
+      only_new_leads: false,
+    });
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('submits only_new_leads when toggled', async () => {
+  AgentsAPI.getInboxAccess.mockResolvedValue({ data: [] });
+
+  const wrapper = mount(EditAgent, {
+    attachTo: document.body,
+    props: {
+      id: 7,
+      name: 'Cassia',
+      type: 'agent',
+      availability: 'online',
+      onlyNewLeads: false,
+    },
+  });
+  try {
+    await flushPromises();
+    await wrapper.get('[data-testid="only-new-leads-checkbox"]').setValue(true);
+    await wrapper.get('button[type="submit"]').trigger('click');
+    expect(dispatch).toHaveBeenCalledWith('agents/update', {
+      id: 7,
+      name: 'Cassia',
+      role: 'agent',
+      custom_role_id: null,
+      availability: 'online',
+      only_new_leads: true,
     });
   } finally {
     wrapper.unmount();

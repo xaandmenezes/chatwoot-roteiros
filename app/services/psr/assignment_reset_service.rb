@@ -6,7 +6,7 @@ class Psr::AssignmentResetService
   def initialize(
     account_id:,
     inbox_id: nil,
-    preferred_agent_email: Psr::NewLeadRoutingPolicy.preferred_agent_email,
+    only_new_leads_email: nil,
     max_age_days: Psr::NewLeadRoutingPolicy.max_age_days,
     max_messages: Psr::NewLeadRoutingPolicy.max_messages,
     default_team_name: DEFAULT_TEAM_NAME,
@@ -15,19 +15,20 @@ class Psr::AssignmentResetService
   )
     @account = Account.find(account_id)
     @inbox_id = inbox_id
-    @preferred_agent = resolve_preferred_agent(preferred_agent_email)
+    @only_new_leads_agent = resolve_agent_by_email(only_new_leads_email)
     @max_age_days = max_age_days.to_i
     @max_messages = max_messages.to_i
     @default_team = resolve_default_team(default_team_name)
     @update_policy = update_policy
     @apply = apply
+    @rr_index = 0
   end
   # rubocop:enable Metrics/ParameterLists
 
   def perform
     summary = initial_summary
     recalculate_last_activity_at! if @apply
-    update_default_team_and_policy! if @apply
+    update_settings! if @apply
 
     process_open_conversations(summary)
     summary
@@ -38,15 +39,17 @@ class Psr::AssignmentResetService
   def initial_summary
     {
       account_id: @account.id, inbox_id: @inbox_id,
-      preferred_agent_id: @preferred_agent&.id, preferred_agent_email: @preferred_agent&.email,
-      default_team_id: @default_team&.id, max_age_days: @max_age_days, max_messages: @max_messages,
+      only_new_leads_agent_id: @only_new_leads_agent&.id,
+      default_team_id: @default_team&.id,
+      new_lead_agent_ids: new_lead_pool_agent_ids,
+      max_age_days: @max_age_days, max_messages: @max_messages,
       apply: @apply, open_conversations: base_scope.count,
       kept_with_responder: 0, restored_to_last_responder: 0,
-      assigned_to_preferred: 0, unassigned_legacy: 0, already_unassigned_legacy: 0
+      distributed_new_leads: 0, unassigned_legacy: 0, already_unassigned_legacy: 0
     }
   end
 
-  def resolve_preferred_agent(email)
+  def resolve_agent_by_email(email)
     return nil if email.blank?
 
     @account.users.find_by('LOWER(email) = ?', email.to_s.strip.downcase)
@@ -69,6 +72,14 @@ class Psr::AssignmentResetService
     @account_user_ids ||= @account.account_users.pluck(:user_id).to_set
   end
 
+  def new_lead_pool_agent_ids
+    @new_lead_pool_agent_ids ||= begin
+      scope = @account.account_users.where(accepts_conversations: true)
+      scope = scope.where(user_id: @default_team.members.select(:id)) if @default_team.present?
+      scope.order(:user_id).pluck(:user_id)
+    end
+  end
+
   def recalculate_last_activity_at!
     inbox_clause = @inbox_id.present? ? " AND c.inbox_id = #{Integer(@inbox_id, 10)}" : ''
     sql = <<~SQL.squish
@@ -89,16 +100,22 @@ class Psr::AssignmentResetService
     ActiveRecord::Base.connection.execute(sql)
   end
 
-  def update_default_team_and_policy!
+  # rubocop:disable Rails/SkipsModelValidations
+  def update_settings!
+    if @only_new_leads_agent.present?
+      @account.account_users.where(user_id: @only_new_leads_agent.id).update_all(only_new_leads: true, updated_at: Time.current)
+    end
+
     if @default_team.present?
       inboxes = @inbox_id.present? ? @account.inboxes.where(id: @inbox_id) : @account.inboxes.where(enable_auto_assignment: true)
-      inboxes.where(default_team_id: nil).update_all(default_team_id: @default_team.id, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+      inboxes.where(default_team_id: nil).update_all(default_team_id: @default_team.id, updated_at: Time.current)
     end
 
     return unless @update_policy && @max_age_days.positive?
 
-    @account.assignment_policies.update_all(exclude_older_than_hours: @max_age_days * 24, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+    @account.assignment_policies.update_all(exclude_older_than_hours: @max_age_days * 24, updated_at: Time.current)
   end
+  # rubocop:enable Rails/SkipsModelValidations
 
   def process_open_conversations(summary)
     cutoff = @max_age_days.days.ago
@@ -137,7 +154,7 @@ class Psr::AssignmentResetService
   end
 
   def apply_batch_decisions(rows, responders, msg_counts, cutoff, summary)
-    buckets = { restore: Hash.new { |h, k| h[k] = [] }, prefer: [], team: [], unassign: [] }
+    buckets = { assign: Hash.new { |h, k| h[k] = [] }, team: [], unassign: [] }
     rows.each { |row| classify_row(row, responders, msg_counts, cutoff, buckets, summary) }
     persist_batch_updates(buckets) if @apply
   end
@@ -147,10 +164,11 @@ class Psr::AssignmentResetService
     conv_id, assignee_id, team_id, created_at = row
     responder_id = responders[conv_id]
     if responder_id.present?
-      classify_answered(conv_id, assignee_id, responder_id, buckets[:restore], summary)
-    elsif new_lead?(created_at, msg_counts.fetch(conv_id, 0), cutoff) && @preferred_agent.present?
-      summary[:assigned_to_preferred] += 1
-      buckets[:prefer] << conv_id if assignee_id != @preferred_agent.id
+      classify_answered(conv_id, assignee_id, responder_id, buckets[:assign], summary)
+    elsif new_lead?(created_at, msg_counts.fetch(conv_id, 0), cutoff) && new_lead_pool_agent_ids.any?
+      target_agent_id = next_round_robin_agent_id
+      summary[:distributed_new_leads] += 1
+      buckets[:assign][target_agent_id] << conv_id if assignee_id != target_agent_id
       buckets[:team] << conv_id if team_id.nil? && @default_team.present?
     else
       classify_unanswered_legacy(conv_id, assignee_id, buckets[:unassign], summary)
@@ -158,12 +176,18 @@ class Psr::AssignmentResetService
   end
   # rubocop:enable Metrics/ParameterLists
 
-  def classify_answered(conv_id, assignee_id, responder_id, restore_by_agent, summary)
+  def next_round_robin_agent_id
+    agent_id = new_lead_pool_agent_ids[@rr_index % new_lead_pool_agent_ids.length]
+    @rr_index += 1
+    agent_id
+  end
+
+  def classify_answered(conv_id, assignee_id, responder_id, assign_by_agent, summary)
     if assignee_id == responder_id
       summary[:kept_with_responder] += 1
     else
       summary[:restored_to_last_responder] += 1
-      restore_by_agent[responder_id] << conv_id
+      assign_by_agent[responder_id] << conv_id
     end
   end
 
@@ -183,8 +207,7 @@ class Psr::AssignmentResetService
   # rubocop:disable Rails/SkipsModelValidations
   def persist_batch_updates(buckets)
     now = Time.current
-    buckets[:restore].each { |agent_id, ids| Conversation.where(id: ids).update_all(assignee_id: agent_id, updated_at: now) }
-    Conversation.where(id: buckets[:prefer]).update_all(assignee_id: @preferred_agent.id, updated_at: now) if buckets[:prefer].any?
+    buckets[:assign].each { |agent_id, ids| Conversation.where(id: ids).update_all(assignee_id: agent_id, updated_at: now) }
     Conversation.where(id: buckets[:team]).update_all(team_id: @default_team.id, updated_at: now) if buckets[:team].any?
     Conversation.where(id: buckets[:unassign]).update_all(assignee_id: nil, updated_at: now) if buckets[:unassign].any?
   end

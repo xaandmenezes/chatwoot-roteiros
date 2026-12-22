@@ -20,7 +20,8 @@
       "ACTIONS": "Ações",
       "VERIFIED": "Verificado",
       "VERIFICATION_PENDING": "Verificação Pendente",
-      "AVAILABLE_CUSTOM_ROLE": "Permissões de função personalizada disponíveis"
+      "AVAILABLE_CUSTOM_ROLE": "Permissões de função personalizada disponíveis",
+      "ONLY_NEW_LEADS_BADGE": "Apenas leads novos"
     },
     "ADD": {
       "TITLE": "Adicionar agente a seu time",
@@ -91,6 +92,10 @@
           "LABEL": "Disponibilidade",
           "PLACEHOLDER": "Por favor, selecione a disponibilidade do agente",
           "ERROR": "A disponibilidade é necessária"
+        },
+        "ONLY_NEW_LEADS": {
+          "LABEL": "Receber apenas leads novos",
+          "DESCRIPTION": "Recebe somente conversas novas (até 3 dias, menos de 4 mensagens e sem resposta anterior) na distribuição automática e não entra em redistribuição de conversas antigas."
         },
         "SUBMIT": "Editar agente"
       },

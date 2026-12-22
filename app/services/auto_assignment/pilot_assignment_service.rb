@@ -73,10 +73,7 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   end
 
   def find_available_agent(conversation)
-    agents = eligible_agents(conversation)
-    return Psr::NewLeadRoutingPolicy.preferred_agent(agents) if Psr::NewLeadRoutingPolicy.active?
-
-    sample_agent(agents)
+    sample_agent(eligible_agents(conversation))
   end
 
   def sample_agent(agents)
@@ -99,7 +96,6 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
     return Conversation.none if agent_ids.empty?
 
     scope = apply_queue_exclusions(waiting_conversations)
-    scope = Psr::NewLeadRoutingPolicy.filter_new_leads(scope) if Psr::NewLeadRoutingPolicy.active?
     teams = inbox.account.teams.where(allow_auto_assign: true, id: TeamMember.where(user_id: agent_ids).select(:team_id))
     scoped = scope.where(team_id: teams.select(:id))
     scoped = scoped.or(scope.where(team_id: nil)) unless inbox.restrict_visibility_by_team?

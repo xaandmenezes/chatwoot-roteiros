@@ -121,7 +121,7 @@ class Psr::LeadReassignmentSlaService
 
   def eligible_replacements(conversation, online_members)
     candidates = online_members.reject { |member| member.user_id == conversation.assignee_id }
-    candidates = Psr::NewLeadRoutingPolicy.exclude_preferred_agent(candidates)
+    candidates = Psr::NewLeadRoutingPolicy.exclude_only_new_leads_agents(candidates, account_id: @inbox.account_id)
     team = conversation.team || Psr::CommercialSetupService.aligned_teams(@inbox.account)[:sales]
     return candidates if team.blank?
 
