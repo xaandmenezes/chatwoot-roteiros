@@ -1,5 +1,5 @@
 class Psr::NewLeadRoutingPolicy
-  DEFAULT_MAX_MESSAGES = 4
+  DEFAULT_MAX_OUTGOING_MESSAGES = 1
   DEFAULT_MAX_AGE_DAYS = 3
   REAL_MESSAGE_TYPES = [
     Message.message_types[:incoming],
@@ -7,9 +7,9 @@ class Psr::NewLeadRoutingPolicy
   ].freeze
 
   class << self
-    def max_messages
-      configured = Integer(ENV.fetch('PSR_NEW_LEAD_MAX_MESSAGES', nil).to_s, 10, exception: false)
-      configured&.positive? ? configured : DEFAULT_MAX_MESSAGES
+    def max_outgoing_messages
+      configured = Integer(ENV.fetch('PSR_NEW_LEAD_MAX_OUTGOING_MESSAGES', nil).to_s, 10, exception: false)
+      configured && !configured.negative? ? configured : DEFAULT_MAX_OUTGOING_MESSAGES
     end
 
     def max_age_days
@@ -17,18 +17,20 @@ class Psr::NewLeadRoutingPolicy
       configured&.positive? ? configured : DEFAULT_MAX_AGE_DAYS
     end
 
-    def new_lead?(conversation, max_messages_limit: max_messages, max_age_days_limit: max_age_days)
+    def new_lead?(conversation, max_outgoing_limit: max_outgoing_messages, max_age_days_limit: max_age_days)
       return true if conversation.blank?
       return false if conversation.created_at < max_age_days_limit.days.ago
 
-      real_messages_count = conversation.messages.reorder(nil).where(message_type: REAL_MESSAGE_TYPES, private: false).count
-      return false if real_messages_count >= max_messages_limit
+      public_msgs = conversation.messages.reorder(nil).where(private: false)
+      return false unless public_msgs.exists?(message_type: Message.message_types[:incoming])
+      return false if public_msgs.where(message_type: Message.message_types[:outgoing]).count > max_outgoing_limit
 
-      !conversation.messages.reorder(nil).exists?(
-        message_type: Message.message_types[:outgoing],
-        private: false,
-        sender_type: 'User'
-      )
+      !agent_replied?(public_msgs, conversation.account_id)
+    end
+
+    def agent_replied?(public_msgs, account_id)
+      agent_ids = AccountUser.where(account_id: account_id, role: :agent).select(:user_id)
+      public_msgs.exists?(message_type: Message.message_types[:outgoing], sender_type: 'User', sender_id: agent_ids)
     end
 
     def eligible_agents_for_conversation(candidates, conversation, account_id:)
