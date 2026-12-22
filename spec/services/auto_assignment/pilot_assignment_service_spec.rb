@@ -183,4 +183,43 @@ RSpec.describe AutoAssignment::PilotAssignmentService do
       end
     end
   end
+
+  describe 'only_new_leads fair round-robin and priority' do
+    let(:sales_team) { create(:team, account: account, allow_auto_assign: true) }
+    let(:policy) { create(:assignment_policy, account: account, exclude_older_than_hours: 72, fair_distribution_limit: 50) }
+
+    before do
+      account.enable_features!(:assignment_v2)
+      create(:inbox_assignment_policy, inbox: inbox, assignment_policy: policy)
+      create(:team_member, team: sales_team, user: first_agent)
+      create(:team_member, team: sales_team, user: second_agent)
+      account.account_users.find_by!(user: first_agent).update!(only_new_leads: true)
+      5.times { create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: second_agent, created_at: 2.days.ago) }
+    end
+
+    it 'prioritizes new leads, skips stale/outbound-only chats, and splits new leads round-robin despite unequal open counts' do
+      stale = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: nil,
+                                    created_at: 10.days.ago, last_activity_at: 5.days.ago)
+      create(:message, account: account, conversation: stale, message_type: :incoming, created_at: 5.days.ago)
+
+      outbound_only = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: nil,
+                                            created_at: 1.day.ago, last_activity_at: 1.day.ago)
+      create(:message, account: account, conversation: outbound_only, message_type: :outgoing, created_at: 1.day.ago)
+
+      lead_one = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: nil,
+                                       created_at: 10.minutes.ago, last_activity_at: 10.minutes.ago)
+      create(:message, account: account, conversation: lead_one, message_type: :incoming, created_at: 10.minutes.ago)
+
+      lead_two = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: nil,
+                                       created_at: 5.minutes.ago, last_activity_at: 5.minutes.ago)
+      create(:message, account: account, conversation: lead_two, message_type: :incoming, created_at: 5.minutes.ago)
+
+      assigned = described_class.new(inbox: inbox).perform_bulk_assignment(limit: 10)
+
+      expect(assigned).to eq(2)
+      expect([lead_one.reload.assignee, lead_two.reload.assignee]).to contain_exactly(first_agent, second_agent)
+      expect(stale.reload.assignee).to be_nil
+      expect(outbound_only.reload.assignee).to be_nil
+    end
+  end
 end
