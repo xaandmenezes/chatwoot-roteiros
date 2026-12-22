@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStore } from 'vuex';
+import { emitter } from 'shared/helpers/mitt';
+import { BUS_EVENTS } from 'shared/constants/busEvents';
 import Editor from './Editor.vue';
 
 vi.mock('vue-router', () => ({
@@ -49,9 +51,9 @@ afterEach(() => {
   wrapper = null;
 });
 
-const mountEditor = () => {
+const mountEditor = (props = {}) => {
   wrapper = mount(Editor, {
-    props: { modelValue: 'thanks for reaching ou' },
+    props: { modelValue: 'thanks for reaching ou', ...props },
     global: { plugins: [store] },
     attachTo: document.body,
   });
@@ -85,6 +87,73 @@ describe('Editor', () => {
     it('leaves Enter alone when WebKit reports the composition only through keyCode 229', () => {
       mountEditor();
       expect(editorKeydown({ keyCode: 229 }).defaultPrevented).toBe(false);
+    });
+  });
+
+  describe('plain text paste line breaks', () => {
+    const viariBudget = [
+      '🏠 Orçamento dos passeios:',
+      'Nome: Girlsda381',
+      '📞 Telefone: +553197882683',
+      '',
+      '1° - Praia do Espelho Tradicional ADT | R$\u00a0105,00 | Pax: 2',
+      '',
+      '💳 Cartão em até 6x s/ juros',
+      'Preço Total no Cartão: R$\u00a0210,00',
+      'Sinal para reserva de vagas (PIX): R$\u00a0105,00',
+      'Valor a acertar no dia do 1° passeio: R$\u00a0105,00',
+      '',
+      '✅ PIX',
+      'Preço Total no Pix: R$\u00a0200,00',
+      'Sinal para reserva de vagas (PIX): R$\u00a0100,00',
+      'Valor a acertar no dia do 1° passeio: R$\u00a0100,00',
+    ].join('\n');
+
+    it.each(['Channel::Whatsapp', 'Channel::Api'])(
+      'keeps single newlines compact when pasting a copied proposal into %s',
+      channelType => {
+        mountEditor({ modelValue: '', channelType });
+        // jsdom has no ClipboardEvent; pass a bare paste event carrying text/plain.
+        const paste = new Event('paste', { bubbles: true, cancelable: true });
+        paste.clipboardData = {
+          files: [],
+          getData: type => (type === 'text/plain' ? viariBudget : ''),
+        };
+        view.dom.dispatchEvent(paste);
+
+        const emitted = wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+        expect(emitted).toBe(
+          [
+            '🏠 Orçamento dos passeios:\\\nNome: Girlsda381\\\n📞 Telefone: +553197882683',
+            '1° - Praia do Espelho Tradicional ADT | R$\u00a0105,00 | Pax: 2',
+            '💳 Cartão em até 6x s/ juros\\\nPreço Total no Cartão: R$\u00a0210,00\\\nSinal para reserva de vagas (PIX): R$\u00a0105,00\\\nValor a acertar no dia do 1° passeio: R$\u00a0105,00',
+            '✅ PIX\\\nPreço Total no Pix: R$\u00a0200,00\\\nSinal para reserva de vagas (PIX): R$\u00a0100,00\\\nValor a acertar no dia do 1° passeio: R$\u00a0100,00',
+          ].join('\n\n')
+        );
+      }
+    );
+
+    it('matches INSERT_INTO_RICH_EDITOR spacing when pasting the same proposal text', () => {
+      mountEditor({
+        modelValue: '',
+        channelType: 'Channel::Api',
+        enableInsertEvents: true,
+      });
+      view.pasteText(viariBudget, new Event('paste'));
+      const pastedOutput = wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+
+      wrapper.unmount();
+      wrapper = null;
+
+      mountEditor({
+        modelValue: '',
+        channelType: 'Channel::Api',
+        enableInsertEvents: true,
+      });
+      emitter.emit(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, viariBudget);
+      const insertedOutput = wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+
+      expect(pastedOutput).toBe(insertedOutput);
     });
   });
 });

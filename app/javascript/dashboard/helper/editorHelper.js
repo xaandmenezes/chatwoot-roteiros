@@ -1,3 +1,4 @@
+import { Fragment, Slice } from 'prosemirror-model';
 import {
   InputRule,
   inputRules,
@@ -279,6 +280,66 @@ export function removeSignature(body, signature, channelType) {
 export function replaceSignature(body, oldSignature, newSignature) {
   const withoutSignature = removeSignature(body, oldSignature);
   return appendSignature(withoutSignature, newSignature);
+}
+
+/**
+ * Parses pasted plain text into a ProseMirror Slice, keeping single line breaks
+ * as `hard_break` nodes inside a paragraph and blank lines as paragraph breaks.
+ * Prevents ProseMirror's default clipboard parser from splitting every single
+ * newline into a separate paragraph (which serializes as `\n\n`).
+ *
+ * @param {string} text - Raw plain text from the clipboard
+ * @param {ResolvedPos} $context - Target insertion position in the document
+ * @returns {Slice}
+ */
+export function parsePlainTextToSlice(text, $context) {
+  const { schema } = $context.parent.type;
+  const paragraphType = schema.nodes.paragraph;
+  const hardBreakType = schema.nodes.hard_break;
+  const marks = $context.marks();
+  const normalized = text.replace(/\r\n?/g, '\n');
+
+  if (!normalized.includes('\n')) {
+    const content = normalized ? [schema.text(normalized, marks)] : null;
+    return Slice.maxOpen(Fragment.from(paragraphType.create(null, content)));
+  }
+
+  const lines = normalized.split('\n');
+  const paragraphs = [];
+  let currentNodes = [];
+
+  const flushParagraph = () => {
+    paragraphs.push(
+      paragraphType.create(
+        null,
+        currentNodes.length ? Fragment.from(currentNodes) : null
+      )
+    );
+    currentNodes = [];
+  };
+
+  lines.forEach(line => {
+    if (/^[ \t]*$/.test(line)) {
+      flushParagraph();
+      return;
+    }
+
+    if (currentNodes.length) {
+      if (hardBreakType) {
+        currentNodes.push(hardBreakType.create());
+      } else {
+        flushParagraph();
+      }
+    }
+
+    currentNodes.push(schema.text(line, marks));
+  });
+
+  if (currentNodes.length || !paragraphs.length) {
+    flushParagraph();
+  }
+
+  return Slice.maxOpen(Fragment.from(paragraphs));
 }
 
 /**
