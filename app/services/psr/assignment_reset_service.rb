@@ -78,7 +78,7 @@ class Psr::AssignmentResetService
   def recalculate_last_activity_at!
     inbox_clause = @inbox_id.present? ? " AND c.inbox_id = #{Integer(@inbox_id, 10)}" : ''
     types = Psr::NewLeadRoutingPolicy::REAL_MESSAGE_TYPES.join(', ')
-    sql = "UPDATE conversations c SET last_activity_at = COALESCE((SELECT MAX(m.created_at) FROM messages m " \
+    sql = 'UPDATE conversations c SET last_activity_at = COALESCE((SELECT MAX(m.created_at) FROM messages m ' \
           "WHERE m.conversation_id = c.id AND m.message_type IN (#{types}) AND m.private = FALSE), c.created_at) " \
           "WHERE c.account_id = #{@account.id} AND c.status = #{Conversation.statuses[:open]}#{inbox_clause}"
     ActiveRecord::Base.connection.execute(sql)
