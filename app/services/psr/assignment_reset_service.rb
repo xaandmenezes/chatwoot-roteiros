@@ -50,22 +50,17 @@ class Psr::AssignmentResetService
   end
 
   def resolve_agent_by_email(email)
-    return nil if email.blank?
-
-    @account.users.find_by('LOWER(email) = ?', email.to_s.strip.downcase)
+    email.present? ? @account.users.find_by('LOWER(email) = ?', email.to_s.strip.downcase) : nil
   end
 
   def resolve_default_team(name)
-    return nil if name.blank?
-
-    @account.teams.find_by('LOWER(name) = ?', name.to_s.strip.downcase)
+    name.present? ? @account.teams.find_by('LOWER(name) = ?', name.to_s.strip.downcase) : nil
   end
 
   def base_scope
     scope = @account.conversations.open
     scope = scope.where(inbox_id: @inbox_id) if @inbox_id.present?
-    groups = Ryze::GroupConversations.scope(@account, inbox_id: @inbox_id)
-    scope.where.not(id: groups.select(:id))
+    scope.where.not(id: Ryze::GroupConversations.scope(@account, inbox_id: @inbox_id).select(:id))
   end
 
   def agent_user_ids
@@ -82,21 +77,10 @@ class Psr::AssignmentResetService
 
   def recalculate_last_activity_at!
     inbox_clause = @inbox_id.present? ? " AND c.inbox_id = #{Integer(@inbox_id, 10)}" : ''
-    sql = <<~SQL.squish
-      UPDATE conversations c
-      SET last_activity_at = COALESCE(
-        (
-          SELECT MAX(m.created_at)
-          FROM messages m
-          WHERE m.conversation_id = c.id
-            AND m.message_type IN (#{Psr::NewLeadRoutingPolicy::REAL_MESSAGE_TYPES.join(', ')})
-            AND m.private = FALSE
-        ),
-        c.created_at
-      )
-      WHERE c.account_id = #{@account.id}
-        AND c.status = #{Conversation.statuses[:open]}#{inbox_clause}
-    SQL
+    types = Psr::NewLeadRoutingPolicy::REAL_MESSAGE_TYPES.join(', ')
+    sql = "UPDATE conversations c SET last_activity_at = COALESCE((SELECT MAX(m.created_at) FROM messages m " \
+          "WHERE m.conversation_id = c.id AND m.message_type IN (#{types}) AND m.private = FALSE), c.created_at) " \
+          "WHERE c.account_id = #{@account.id} AND c.status = #{Conversation.statuses[:open]}#{inbox_clause}"
     ActiveRecord::Base.connection.execute(sql)
   end
 
