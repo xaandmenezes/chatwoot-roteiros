@@ -1,5 +1,7 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
+import Button from 'dashboard/components-next/button/Button.vue';
+import ForwardMessageDialog from 'dashboard/modules/conversations/components/ForwardMessageDialog.vue';
 import Message from './Message.vue';
 import CampaignMessage from './CampaignMessage.vue';
 import HistoricalMediaRetry from './HistoricalMediaRetry.vue';
@@ -59,6 +61,41 @@ const allMessages = computed(() => {
 });
 
 const currentChat = useMapGetter('getSelectedChat');
+const MAX_MESSAGES = 30;
+const selectedIds = ref([]);
+const showForward = ref(false);
+const actionBar = ref(null);
+const selecting = computed(() => selectedIds.value.length > 0);
+
+function clearSelection() {
+  selectedIds.value = [];
+  showForward.value = false;
+}
+
+function toggleSelection(id) {
+  if (selectedIds.value.includes(id)) {
+    selectedIds.value = selectedIds.value.filter(item => item !== id);
+  } else if (selectedIds.value.length < MAX_MESSAGES) {
+    selectedIds.value.push(id);
+    if (selectedIds.value.length === 1) {
+      nextTick(() => actionBar.value?.focus({ preventScroll: true }));
+    }
+  }
+}
+
+watch(() => currentChat.value?.id, clearSelection);
+watch(allMessages, messages => {
+  if (!selecting.value) return;
+  const available = messages.filter(
+    message =>
+      !message.private &&
+      !message.contentAttributes?.deleted &&
+      message.status !== 'failed'
+  );
+  selectedIds.value = selectedIds.value.filter(id =>
+    available.some(message => message.id === id)
+  );
+});
 const getConversationMetadata = useMapGetter(
   'conversationMetadata/getConversationMetadata'
 );
@@ -242,7 +279,10 @@ const getInReplyToMessage = parentMessage => {
 </script>
 
 <template>
-  <ul class="px-4 bg-n-surface-1">
+  <ul
+    class="px-4 bg-n-surface-1"
+    @keydown.esc="!showForward && clearSelection()"
+  >
     <slot name="beforeAll" />
     <template v-for="(entry, index) in timeline" :key="entry.key">
       <slot
@@ -261,7 +301,11 @@ const getInReplyToMessage = parentMessage => {
         "
         :inbox-supports-reply-to="inboxSupportsReplyTo"
         :current-user-id="currentUserId"
+        :selecting="selecting"
+        :selected="selectedIds.includes(entry.message.id)"
+        :selection-full="selectedIds.length >= MAX_MESSAGES"
         data-clarity-mask="True"
+        @toggle-selection="toggleSelection(entry.message.id)"
         @retry="emit('retry', entry.message.id)"
       />
       <HistoricalMediaRetry
@@ -275,5 +319,42 @@ const getInReplyToMessage = parentMessage => {
       />
     </template>
     <slot name="after" />
+    <li
+      v-if="selecting"
+      ref="actionBar"
+      tabindex="-1"
+      class="sticky z-10 flex flex-wrap items-center self-center gap-2 p-2 border shadow-lg bottom-2 bg-n-solid-1 border-n-weak rounded-xl text-n-slate-12 focus-visible:border-n-slate-10"
+    >
+      <Button
+        ghost
+        slate
+        sm
+        icon="i-lucide-x"
+        :aria-label="$t('CONVERSATION.CONTEXT_MENU.FORWARD.CANCEL')"
+        @click="clearSelection"
+      />
+      <span aria-live="polite" class="text-sm font-medium tabular-nums">
+        {{
+          $t('CONVERSATION.CONTEXT_MENU.FORWARD.COUNT', {
+            count: selectedIds.length,
+            max: MAX_MESSAGES,
+          })
+        }}
+      </span>
+      <Button
+        sm
+        icon="i-lucide-forward"
+        :label="$t('CONVERSATION.CONTEXT_MENU.FORWARD.CONFIRM')"
+        @click="showForward = true"
+      />
+    </li>
+    <ForwardMessageDialog
+      v-if="showForward && selecting"
+      :conversation-id="currentChat.id"
+      :message-id="selectedIds[0]"
+      :message-ids="selectedIds"
+      @complete="clearSelection"
+      @close="showForward = false"
+    />
   </ul>
 </template>

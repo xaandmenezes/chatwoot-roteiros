@@ -412,10 +412,61 @@ describe('conversation messages', () => {
 
       const menu = wrapper.getComponent({ name: 'ContextMenu' });
       expect(menu.props('enabledOptions').edit).toBe(canEdit);
-      expect(menu.props('hideButton')).toBe(!canEdit);
+      const canForward =
+        !message.private && !message.content_attributes?.deleted;
+      expect(menu.props('enabledOptions').forward).toBe(canForward);
+      expect(menu.props('hideButton')).toBe(!canForward);
       wrapper.unmount();
     }
   );
+
+  it('selects up to 30 forwardable messages and clears the selection with Escape', async () => {
+    const messages = Array.from({ length: 31 }, (_, index) => ({
+      id: 100 + index,
+      status: 'sent',
+      message_type: 1,
+      sender: { id: 1, type: 'user' },
+      content: `Message ${index}`,
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW + index,
+      attachments: [],
+    }));
+    const dialogStub = {
+      name: 'ForwardMessageDialog',
+      props: ['conversationId', 'messageId', 'messageIds'],
+      template: '<div />',
+    };
+    const wrapper = mountConversation(
+      messages[0],
+      { ForwardMessageDialog: dialogStub },
+      { messages }
+    );
+    wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(31);
+    const boxes = wrapper.findAll('input[type=checkbox]');
+    await Promise.all(boxes.slice(1, 30).map(box => box.trigger('change')));
+    expect(wrapper.text()).toContain('30/30 mensagens selecionadas');
+    expect(wrapper.findAll('input[type=checkbox]')[30].element.disabled).toBe(
+      true
+    );
+    const forwardButton = wrapper
+      .findAll('button')
+      .find(button => button.text() === 'Encaminhar');
+    await forwardButton.trigger('click');
+    const dialog = wrapper.getComponent({ name: 'ForwardMessageDialog' });
+    expect(dialog.props('conversationId')).toBe(CONVERSATION_ID);
+    expect(dialog.props('messageIds')).toHaveLength(30);
+    await wrapper.get('ul').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(31);
+
+    wrapper.getComponent({ name: 'ForwardMessageDialog' }).vm.$emit('complete');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('mensagens selecionadas');
+    wrapper.unmount();
+  });
 
   it('keeps the delete menu available on pilot messages after editing expires', async () => {
     const message = {
@@ -459,7 +510,8 @@ describe('conversation messages', () => {
     };
     const wrapper = mountConversation(message);
     const menu = wrapper.getComponent({ name: 'ContextMenu' });
-    expect(menu.props('hideButton')).toBe(true);
+    expect(menu.props('enabledOptions').forward).toBe(true);
+    expect(menu.props('hideButton')).toBe(false);
 
     await wrapper.setProps({
       messages: [{ ...message, can_edit_content: true }],

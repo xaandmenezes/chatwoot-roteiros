@@ -11,7 +11,7 @@ import { useRoute } from 'vue-router';
 import { LocalStorage } from 'shared/helpers/localStorage';
 import { ACCOUNT_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
-import { getInboxIconByType } from 'dashboard/helper/inbox';
+import { getInboxIconByType, INBOX_TYPES } from 'dashboard/helper/inbox';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import {
   MESSAGE_TYPES,
@@ -133,6 +133,9 @@ const props = defineProps({
   canReact: { type: Boolean, default: false },
   ryzeReactions: { type: Object, default: null },
   hasPendingFiles: { type: Boolean, default: false },
+  selecting: { type: Boolean, default: false },
+  selected: { type: Boolean, default: false },
+  selectionFull: { type: Boolean, default: false },
   call: { type: Object, default: null }, // eslint-disable-line vue/no-unused-properties
   content: { type: String, default: null },
   contentAttributes: { type: Object, default: () => ({}) },
@@ -157,7 +160,7 @@ const props = defineProps({
   sourceId: { type: String, default: '' }, // eslint-disable-line vue/no-unused-properties
 });
 
-const emit = defineEmits(['retry']);
+const emit = defineEmits(['retry', 'toggleSelection']);
 
 const contextMenuPosition = ref({});
 const showBackgroundHighlight = ref(false);
@@ -489,6 +492,12 @@ const deliveryStatus = computed(() => {
   return isWaiting ? MESSAGE_STATUS.PROGRESS : props.status;
 });
 
+const forwardableFileTypes = [
+  ATTACHMENT_TYPES.IMAGE,
+  ATTACHMENT_TYPES.AUDIO,
+  ATTACHMENT_TYPES.VIDEO,
+  ATTACHMENT_TYPES.FILE,
+];
 const contextMenuEnabledOptions = computed(() => {
   const hasText = !!props.content;
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
@@ -504,6 +513,22 @@ const contextMenuEnabledOptions = computed(() => {
 
   return {
     ryzeDeleteScopes: props.ryzeDeleteScopes,
+    forward:
+      Number.isInteger(props.id) &&
+      props.id > 0 &&
+      (inbox.value.channel_type ?? inbox.value.channelType) ===
+        INBOX_TYPES.API &&
+      (isOutgoing || props.messageType === MESSAGE_TYPES.INCOMING) &&
+      props.contentType === CONTENT_TYPES.TEXT &&
+      !props.private &&
+      !isMessageDeleted.value &&
+      !isFailedOrProcessing &&
+      deliveryStatus.value !== MESSAGE_STATUS.PROGRESS &&
+      (hasAttachments
+        ? props.attachments.every(file =>
+            forwardableFileTypes.includes(file.fileType)
+          )
+        : !!props.content?.trim()),
     copy: hasText,
     edit:
       props.canEditContent &&
@@ -702,9 +727,25 @@ provideMessageContext({
       {
         'group-with-next': shouldGroupWithNext,
         'bg-n-alpha-1': showBackgroundHighlight,
+        'bg-n-brand/10 rounded-lg': selected,
       },
     ]"
   >
+    <label
+      v-if="selecting && contextMenuEnabledOptions.forward"
+      class="flex items-center justify-center self-center shrink-0 p-2 cursor-pointer"
+    >
+      <input
+        type="checkbox"
+        class="size-4 accent-n-brand rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-n-brand"
+        :aria-label="
+          $t('CONVERSATION.CONTEXT_MENU.FORWARD.CHECK', { id: props.id })
+        "
+        :checked="selected"
+        :disabled="selectionFull && !selected"
+        @change="emit('toggleSelection')"
+      />
+    </label>
     <div v-if="variant === MESSAGE_VARIANTS.ACTIVITY">
       <ActivityBubble :content="content" />
     </div>
@@ -780,7 +821,7 @@ provideMessageContext({
         @retry="emit('retry')"
       />
       <div
-        v-if="shouldShowContextMenu"
+        v-if="shouldShowContextMenu && !selecting"
         class="[grid-area:bubble] self-start justify-self-start"
       >
         <ContextMenu
@@ -790,6 +831,7 @@ provideMessageContext({
           :message="payloadForContextMenu"
           :hide-button="
             !contextMenuEnabledOptions.edit &&
+            !contextMenuEnabledOptions.forward &&
             !contextMenuEnabledOptions.saveSticker &&
             !(
               ryzeDeleteScopes &&
@@ -801,6 +843,7 @@ provideMessageContext({
           @close="closeContextMenu"
           @reply-to="handleReplyTo"
           @forward-email="openForwardEmail"
+          @select-messages="emit('toggleSelection')"
         />
         <ForwardEmailPanel
           v-if="showForwardEmail"

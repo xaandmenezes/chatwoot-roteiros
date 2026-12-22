@@ -17,6 +17,7 @@ import { useTrack } from 'dashboard/composables';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import ReportCaptainMessageDialog from './ReportCaptainMessageDialog.vue';
 import EditMessageDialog from './EditMessageDialog.vue';
+import ForwardMessageDialog from './ForwardMessageDialog.vue';
 
 import RyzeDeleteMessageDialog from './RyzeDeleteMessageDialog.vue';
 import SaveStickerDialog from 'dashboard/components/widgets/conversation/Stickers/SaveStickerDialog.vue';
@@ -25,6 +26,7 @@ export default {
   components: {
     AddCannedModal,
     EditMessageDialog,
+    ForwardMessageDialog,
     RyzeDeleteMessageDialog,
     SaveStickerDialog,
     MenuItem,
@@ -54,7 +56,7 @@ export default {
       default: false,
     },
   },
-  emits: ['open', 'close', 'replyTo', 'forwardEmail'],
+  emits: ['open', 'close', 'replyTo', 'forwardEmail', 'selectMessages'],
   setup() {
     const { getPlainText } = useMessageFormatter();
 
@@ -66,6 +68,7 @@ export default {
     return {
       isCannedResponseModalOpen: false,
       isEditDialogOpen: false,
+      isForwardDialogOpen: false,
       showDeleteModal: false,
       showSaveStickerDialog: false,
     };
@@ -156,6 +159,18 @@ export default {
     handleForwardEmail() {
       this.$emit('forwardEmail');
       this.handleClose();
+    },
+    openForwardDialog() {
+      this.handleClose();
+      this.isForwardDialogOpen = true;
+    },
+    selectMessages() {
+      this.handleClose();
+      this.$emit('selectMessages');
+    },
+    closeForwardDialog() {
+      this.isForwardDialogOpen = false;
+      this.$nextTick(() => this.$refs.menuButton?.$el?.focus());
     },
     openEditDialog() {
       this.handleClose();
@@ -275,6 +290,30 @@ export default {
     >
       <div class="menu-container">
         <MenuItem
+          v-if="enabledOptions.forward"
+          :option="{
+            icon: 'arrow-forward',
+            label: $t('CONVERSATION.CONTEXT_MENU.FORWARD.TITLE'),
+          }"
+          variant="icon"
+          tabindex="0"
+          @click.stop="openForwardDialog"
+          @keydown.enter.stop.prevent="openForwardDialog"
+          @keydown.space.stop.prevent="openForwardDialog"
+        />
+        <MenuItem
+          v-if="enabledOptions.forward"
+          :option="{
+            icon: 'checkmark',
+            label: $t('CONVERSATION.CONTEXT_MENU.FORWARD.SELECT'),
+          }"
+          variant="icon"
+          tabindex="0"
+          @click.stop="selectMessages"
+          @keydown.enter.stop.prevent="selectMessages"
+          @keydown.space.stop.prevent="selectMessages"
+        />
+        <MenuItem
           v-if="enabledOptions['forwardEmail']"
           :option="{
             icon: 'arrow-forward',
@@ -376,6 +415,13 @@ export default {
         />
       </div>
     </ContextMenu>
+    <ForwardMessageDialog
+      v-if="isForwardDialogOpen && enabledOptions.forward"
+      :key="messageId"
+      :message-id="messageId"
+      :conversation-id="conversationId"
+      @close="closeForwardDialog"
+    />
     <EditMessageDialog
       v-if="isEditDialogOpen"
       ref="editDialog"
