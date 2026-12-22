@@ -667,9 +667,15 @@ class Message < ApplicationRecord
   end
 
   def set_conversation_activity
+    return unless updates_conversation_activity?
+
     # rubocop:disable Rails/SkipsModelValidations
     conversation.update_columns(last_activity_at: created_at, updated_at: Time.current)
     # rubocop:enable Rails/SkipsModelValidations
+  end
+
+  def updates_conversation_activity?
+    !private? && (incoming? || outgoing?)
   end
 
   def reindex_for_search
