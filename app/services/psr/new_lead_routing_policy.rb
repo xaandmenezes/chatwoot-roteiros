@@ -54,6 +54,27 @@ class Psr::NewLeadRoutingPolicy
       AccountUser.where(account_id: account_id, only_new_leads: true).pluck(:user_id).to_set
     end
 
+    def exclude_outbound_only(scope)
+      incoming = Message.message_types[:incoming]
+      outgoing = Message.message_types[:outgoing]
+      scope.where(
+        'NOT (EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id ' \
+        'AND m.message_type = ? AND m.private = FALSE) ' \
+        'AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id ' \
+        'AND m.message_type = ? AND m.private = FALSE))',
+        outgoing, incoming
+      )
+    end
+
+    def prioritize_new_leads(scope, account_id:)
+      return scope if restricted_user_ids_for(account_id).empty?
+
+      cutoff_sql = ActiveRecord::Base.sanitize_sql_array(
+        ['CASE WHEN conversations.created_at >= ? THEN 0 ELSE 1 END ASC', max_age_days.days.ago]
+      )
+      scope.order(Arel.sql(cutoff_sql))
+    end
+
     private
 
     def extract_user_id(candidate)
