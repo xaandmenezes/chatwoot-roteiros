@@ -3,6 +3,7 @@ require 'rails_helper'
 RSpec.describe Psr::NewLeadRoutingPolicy do
   let(:account) { create(:account) }
   let(:inbox) { create(:inbox, account: account, enable_auto_assignment: true) }
+  let(:admin_bridge) { create(:user, account: account, role: :administrator, email: 'admin@example.com') }
   let(:cassia) { create(:user, account: account, role: :agent, email: 'cassia@example.com') }
   let(:vendas) { create(:user, account: account, role: :agent, email: 'vendas@example.com') }
   let!(:cassia_member) { create(:inbox_member, inbox: inbox, user: cassia) }
@@ -14,23 +15,31 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
   end
 
   describe '.new_lead?' do
-    it 'returns true only for recent conversations with fewer than max messages and no human reply' do
+    it 'treats recent incoming leads with an automated admin greeting as new leads, excluding legacy and outbound-only chats' do
       new_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
       create(:message, account: account, conversation: new_lead, message_type: :incoming, content: 'Oi')
+      create(:message, account: account, conversation: new_lead, message_type: :outgoing, sender: admin_bridge, content: 'Bem-vindo!')
+      3.times { create(:message, account: account, conversation: new_lead, message_type: :incoming, content: 'Detalhes') }
+
+      outbound_only = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
+      create(:message, account: account, conversation: outbound_only, message_type: :outgoing, sender: admin_bridge, content: 'Avalie no Google')
+
+      ongoing_umbler = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
+      create(:message, account: account, conversation: ongoing_umbler, message_type: :incoming, content: 'Oi')
+      2.times { create(:message, account: account, conversation: ongoing_umbler, message_type: :outgoing, sender: admin_bridge, content: 'Resp') }
 
       old_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 5.days.ago)
       create(:message, account: account, conversation: old_lead, message_type: :incoming, content: 'Antigo')
 
-      chatty_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
-      4.times { create(:message, account: account, conversation: chatty_lead, message_type: :incoming, content: 'Msg') }
-
-      answered_lead = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
-      create(:message, account: account, conversation: answered_lead, message_type: :outgoing, sender: vendas, content: 'Oi!')
+      agent_answered = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.day.ago)
+      create(:message, account: account, conversation: agent_answered, message_type: :incoming, content: 'Oi')
+      create(:message, account: account, conversation: agent_answered, message_type: :outgoing, sender: vendas, content: 'Oi!')
 
       expect(described_class.new_lead?(new_lead)).to be(true)
+      expect(described_class.new_lead?(outbound_only)).to be(false)
+      expect(described_class.new_lead?(ongoing_umbler)).to be(false)
       expect(described_class.new_lead?(old_lead)).to be(false)
-      expect(described_class.new_lead?(chatty_lead)).to be(false)
-      expect(described_class.new_lead?(answered_lead)).to be(false)
+      expect(described_class.new_lead?(agent_answered)).to be(false)
     end
   end
 
@@ -46,6 +55,7 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
     it 'splits new leads across all agents and keeps legacy conversations away from only_new_leads agents' do
       new_lead_one = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 2.hours.ago, last_activity_at: 2.hours.ago)
       create(:message, account: account, conversation: new_lead_one, message_type: :incoming, content: 'Oi 1')
+      create(:message, account: account, conversation: new_lead_one, message_type: :outgoing, sender: admin_bridge, content: 'Boas-vindas')
 
       new_lead_two = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 1.hour.ago, last_activity_at: 1.hour.ago)
       create(:message, account: account, conversation: new_lead_two, message_type: :incoming, content: 'Oi 2')
