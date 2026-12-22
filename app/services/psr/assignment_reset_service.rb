@@ -119,7 +119,7 @@ class Psr::AssignmentResetService
       message_type: Message.message_types[:outgoing],
       private: false,
       sender_type: 'User'
-    ).order(created_at: :desc, id: :desc)
+    ).reorder(created_at: :desc, id: :desc)
            .pluck(:conversation_id, :sender_id)
            .each_with_object({}) do |(conv_id, sender_id), map|
              next if map.key?(conv_id) || account_user_ids.exclude?(sender_id)
@@ -133,7 +133,7 @@ class Psr::AssignmentResetService
       conversation_id: conversation_ids,
       message_type: Psr::NewLeadRoutingPolicy::REAL_MESSAGE_TYPES,
       private: false
-    ).group(:conversation_id).count
+    ).reorder(nil).group(:conversation_id).count
   end
 
   def apply_batch_decisions(rows, responders, msg_counts, cutoff, summary)

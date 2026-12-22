@@ -527,6 +527,10 @@ RSpec.describe Message do
                        channel: build(:channel_widget, account: message.account, continuity_via_email: true))
       end
 
+      around do |example|
+        with_modified_env(PSR_USER_EMAILS_ONLY: 'false') { example.run }
+      end
+
       it 'schedules email notification for outgoing messages in website channel' do
         message.inbox = inbox_with_continuity
         message.conversation.update!(inbox: inbox_with_continuity)
