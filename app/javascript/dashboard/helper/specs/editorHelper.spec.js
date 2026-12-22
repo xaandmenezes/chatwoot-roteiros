@@ -2,6 +2,7 @@ import {
   EditorState,
   EditorView,
   buildMessageSchema,
+  MessageMarkdownSerializer,
   MessageMarkdownTransformer,
 } from '@chatwoot/prosemirror-schema';
 import { FORMATTING } from 'dashboard/constants/editor';
@@ -23,6 +24,7 @@ import {
   getMenuAnchor,
   getSelectionCoords,
   insertAtCursor,
+  parsePlainTextToSlice,
   removeSignature,
   replaceSignature,
   stripInlineBase64Images,
@@ -1477,5 +1479,70 @@ describe('createVariableInputRule', () => {
 
     expect(view.state.doc.textContent).toBe('{{contact.name}}');
     view.destroy();
+  });
+});
+
+describe('parsePlainTextToSlice', () => {
+  const whatsappSchema = buildMessageSchema(
+    FORMATTING['Channel::Whatsapp'].marks,
+    FORMATTING['Channel::Whatsapp'].nodes
+  );
+
+  const serializePasted = text => {
+    const state = EditorState.create({
+      schema: whatsappSchema,
+      doc: whatsappSchema.node('doc', null, [whatsappSchema.node('paragraph')]),
+    });
+    const slice = parsePlainTextToSlice(text, state.selection.$from);
+    const nextState = state.apply(state.tr.replaceSelection(slice));
+    return MessageMarkdownSerializer.serialize(nextState.doc);
+  };
+
+  it('keeps single newlines as hard breaks and blank lines as paragraph breaks', () => {
+    const budgetText = [
+      '🏠 Orçamento dos passeios:',
+      'Nome: Girlsda381',
+      '📞 Telefone: +553197882683',
+      '',
+      '1° - Praia do Espelho Tradicional ADT | R$\u00a0105,00 | Pax: 2',
+      '',
+      '💳 Cartão em até 6x s/ juros',
+      'Preço Total no Cartão: R$\u00a0210,00',
+      'Sinal para reserva de vagas (PIX): R$\u00a0105,00',
+      'Valor a acertar no dia do 1° passeio: R$\u00a0105,00',
+      '',
+      '✅ PIX',
+      'Preço Total no Pix: R$\u00a0200,00',
+      'Sinal para reserva de vagas (PIX): R$\u00a0100,00',
+      'Valor a acertar no dia do 1° passeio: R$\u00a0100,00',
+    ].join('\n');
+
+    expect(serializePasted(budgetText)).toBe(
+      [
+        '🏠 Orçamento dos passeios:\\\nNome: Girlsda381\\\n📞 Telefone: +553197882683',
+        '1° - Praia do Espelho Tradicional ADT | R$\u00a0105,00 | Pax: 2',
+        '💳 Cartão em até 6x s/ juros\\\nPreço Total no Cartão: R$\u00a0210,00\\\nSinal para reserva de vagas (PIX): R$\u00a0105,00\\\nValor a acertar no dia do 1° passeio: R$\u00a0105,00',
+        '✅ PIX\\\nPreço Total no Pix: R$\u00a0200,00\\\nSinal para reserva de vagas (PIX): R$\u00a0100,00\\\nValor a acertar no dia do 1° passeio: R$\u00a0100,00',
+      ].join('\n\n')
+    );
+  });
+
+  it('normalizes CRLF line endings and preserves multiple blank lines', () => {
+    expect(serializePasted('Linha 1\r\nLinha 2\r\n\r\n\r\nBloco 2')).toBe(
+      'Linha 1\\\nLinha 2\n\n\\\nBloco 2'
+    );
+  });
+
+  it('preserves whitespace-only single-line pastes', () => {
+    const state = EditorState.create({
+      schema: whatsappSchema,
+      doc: whatsappSchema.node('doc', null, [
+        whatsappSchema.node('paragraph', null, [whatsappSchema.text('ab')]),
+      ]),
+    });
+    const $pos = state.doc.resolve(2);
+    const slice = parsePlainTextToSlice('   ', $pos);
+    const nextState = state.apply(state.tr.replace(2, 2, slice));
+    expect(nextState.doc.textContent).toBe('a   b');
   });
 });
