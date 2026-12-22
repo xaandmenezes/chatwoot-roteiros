@@ -122,7 +122,7 @@ class Psr::AssignmentResetService
     ).order(created_at: :desc, id: :desc)
            .pluck(:conversation_id, :sender_id)
            .each_with_object({}) do |(conv_id, sender_id), map|
-             next if map.key?(conv_id) || !account_user_ids.include?(sender_id)
+             next if map.key?(conv_id) || account_user_ids.exclude?(sender_id)
 
              map[conv_id] = sender_id
            end

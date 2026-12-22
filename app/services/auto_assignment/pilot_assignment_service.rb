@@ -99,6 +99,7 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
     return Conversation.none if agent_ids.empty?
 
     scope = apply_queue_exclusions(waiting_conversations)
+    scope = Psr::NewLeadRoutingPolicy.filter_new_leads(scope) if Psr::NewLeadRoutingPolicy.active?
     teams = inbox.account.teams.where(allow_auto_assign: true, id: TeamMember.where(user_id: agent_ids).select(:team_id))
     scoped = scope.where(team_id: teams.select(:id))
     scoped = scoped.or(scope.where(team_id: nil)) unless inbox.restrict_visibility_by_team?
@@ -108,12 +109,11 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   def waiting_conversations
     after_cutoff = Conversation.arel_table[:created_at].gteq(self.class.start_at)
     groups = self.class.group_scope(inbox.account).unassigned.open.where(after_cutoff)
-    scope = inbox.conversations.unassigned.open
-                 .where(account_id: inbox.account_id, ai_assignee_type: nil)
-                 .where(after_cutoff)
-                 .without_dormant_umbler_imports
-                 .where.not(id: groups.select(:id))
-    Psr::NewLeadRoutingPolicy.active? ? Psr::NewLeadRoutingPolicy.filter_new_leads(scope) : scope
+    inbox.conversations.unassigned.open
+         .where(account_id: inbox.account_id, ai_assignee_type: nil)
+         .where(after_cutoff)
+         .without_dormant_umbler_imports
+         .where.not(id: groups.select(:id))
   end
 
   def waiting_order
