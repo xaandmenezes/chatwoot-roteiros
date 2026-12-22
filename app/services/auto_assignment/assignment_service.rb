@@ -41,6 +41,7 @@ class AutoAssignment::AssignmentService
     # Skip stale backlog with no activity beyond the age threshold
     policy = inbox.assignment_policy
     scope = apply_age_exclusions(scope, age_exclusion_hours(policy))
+    scope = Psr::NewLeadRoutingPolicy.filter_new_leads(scope) if Psr::NewLeadRoutingPolicy.active?
     scope = apply_queue_exclusions(scope)
 
     # Apply conversation priority using assignment policy if available
@@ -80,6 +81,7 @@ class AutoAssignment::AssignmentService
   def find_available_agent(conversation = nil)
     agents = eligible_agents(conversation)
     return if agents.empty?
+    return Psr::NewLeadRoutingPolicy.preferred_agent(agents) if Psr::NewLeadRoutingPolicy.active?
 
     round_robin_selector.select_agent(agents)
   end

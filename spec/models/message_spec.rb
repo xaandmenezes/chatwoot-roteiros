@@ -486,6 +486,26 @@ RSpec.describe Message do
       expect(message.created_at).to eq message.conversation.last_activity_at
     end
 
+    it 'does not update conversation last_activity_at for activity messages' do
+      account = create(:account)
+      original_activity_at = 2.days.ago.change(usec: 0)
+      conversation = create(:conversation, account: account, last_activity_at: original_activity_at)
+
+      create(:message, account: account, conversation: conversation, message_type: :activity, content: 'Assigned to Cassia')
+
+      expect(conversation.reload.last_activity_at).to eq(original_activity_at)
+    end
+
+    it 'does not update conversation last_activity_at for private notes' do
+      account = create(:account)
+      original_activity_at = 2.days.ago.change(usec: 0)
+      conversation = create(:conversation, account: account, last_activity_at: original_activity_at)
+
+      create(:message, account: account, conversation: conversation, message_type: :outgoing, private: true, content: 'Internal note')
+
+      expect(conversation.reload.last_activity_at).to eq(original_activity_at)
+    end
+
     it 'updates contact last_activity_at when created' do
       expect { message.save! }.to(change { message.sender.last_activity_at })
     end

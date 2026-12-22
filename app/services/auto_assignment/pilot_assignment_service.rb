@@ -73,7 +73,10 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   end
 
   def find_available_agent(conversation)
-    sample_agent(eligible_agents(conversation))
+    agents = eligible_agents(conversation)
+    return Psr::NewLeadRoutingPolicy.preferred_agent(agents) if Psr::NewLeadRoutingPolicy.active?
+
+    sample_agent(agents)
   end
 
   def sample_agent(agents)
@@ -105,11 +108,12 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   def waiting_conversations
     after_cutoff = Conversation.arel_table[:created_at].gteq(self.class.start_at)
     groups = self.class.group_scope(inbox.account).unassigned.open.where(after_cutoff)
-    inbox.conversations.unassigned.open
-         .where(account_id: inbox.account_id, ai_assignee_type: nil)
-         .where(after_cutoff)
-         .without_dormant_umbler_imports
-         .where.not(id: groups.select(:id))
+    scope = inbox.conversations.unassigned.open
+                 .where(account_id: inbox.account_id, ai_assignee_type: nil)
+                 .where(after_cutoff)
+                 .without_dormant_umbler_imports
+                 .where.not(id: groups.select(:id))
+    Psr::NewLeadRoutingPolicy.active? ? Psr::NewLeadRoutingPolicy.filter_new_leads(scope) : scope
   end
 
   def waiting_order
