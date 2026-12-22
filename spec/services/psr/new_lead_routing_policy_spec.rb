@@ -41,6 +41,12 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
       expect(described_class.new_lead?(old_lead)).to be(false)
       expect(described_class.new_lead?(agent_answered)).to be(false)
     end
+
+    it 'treats a newly created conversation with zero messages yet as a new lead' do
+      just_created = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: Time.current)
+
+      expect(described_class.new_lead?(just_created)).to be(true)
+    end
   end
 
   describe 'AutoAssignment::AssignmentService integration' do
