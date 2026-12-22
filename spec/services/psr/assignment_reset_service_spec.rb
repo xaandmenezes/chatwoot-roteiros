@@ -19,9 +19,14 @@ RSpec.describe Psr::AssignmentResetService do
     create(:message, account: account, conversation: chat, message_type: :outgoing, sender: cassia, created_at: 1.day.ago)
     chat
   end
-  let!(:new_lead) do
+  let!(:new_lead_one) do
+    chat = create(:conversation, account: account, inbox: inbox, assignee: nil, team: nil, created_at: 2.hours.ago)
+    create(:message, account: account, conversation: chat, message_type: :incoming, content: 'Oi 1')
+    chat
+  end
+  let!(:new_lead_two) do
     chat = create(:conversation, account: account, inbox: inbox, assignee: nil, team: nil, created_at: 1.hour.ago)
-    create(:message, account: account, conversation: chat, message_type: :incoming, content: 'Oi')
+    create(:message, account: account, conversation: chat, message_type: :incoming, content: 'Oi 2')
     chat
   end
   let!(:legacy_chat) do
@@ -33,30 +38,32 @@ RSpec.describe Psr::AssignmentResetService do
   before do
     create(:inbox_member, inbox: inbox, user: cassia)
     create(:inbox_member, inbox: inbox, user: vendas)
+    create(:team_member, team: atendimento_team, user: cassia)
+    create(:team_member, team: atendimento_team, user: vendas)
   end
 
   it 'reports counts without mutating records in dry-run mode' do
-    dry_result = described_class.new(account_id: account.id, preferred_agent_email: cassia.email, apply: false).perform
+    dry_result = described_class.new(account_id: account.id, only_new_leads_email: cassia.email, apply: false).perform
 
     expect(dry_result).to include(
       apply: false,
       restored_to_last_responder: 1,
       kept_with_responder: 1,
-      assigned_to_preferred: 1,
+      distributed_new_leads: 2,
       unassigned_legacy: 1
     )
     expect(vendas_chat.reload.assignee).to eq(cassia)
   end
 
-  it 'recalculates last_activity_at, restores answered chats, routes new leads, and unassigns legacy chats when applied' do
-    apply_result = described_class.new(account_id: account.id, preferred_agent_email: cassia.email, apply: true).perform
+  it 'recalculates last_activity_at, restores answered chats, splits new leads across team, and unassigns legacy chats' do
+    apply_result = described_class.new(account_id: account.id, only_new_leads_email: cassia.email, apply: true).perform
 
     expect(apply_result[:apply]).to be(true)
     expect(vendas_chat.reload).to have_attributes(assignee: vendas, last_activity_at: real_time)
     expect(cassia_answered.reload.assignee).to eq(cassia)
-    expect(new_lead.reload).to have_attributes(assignee: cassia, team: atendimento_team)
+    expect([new_lead_one.reload.assignee, new_lead_two.reload.assignee]).to contain_exactly(cassia, vendas)
     expect(legacy_chat.reload.assignee).to be_nil
-    expect(inbox.reload.default_team_id).to eq(atendimento_team.id)
+    expect(account.account_users.find_by!(user: cassia).only_new_leads).to be(true)
     expect(policy.reload.exclude_older_than_hours).to eq(72)
   end
 end

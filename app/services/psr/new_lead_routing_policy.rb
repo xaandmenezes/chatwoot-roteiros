@@ -7,18 +7,6 @@ class Psr::NewLeadRoutingPolicy
   ].freeze
 
   class << self
-    def preferred_agent_email
-      ENV.fetch('PSR_NEW_LEADS_ONLY_AGENT_EMAIL', '').strip.downcase.presence
-    end
-
-    def preferred_agent_id
-      Integer(ENV.fetch('PSR_NEW_LEADS_ONLY_AGENT_ID', nil).to_s, 10, exception: false)
-    end
-
-    def active?
-      preferred_agent_email.present? || preferred_agent_id.present?
-    end
-
     def max_messages
       configured = Integer(ENV.fetch('PSR_NEW_LEAD_MAX_MESSAGES', nil).to_s, 10, exception: false)
       configured&.positive? ? configured : DEFAULT_MAX_MESSAGES
@@ -29,46 +17,48 @@ class Psr::NewLeadRoutingPolicy
       configured&.positive? ? configured : DEFAULT_MAX_AGE_DAYS
     end
 
-    def matches_preferred_agent?(user)
-      return false if user.blank?
-      return true if preferred_agent_id.present? && user.id == preferred_agent_id
+    def new_lead?(conversation, max_messages_limit: max_messages, max_age_days_limit: max_age_days)
+      return true if conversation.blank?
+      return false if conversation.created_at < max_age_days_limit.days.ago
 
-      preferred_agent_email.present? && user.email.to_s.strip.downcase == preferred_agent_email
+      real_messages_count = conversation.messages.reorder(nil).where(message_type: REAL_MESSAGE_TYPES, private: false).count
+      return false if real_messages_count >= max_messages_limit
+
+      !conversation.messages.reorder(nil).exists?(
+        message_type: Message.message_types[:outgoing],
+        private: false,
+        sender_type: 'User'
+      )
     end
 
-    def preferred_agent(candidates)
-      member = Array(candidates).find { |candidate| matches_preferred_agent?(extract_user(candidate)) }
-      extract_user(member)
+    def eligible_agents_for_conversation(candidates, conversation, account_id:)
+      candidate_list = Array(candidates)
+      return candidate_list if candidate_list.empty? || conversation.blank? || new_lead?(conversation)
+
+      exclude_only_new_leads_agents(candidate_list, account_id: account_id)
     end
 
-    def exclude_preferred_agent(candidates)
-      return Array(candidates) unless active?
+    def exclude_only_new_leads_agents(candidates, account_id:)
+      candidate_list = Array(candidates)
+      return candidate_list if candidate_list.empty?
 
-      Array(candidates).reject { |candidate| matches_preferred_agent?(extract_user(candidate)) }
+      restricted_ids = restricted_user_ids_for(account_id)
+      return candidate_list if restricted_ids.empty?
+
+      candidate_list.reject { |candidate| restricted_ids.include?(extract_user_id(candidate)) }
     end
 
-    def filter_new_leads(scope, max_messages_limit: max_messages, max_age_days_limit: max_age_days)
-      cutoff = max_age_days_limit.days.ago
-      scope
-        .where('conversations.created_at >= ?', cutoff)
-        .where(
-          'NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = conversations.id ' \
-          'AND m.message_type = ? AND m.private = FALSE AND m.sender_type = ?)',
-          Message.message_types[:outgoing], 'User'
-        )
-        .where(
-          '(SELECT COUNT(*) FROM messages m WHERE m.conversation_id = conversations.id ' \
-          'AND m.message_type IN (?) AND m.private = FALSE) < ?',
-          REAL_MESSAGE_TYPES, max_messages_limit
-        )
+    def restricted_user_ids_for(account_id)
+      AccountUser.where(account_id: account_id, only_new_leads: true).pluck(:user_id).to_set
     end
 
     private
 
-    def extract_user(candidate)
-      return candidate if candidate.is_a?(User)
+    def extract_user_id(candidate)
+      return candidate.id if candidate.is_a?(User)
+      return candidate.user_id if candidate.respond_to?(:user_id)
 
-      candidate.respond_to?(:user) ? candidate.user : nil
+      candidate.respond_to?(:user) ? candidate.user&.id : nil
     end
   end
 end

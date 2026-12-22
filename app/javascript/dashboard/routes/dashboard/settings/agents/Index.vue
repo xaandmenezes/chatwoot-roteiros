@@ -221,9 +221,17 @@ usePageCommands(() => [
               hide-offline-status
             />
             <div class="flex flex-col gap-1.5 items-start">
-              <span class="block text-heading-3 text-n-slate-12 capitalize">
-                {{ agent.name }}
-              </span>
+              <div class="flex items-center gap-2">
+                <span class="block text-heading-3 text-n-slate-12 capitalize">
+                  {{ agent.name }}
+                </span>
+                <span
+                  v-if="agent.only_new_leads"
+                  class="inline-flex items-center rounded-md bg-n-brand/10 px-2 py-0.5 text-xs font-medium text-n-blue-text"
+                >
+                  {{ $t('AGENT_MGMT.LIST.ONLY_NEW_LEADS_BADGE') }}
+                </span>
+              </div>
               <div class="flex items-center gap-2">
                 <span class="text-body-main text-n-slate-11">
                   {{ agent.email }}
@@ -316,6 +324,7 @@ usePageCommands(() => [
         :email="currentAgent.email"
         :availability="currentAgent.availability_status"
         :custom-role-id="currentAgent.custom_role_id"
+        :only-new-leads="Boolean(currentAgent.only_new_leads)"
         @close="hideEditPopup"
       />
     </woot-modal>
