@@ -69,6 +69,24 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
       expect([new_lead_one.reload.assignee, new_lead_two.reload.assignee]).to contain_exactly(cassia, vendas)
       expect(legacy.reload.assignee).to eq(vendas)
     end
+
+    it 'prioritizes new leads ahead of older backlog and skips outbound-only postsale chats' do
+      old_active = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 20.days.ago, last_activity_at: 1.hour.ago)
+      create(:message, account: account, conversation: old_active, message_type: :incoming, content: 'Voltei')
+
+      outbound_postsale = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 2.days.ago, last_activity_at: 2.days.ago)
+      create(:message, account: account, conversation: outbound_postsale, message_type: :outgoing, sender: admin_bridge, content: 'Avalie')
+
+      brand_new = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 5.minutes.ago, last_activity_at: 5.minutes.ago)
+      create(:message, account: account, conversation: brand_new, message_type: :incoming, content: 'Quero passeio')
+
+      assigned = AutoAssignment::AssignmentService.new(inbox: inbox).perform_bulk_assignment(limit: 1)
+
+      expect(assigned).to eq(1)
+      expect(brand_new.reload.assignee).to be_in([cassia, vendas])
+      expect(old_active.reload.assignee).to be_nil
+      expect(outbound_postsale.reload.assignee).to be_nil
+    end
   end
 
   describe '.exclude_only_new_leads_agents' do

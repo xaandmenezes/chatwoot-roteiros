@@ -37,20 +37,24 @@ class AutoAssignment::AssignmentService
 
   def unassigned_conversations(limit)
     scope = inbox.conversations.unassigned.open.without_dormant_umbler_imports
+    scope = Psr::NewLeadRoutingPolicy.exclude_outbound_only(scope)
 
     # Skip stale backlog with no activity beyond the age threshold
     policy = inbox.assignment_policy
     scope = apply_age_exclusions(scope, age_exclusion_hours(policy))
     scope = apply_queue_exclusions(scope)
-
-    # Apply conversation priority using assignment policy if available
-    scope = if policy&.longest_waiting?
-              scope.reorder(last_activity_at: :asc, created_at: :asc)
-            else
-              scope.reorder(created_at: :asc)
-            end
+    scope = apply_conversation_priority(scope, policy)
 
     scope.limit(limit)
+  end
+
+  def apply_conversation_priority(scope, policy)
+    base = Psr::NewLeadRoutingPolicy.prioritize_new_leads(scope.reorder(nil), account_id: inbox.account_id)
+    if policy&.longest_waiting?
+      base.order(last_activity_at: :asc, created_at: :asc)
+    else
+      base.order(created_at: :asc)
+    end
   end
 
   def apply_queue_exclusions(scope)
