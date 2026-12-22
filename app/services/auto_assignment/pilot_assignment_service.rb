@@ -73,7 +73,15 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
   end
 
   def find_available_agent(conversation)
-    sample_agent(eligible_agents(conversation))
+    agents = eligible_agents(conversation)
+    return nil if agents.blank?
+    return round_robin_selector.select_agent(agents) if use_round_robin_for_new_leads?
+
+    sample_agent(agents)
+  end
+
+  def use_round_robin_for_new_leads?
+    Psr::NewLeadRoutingPolicy.restricted_user_ids_for(inbox.account_id).any?
   end
 
   def sample_agent(agents)
@@ -95,11 +103,25 @@ class AutoAssignment::PilotAssignmentService < AutoAssignment::AssignmentService
     agent_ids = eligible_agents.map(&:user_id)
     return Conversation.none if agent_ids.empty?
 
-    scope = apply_queue_exclusions(waiting_conversations)
+    scoped = scope_by_eligible_teams(apply_pilot_filters(waiting_conversations), agent_ids)
+    order_pilot_queue(scoped).limit(limit)
+  end
+
+  def apply_pilot_filters(scope)
+    filtered = Psr::NewLeadRoutingPolicy.exclude_outbound_only(apply_queue_exclusions(scope))
+    policy_hours = inbox.assignment_policy&.exclude_older_than_hours
+    policy_hours.present? ? apply_age_exclusions(filtered, policy_hours) : filtered
+  end
+
+  def scope_by_eligible_teams(scope, agent_ids)
     teams = inbox.account.teams.where(allow_auto_assign: true, id: TeamMember.where(user_id: agent_ids).select(:team_id))
     scoped = scope.where(team_id: teams.select(:id))
-    scoped = scoped.or(scope.where(team_id: nil)) unless inbox.restrict_visibility_by_team?
-    scoped.reorder(waiting_order, :id).limit(limit)
+    inbox.restrict_visibility_by_team? ? scoped : scoped.or(scope.where(team_id: nil))
+  end
+
+  def order_pilot_queue(scope)
+    Psr::NewLeadRoutingPolicy.prioritize_new_leads(scope.reorder(nil), account_id: inbox.account_id)
+                             .order(waiting_order, :id)
   end
 
   def waiting_conversations
