@@ -88,10 +88,16 @@ const hasCommandBarV2 = computed(
   () => uiSettings.value.command_bar_v2 === true
 );
 
-const hasAdvancedAssignment = computed(() => {
-  return isFeatureEnabledonAccount.value(
-    accountId.value,
-    FEATURE_FLAGS.ADVANCED_ASSIGNMENT
+const hasAssignmentPolicy = computed(() => {
+  return (
+    isFeatureEnabledonAccount.value(
+      accountId.value,
+      FEATURE_FLAGS.ASSIGNMENT_V2
+    ) ||
+    isFeatureEnabledonAccount.value(
+      accountId.value,
+      FEATURE_FLAGS.ADVANCED_ASSIGNMENT
+    )
   );
 });
 
@@ -945,7 +951,7 @@ const menuItems = computed(() => {
           ],
           to: accountScopedRoute('settings_teams_list'),
         },
-        ...(hasAdvancedAssignment.value
+        ...(hasAssignmentPolicy.value
           ? [
               {
                 name: 'Settings Agent Assignment',
