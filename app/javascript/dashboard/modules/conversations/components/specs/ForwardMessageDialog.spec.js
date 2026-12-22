@@ -221,6 +221,43 @@ describe('ForwardMessageDialog', () => {
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
+  it('shows an unknown receipt without closing when a single forward has uncertain acceptance', async () => {
+    api.post.mockResolvedValueOnce({
+      status: 202,
+      data: { contact_id: 32, accepted: null },
+    });
+    await search('Ana');
+    await select(0);
+    confirm();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain(
+      'Aceite não confirmado. Confira a conversa de destino antes de enviar novamente'
+    );
+    expect(wrapper.text()).not.toContain('Mensagem na fila de envio.');
+    expect(wrapper.emitted('close')).toBeUndefined();
+    expect(
+      wrapper.getComponent({ name: 'Dialog' }).props('showConfirmButton')
+    ).toBe(false);
+  });
+
+  it('marks a null batch acceptance as unknown', async () => {
+    wrapper.unmount();
+    mountDialog({ messageIds: [11, 12] });
+    api.post.mockResolvedValueOnce({
+      data: { results: [{ contact_id: 32, accepted: null }] },
+    });
+    await search('Ana');
+    await select(0);
+    confirm();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain(
+      'Aceite não confirmado. Confira a conversa de destino antes de enviar novamente'
+    );
+    expect(wrapper.html()).toContain('text-n-slate-11');
+  });
+
   it('marks missing or malformed acceptance as unknown and zero separately', async () => {
     wrapper.unmount();
     mountDialog({ messageIds: [11, 12] });

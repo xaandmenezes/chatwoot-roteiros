@@ -37,7 +37,9 @@ class Messages::ForwardService
 
   def copy_message(message)
     payload = { content: message.content, attachments: message.attachments.map { |attachment| attachment.file.blob } }
-    copy = Messages::MessageBuilder.new(@user, @destination, payload, api_token_request: false).perform
+    copy = Messages::MessageBuilder.new(
+      @user, @destination, payload, api_token_request: false, blob_reuse_actor: @user
+    ).perform
     raise ActiveRecord::RecordInvalid, message unless copy&.persisted?
   end
 end

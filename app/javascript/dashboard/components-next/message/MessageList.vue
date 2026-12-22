@@ -10,6 +10,7 @@ import { useCamelCase } from 'dashboard/composables/useTransformKeys';
 import { useMapGetter } from 'dashboard/composables/store.js';
 import MessageApi from 'dashboard/api/inbox/message.js';
 import { useAudioTranscriptions } from 'dashboard/composables/useAudioTranscriptions';
+import { isForwardableMessage } from './helpers/forwardEligibility';
 
 /**
  * Props definition for the component
@@ -61,6 +62,7 @@ const allMessages = computed(() => {
 });
 
 const currentChat = useMapGetter('getSelectedChat');
+const inboxGetter = useMapGetter('inboxes/getInbox');
 const MAX_MESSAGES = 30;
 const selectedIds = ref([]);
 const showForward = ref(false);
@@ -86,15 +88,17 @@ function toggleSelection(id) {
 watch(() => currentChat.value?.id, clearSelection);
 watch(allMessages, messages => {
   if (!selecting.value) return;
-  const available = messages.filter(
-    message =>
-      !message.private &&
-      !message.contentAttributes?.deleted &&
-      message.status !== 'failed'
+  const availableIds = new Set(
+    messages
+      .filter(message =>
+        isForwardableMessage(
+          message,
+          inboxGetter.value(message.inboxId ?? message.inbox_id) || {}
+        )
+      )
+      .map(message => message.id)
   );
-  selectedIds.value = selectedIds.value.filter(id =>
-    available.some(message => message.id === id)
-  );
+  selectedIds.value = selectedIds.value.filter(id => availableIds.has(id));
 });
 const getConversationMetadata = useMapGetter(
   'conversationMetadata/getConversationMetadata'

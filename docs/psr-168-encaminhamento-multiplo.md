@@ -24,17 +24,22 @@ O encaminhamento cria novas mensagens de saída no destino, sem reutilizar metad
   - para destinos novos, exige permissão de visualização da caixa e de busca de contatos, além de vínculo Ryze válido;
   - responde `{ results: [{ contact_id, accepted }] }` por contato, isolando cada destino em um savepoint (`requires_new: true`);
   - erros esperados de um destino (`RecordInvalid`, `RecordNotFound`, `NotAuthorizedError`) retornam `accepted: 0` sem derrubar os demais;
+  - falhas inesperadas (inclusive pós-commit, como `ActiveJob::EnqueueError`) retornam `accepted: null` apenas para o destino afetado, sem derrubar os recibos anteriores nem expor dados do contato em log;
+  - no fluxo individual, erros esperados preservam `422`/`404`/`401`; falha inesperada responde `202 { contact_id, accepted: null }` para sinalizar aceite incerto;
   - validação estrutural inválida retorna `422` antes de gravar.
 - `Messages::ForwardService`:
   - carrega as mensagens do próprio `@source.messages` com `id in ids`, ordenadas por `created_at, id` e com `lock`;
   - rejeita o lote inteiro para aquele destino se alguma mensagem sumiu ou deixou de ser elegível;
   - pré-carrega anexos e valida tipos `image`, `audio`, `video`, `file`;
+  - propaga o agente como `blob_reuse_actor` ao `Messages::MessageBuilder`/`Attachment`, permitindo reutilizar anexo restrito somente quando o ator tem acesso à origem e ao destino, mesmo sem `Current.user`;
   - cria uma nova mensagem por item via `Messages::MessageBuilder`, validando `persisted?`.
-- `Conversations::ForwardTargets`:
+- `Conversations::ForwardBinding` e `Conversations::ForwardTargets`:
+  - `ForwardBinding.valid?` valida coerência de contato, vínculo, caixa e conta; grupos passam por `Ryze::GroupConversations.group?`; destinos diretos Ryze exigem `whatsapp_jid` canônico válido (`@s.whatsapp.net` ou `@lid`) e identificadores legados coerentes (dígitos, variante BR, JID ou opacos), rejeitando `whatsapp_jid` ausente/UUID/malformado/divergente ou identificadores conflitantes; caixas API genéricas continuam aceitas sem configuração Ryze;
   - busca conversas existentes na conta, na mesma caixa de origem, excluindo o próprio contato e aplicando `Conversations::PermissionFilterService`;
-  - aceita destinos já vinculados à Ryze (contato individual `@s.whatsapp.net` com `ContactInbox.source_id == Contact.identifier`, ou grupo `@g.us` com o recurso de grupos habilitado);
-  - também oferece vínculos ainda sem conversa quando os recursos de primeira conversa estão habilitados (`RYZE_DIRECT_INBOX_ENABLED`, `RYZE_GROUPS_INBOX_ENABLED`, `RYZE_INBOX_ID`), criando a conversa sob lock do vínculo;
-  - aplica redação de nome/telefone conforme visibilidade de PII.
+  - página em lotes keyset de 15 (`last_activity_at desc, id desc`) e filtra elegibilidade/deduplicação/PII antes de coletar, até 15 destinos únicos elegíveis ou esgotar os candidatos; o mesmo vale para vínculos novos (`id asc`), sem aplicar `limit(15)` antes dos filtros;
+  - oferece vínculos ainda sem conversa quando os recursos de primeira conversa estão habilitados (`RYZE_DIRECT_INBOX_ENABLED`, `RYZE_GROUPS_INBOX_ENABLED`, `RYZE_INBOX_ID`), criando a conversa sob lock do vínculo e passando `trusted_whatsapp_jid` ao `ConversationBuilder` para preservar o JID após a sanitização e recusar conflito de JID na caixa;
+  - na primeira conversa direta Ryze, o JID preservado mantém `Ryze::OutboundDelivery.configured_pilot?` e a mensagem encaminhada nasce com entrega Ryze `queued`;
+  - aplica redação de nome/telefone conforme visibilidade de PII; com `hide_contact_phone`, consultas semelhantes a telefone/JID retornam vazio, a busca SQL considera nome bruto ou o rótulo `Contato #<id>` e o nome final é revalidado em Ruby antes de responder; busca pelo rótulo funciona sem diferenciar maiúsculas/minúsculas.
 - O fluxo individual usa o mesmo serviço e as mesmas regras, preservando o endpoint e o comportamento existentes.
 
 ## Interface
@@ -42,6 +47,7 @@ O encaminhamento cria novas mensagens de saída no destino, sem reutilizar metad
 - `MessageList.vue`:
   - ativa o modo de seleção a partir da ação **Selecionar mensagens** no menu de contexto de mensagens elegíveis;
   - exibe checkbox por mensagem, contador `n/30`, barra sticky de ações e atalho `Esc` para limpar a seleção;
+  - usa o mesmo helper `forwardEligibility.js` de `Message.vue` para decidir elegibilidade e, no watcher das mensagens, remove da seleção itens que deixaram de ser encaminháveis (nota privada, apagada, falha/processando, entrega Ryze pendente, conteúdo não textual, anexo incompatível, texto vazio ou caixa não API);
   - limita a seleção a 30 mensagens e limpa a seleção ao trocar de conversa ou quando a mensagem deixa de existir;
   - abre o diálogo de encaminhamento para o lote selecionado.
 - `ForwardMessageDialog.vue`:
@@ -49,21 +55,33 @@ O encaminhamento cria novas mensagens de saída no destino, sem reutilizar metad
   - permite misturar contatos e grupos com até 5 chips removíveis, desabilitando novos destinos ao atingir o limite;
   - mostra o resumo antes de confirmar e mantém a seleção em caso de erro para nova tentativa;
   - usa o endpoint individual quando há exatamente 1 mensagem e 1 destino; caso contrário usa o lote;
+  - no fluxo individual, trata `202 { accepted: null }` como recibo desconhecido sem fechar como sucesso;
   - exibe recibo por destino com estados teal (completo), amber (parcial), ruby (zero) e cinza (desconhecido), sempre com o aviso **“Aceite para envio não confirma a entrega.”**;
-  - respostas ausentes, duplicadas ou fora do intervalo esperado são tratadas como `undefined`/desconhecidas, sem confundir com sucesso.
+  - respostas ausentes, duplicadas ou fora do intervalo esperado são tratadas como `undefined`/desconhecidas, sem confundir com sucesso; os textos de desconhecido/erro orientam conferir o destino e alertam que tentar novamente pode duplicar mensagens.
 - `Message.vue`, `MessageContextMenu.vue` e `api/inbox/message.js` foram ajustados para a seleção, acessibilidade dos checkboxes e envio do lote.
 - Inspiração visual adaptada do catálogo OpenSourceUI (licença MIT), nos padrões `Users Select Table`, `Combobox Field Input`, `Search Input` e `Checkbox Field Input`, usando tokens Tailwind e o tema claro/escuro do Chatwoot.
 - Traduções atualizadas em `en` e `pt_BR`.
+
+## Correções da revisão do PR #241
+
+Os seis achados da revisão foram corrigidos com regressões dedicadas:
+
+1. **Validação de vínculo Ryze:** extraída para `Conversations::ForwardBinding`, valida grupo/direto conforme o contrato, rejeita `whatsapp_jid` ausente/UUID/malformado/divergente e identificadores incoerentes, e preserva caixas API genéricas. Coberto por casos de legado (UUID/vazio/dígitos/variante BR/LID), JIDs inválidos/divergentes e vínculo genérico.
+2. **Paginação antes da deduplicação/elegibilidade:** busca e vínculos novos usam lotes keyset de 15 até completar 15 destinos únicos elegíveis; testes cobrem mais de 15 duplicados, inválidos e vínculos inalcançáveis, além do teto de 15.
+3. **Falha inesperada pós-commit:** lote mantém HTTP 200, preserva recibos anteriores e marca apenas o destino afetado como `accepted: null`; endpoint individual responde `202` com `accepted: null`; logs contêm apenas IDs internos e classe do erro, sem PII; UI mostra recibo desconhecido e alerta sobre risco de duplicação ao repetir. Testado com `ActiveJob::EnqueueError` em lote e no fluxo individual.
+4. **Busca de nome redigido:** com `hide_contact_phone`, busca por `Contato #<id>` (maiúsculas ou minúsculas) retorna o rótulo sem expor nome/telefone; consultas com fragmentos de telefone retornam vazias e a resposta não contém os dados ocultos. Coberto por spec com equipe restritiva.
+5. **Primeira conversa Ryze via `start!`:** `ConversationBuilder` aplica `trusted_whatsapp_jid` após sanitizar metadados, valida JID direto/grupo e conflito; `ForwardTargets#start!` exige JID canônico e recusa conflito na caixa. Specs cobrem JID preservado, conflito, grupo e entrega Ryze `queued` na primeira conversa.
+6. **Elegibilidade única e anexos restritos:** `forwardEligibility.js` unifica `Message.vue` e o watcher de `MessageList.vue`, removendo seleções que se tornam inválidas (testes de transição para privada/apagada/falha/progresso/pendente/não textual/anexo incompatível/texto vazio/caixa não API). `ForwardService` propaga `blob_reuse_actor` até `Attachment::RestrictedDelivery`, com specs de reuso permitido sem `Current.user` e negado quando a origem não é acessível ao ator.
 
 ## Validação local
 
 Executada em ambiente isolado com Ruby 3.4.13, PostgreSQL 16/pgvector e Redis locais, sem acesso externo de envio:
 
-- **RSpec:** `21 examples, 0 failures` no spec de encaminhamento.
-- **RuboCop:** `5 files inspected, no offenses detected`.
-- **Vitest:** `3` arquivos, `57` testes passando (`ForwardMessageDialog`, `MessageList`, API de mensagens).
-- **ESLint:** `0` erros; `1` warning preexistente (`errorKey` dinâmico em `Message.vue:465`).
-- **Vite build:** concluído com sucesso (`5392 modules transformed`, `built in 1m 57s`).
+- **RSpec:** `63 examples, 0 failures` em 4 arquivos (`message_forwards_controller_spec`, `conversation_builder_spec`, `forward_service_spec`, `psr_attachment_reuse_spec`).
+- **RuboCop:** `10 files inspected, no offenses detected`.
+- **Vitest:** `4` arquivos, `82` testes passando (`forwardEligibility`, `ForwardMessageDialog`, `MessageList` e API de mensagens).
+- **ESLint:** `0` erros; `1` warning preexistente (`errorKey` dinâmico em `Message.vue:469`).
+- **Vite build:** concluído com sucesso (`built in 1m 58s`).
 - **Formatação:** `git diff --check` limpo.
 - **Validação visual:** conferida por capturas de um mock estático com dados fictícios e CSS compilado do tema, incluindo estados claro/escuro, seleção, diálogo e recibo. Não foi capturada a aplicação em execução nem houve envio real.
 

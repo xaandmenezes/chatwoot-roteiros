@@ -457,11 +457,11 @@
         "REMOVE": "Remover {name}",
         "RECEIPT": "Aceite para envio não confirma a entrega.",
         "RESULT": "{count}/{total} aceitas para envio",
-        "UNKNOWN": "Aceite não confirmado. Confira esta conversa antes de tentar novamente.",
+        "UNKNOWN": "Aceite não confirmado. Confira a conversa de destino antes de enviar novamente; uma nova tentativa pode duplicar mensagens.",
         "CLOSE": "Fechar",
         "CONFIRM": "Encaminhar",
         "SUCCESS": "Mensagem na fila de envio.",
-        "ERROR": "Não foi possível confirmar o encaminhamento. Confira a conversa de destino antes de tentar novamente."
+        "ERROR": "Não foi possível confirmar o encaminhamento. Confira a conversa de destino antes de enviar novamente; uma nova tentativa pode duplicar mensagens."
       },
       "SAVE_STICKER": "Salvar nas figurinhas",
       "DELETE": "Excluir",

@@ -19,6 +19,11 @@ class Api::V1::Accounts::Conversations::MessageForwardsController < Api::V1::Acc
     head :created
   rescue ActiveRecord::RecordInvalid
     head :unprocessable_entity
+  rescue ActiveRecord::RecordNotFound, Pundit::NotAuthorizedError
+    raise
+  rescue StandardError => e
+    log_forward_failure(target, e)
+    render json: { contact_id: target[:contact_id], accepted: nil }, status: :accepted
   end
 
   def batch
@@ -58,6 +63,16 @@ class Api::V1::Accounts::Conversations::MessageForwardsController < Api::V1::Acc
     { contact_id: recipient[:contact_id], accepted: ids.length }
   rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound, Pundit::NotAuthorizedError
     { contact_id: recipient[:contact_id], accepted: 0 }
+  rescue StandardError => e
+    log_forward_failure(recipient, e)
+    { contact_id: recipient[:contact_id], accepted: nil }
+  end
+
+  def log_forward_failure(target, error)
+    Rails.logger.error(
+      "Message forward failed source_message_id=#{@source&.id} source_conversation_id=#{@conversation&.id} " \
+      "destination_contact_id=#{target&.dig(:contact_id)} error=#{error.class.name}"
+    )
   end
 
   def forward_to(target, ids)
@@ -106,6 +121,6 @@ class Api::V1::Accounts::Conversations::MessageForwardsController < Api::V1::Acc
 
   def available_destination?(destination)
     destination.contact_id != @conversation.contact_id && !destination.contact.blocked? &&
-      destination.can_reply? && Conversations::ForwardTargets.valid_binding?(destination)
+      destination.can_reply? && Conversations::ForwardBinding.valid?(destination)
   end
 end

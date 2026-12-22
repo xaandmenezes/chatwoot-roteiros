@@ -468,6 +468,77 @@ describe('conversation messages', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['private', { private: true }],
+    ['deleted', { content_attributes: { deleted: true } }],
+    ['failed', { status: 'failed' }],
+    ['progress', { status: 'progress' }],
+    ['pending Ryze delivery', { ryze_delivery_pending: true }],
+    ['non-text content', { content_type: 'sticker' }],
+    [
+      'with an unsupported attachment',
+      { attachments: [{ id: 1, file_type: 'location' }] },
+    ],
+    ['with empty text', { content: '   ', attachments: [] }],
+  ])(
+    'removes the selection when a selected message becomes %s',
+    async (_, changes) => {
+      const valid = {
+        id: 150,
+        status: 'sent',
+        message_type: 1,
+        content: 'Selecionável',
+        content_attributes: {},
+        conversation_id: CONVERSATION_ID,
+        created_at: NOW,
+        attachments: [],
+      };
+      const wrapper = mountConversation(valid, {}, { messages: [valid] });
+      wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+      await nextTick();
+      expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1);
+
+      await wrapper.setProps({ messages: [{ ...valid, ...changes }] });
+      await nextTick();
+
+      expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+      expect(wrapper.text()).not.toContain('mensagens selecionadas');
+      wrapper.unmount();
+    }
+  );
+
+  it('removes the selection when the message inbox stops being an API inbox', async () => {
+    const valid = {
+      id: 151,
+      status: 'sent',
+      message_type: 1,
+      content: 'Selecionável',
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      attachments: [],
+    };
+    const inboxById = id => ({
+      channel_type: id === 3 ? 'Channel::WebWidget' : 'Channel::Api',
+    });
+    const wrapper = mountConversation(
+      valid,
+      {},
+      { messages: [valid] },
+      { 'inboxes/getInbox': () => inboxById }
+    );
+    wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1);
+
+    await wrapper.setProps({ messages: [{ ...valid, inbox_id: 3 }] });
+    await nextTick();
+
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('mensagens selecionadas');
+    wrapper.unmount();
+  });
+
   it('keeps the delete menu available on pilot messages after editing expires', async () => {
     const message = {
       id: 101,

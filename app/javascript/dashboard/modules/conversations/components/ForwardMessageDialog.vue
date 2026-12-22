@@ -107,14 +107,39 @@ async function forward() {
   feedback.value = '';
   try {
     if (ids.value.length === 1 && selected.value.length === 1) {
-      await MessageApi.forward(
+      const response = await MessageApi.forward(
         props.conversationId,
         props.messageId,
         selected.value[0]
       );
-      useAlert(t('CONVERSATION.CONTEXT_MENU.FORWARD.SUCCESS'));
-      emit('complete');
-      dialog.value?.close();
+      const payload = response?.data;
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        Object.hasOwn(payload, 'accepted')
+      ) {
+        const valid =
+          Number.isInteger(payload.accepted) &&
+          payload.accepted >= 0 &&
+          payload.accepted <= 1;
+        if (!valid || payload.accepted === 0) {
+          results.value = [
+            {
+              target: selected.value[0],
+              accepted: valid ? payload.accepted : undefined,
+            },
+          ];
+          nextTick(() => resultList.value?.focus());
+        } else {
+          useAlert(t('CONVERSATION.CONTEXT_MENU.FORWARD.SUCCESS'));
+          emit('complete');
+          dialog.value?.close();
+        }
+      } else {
+        useAlert(t('CONVERSATION.CONTEXT_MENU.FORWARD.SUCCESS'));
+        emit('complete');
+        dialog.value?.close();
+      }
     } else {
       const { data } = await MessageApi.forwardBatch(
         props.conversationId,

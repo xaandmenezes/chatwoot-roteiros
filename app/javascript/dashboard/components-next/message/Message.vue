@@ -11,7 +11,7 @@ import { useRoute } from 'vue-router';
 import { LocalStorage } from 'shared/helpers/localStorage';
 import { ACCOUNT_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
-import { getInboxIconByType, INBOX_TYPES } from 'dashboard/helper/inbox';
+import { getInboxIconByType } from 'dashboard/helper/inbox';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import {
   MESSAGE_TYPES,
@@ -58,6 +58,10 @@ import {
   isStickerMessage,
   RYZE_STICKER_ERROR_KEYS,
 } from './helpers/sticker';
+import {
+  getMessageDeliveryStatus,
+  isForwardableMessage,
+} from './helpers/forwardEligibility';
 
 /**
  * @typedef {Object} Attachment
@@ -485,19 +489,14 @@ const payloadForContextMenu = computed(() => {
   };
 });
 
-const deliveryStatus = computed(() => {
-  const state = props.additionalAttributes?.ryzeOutboundDelivery?.state;
-  const isWaiting =
-    props.ryzeDeliveryPending || ['queued', 'sending'].includes(state);
-  return isWaiting ? MESSAGE_STATUS.PROGRESS : props.status;
-});
+const deliveryStatus = computed(() =>
+  getMessageDeliveryStatus({
+    status: props.status,
+    ryzeDeliveryPending: props.ryzeDeliveryPending,
+    additionalAttributes: props.additionalAttributes,
+  })
+);
 
-const forwardableFileTypes = [
-  ATTACHMENT_TYPES.IMAGE,
-  ATTACHMENT_TYPES.AUDIO,
-  ATTACHMENT_TYPES.VIDEO,
-  ATTACHMENT_TYPES.FILE,
-];
 const contextMenuEnabledOptions = computed(() => {
   const hasText = !!props.content;
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
@@ -513,22 +512,21 @@ const contextMenuEnabledOptions = computed(() => {
 
   return {
     ryzeDeleteScopes: props.ryzeDeleteScopes,
-    forward:
-      Number.isInteger(props.id) &&
-      props.id > 0 &&
-      (inbox.value.channel_type ?? inbox.value.channelType) ===
-        INBOX_TYPES.API &&
-      (isOutgoing || props.messageType === MESSAGE_TYPES.INCOMING) &&
-      props.contentType === CONTENT_TYPES.TEXT &&
-      !props.private &&
-      !isMessageDeleted.value &&
-      !isFailedOrProcessing &&
-      deliveryStatus.value !== MESSAGE_STATUS.PROGRESS &&
-      (hasAttachments
-        ? props.attachments.every(file =>
-            forwardableFileTypes.includes(file.fileType)
-          )
-        : !!props.content?.trim()),
+    forward: isForwardableMessage(
+      {
+        id: props.id,
+        messageType: props.messageType,
+        status: props.status,
+        contentType: props.contentType,
+        content: props.content,
+        attachments: props.attachments,
+        private: props.private,
+        contentAttributes: props.contentAttributes,
+        additionalAttributes: props.additionalAttributes,
+        ryzeDeliveryPending: props.ryzeDeliveryPending,
+      },
+      inbox.value
+    ),
     copy: hasText,
     edit:
       props.canEditContent &&

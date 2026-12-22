@@ -485,11 +485,11 @@
         "REMOVE": "Remove {name}",
         "RECEIPT": "Accepted for sending is not confirmation of delivery.",
         "RESULT": "{count}/{total} accepted for sending",
-        "UNKNOWN": "Acceptance could not be confirmed. Check this conversation before retrying.",
+        "UNKNOWN": "Acceptance could not be confirmed. Check the destination conversation before sending again; retrying may duplicate messages.",
         "CLOSE": "Close",
         "CONFIRM": "Forward",
         "SUCCESS": "Message queued for delivery.",
-        "ERROR": "Could not confirm forwarding. Check the destination conversation before trying again."
+        "ERROR": "Could not confirm forwarding. Check the destination conversation before sending again; retrying may duplicate messages."
       },
       "SAVE_STICKER": "Save to sticker library",
       "DELETE": "Delete",

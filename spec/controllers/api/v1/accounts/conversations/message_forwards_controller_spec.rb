@@ -108,7 +108,7 @@ RSpec.describe 'Message forwarding', type: :request do
       failing_builder = instance_double(Messages::MessageBuilder)
       allow(Messages::MessageBuilder).to receive(:new).and_call_original
       allow(Messages::MessageBuilder).to receive(:new)
-        .with(agent, destination, hash_including(content: 'Olá!'), api_token_request: false)
+        .with(agent, destination, hash_including(content: 'Olá!'), api_token_request: false, blob_reuse_actor: agent)
         .and_return(failing_builder)
       allow(failing_builder).to receive(:perform).and_raise(ActiveRecord::RecordInvalid.new(message))
 
@@ -133,6 +133,65 @@ RSpec.describe 'Message forwarding', type: :request do
       expected = { 'id' => duplicate.display_id, 'contact_id' => contact.id, 'name' => 'Destino', 'group' => false }
       expect(response.parsed_body).to eq([expected])
     end
+
+    it 'finds an eligible destination after more than 15 duplicate candidates' do
+      duplicate_contact = create(:contact, account: account, name: 'Destino repetido')
+      duplicate_binding = create(:contact_inbox, contact: duplicate_contact, inbox: inbox)
+      16.times do |index|
+        create(:conversation, account: account, inbox: inbox, contact: duplicate_contact, contact_inbox: duplicate_binding,
+                              assignee: agent, last_activity_at: Time.current - index.seconds)
+      end
+      final_contact = create(:contact, account: account, name: 'Destino final')
+      final_binding = create(:contact_inbox, contact: final_contact, inbox: inbox)
+      create(:conversation, account: account, inbox: inbox, contact: final_contact, contact_inbox: final_binding,
+                            assignee: agent, last_activity_at: 1.day.ago)
+
+      get "#{path}/forward_targets", params: { q: 'Destino' }, headers: headers
+
+      expect(response.parsed_body.map { |row| row['name'] }).to include('Destino final')
+    end
+
+    it 'caps search results at 15 unique eligible contacts' do
+      17.times do |index|
+        limit_contact = create(:contact, account: account, name: "Limite busca #{index}")
+        create(:conversation, account: account, inbox: inbox, contact: limit_contact, assignee: agent,
+                              last_activity_at: Time.current - index.seconds)
+      end
+
+      get "#{path}/forward_targets", params: { q: 'Limite busca' }, headers: headers
+
+      expect(response.parsed_body.length).to eq(15)
+    end
+
+    it 'reports unknown acceptance when a post-commit enqueue fails for one destination and keeps earlier receipts' do
+      second_contact = create(:contact, account: account, name: 'Destino B', phone_number: '+5511988887777')
+      second = create(:conversation, account: account, inbox: inbox, contact: second_contact, assignee: agent)
+      second_target = { conversation_display_id: second.display_id, contact_id: second_contact.id }
+      message
+      calls = 0
+      allow(SendReplyJob).to receive(:perform_later) do
+        calls += 1
+        raise ActiveJob::EnqueueError, 'queue down +55 11 98888-7777 Segredo do cliente' if calls == 2
+
+        true
+      end
+      logs = []
+      allow(Rails.logger).to receive(:error) { |entry = nil, &block| logs << (entry || block&.call) }
+
+      send_batch([message.id], [target, second_target])
+
+      expect(response).to have_http_status(:ok)
+      expected = [
+        { 'contact_id' => contact.id, 'accepted' => 1 },
+        { 'contact_id' => second_contact.id, 'accepted' => nil }
+      ]
+      expect(response.parsed_body['results']).to eq(expected)
+      expect(destination.messages.outgoing.count).to eq(1)
+      expect(response.body).not_to include('Destino B', '98888', 'Segredo do cliente')
+      log = logs.find { |entry| entry.to_s.include?('Message forward failed') }
+      expect(log).to include('error=ActiveJob::EnqueueError', "destination_contact_id=#{second_contact.id}")
+      expect(log).not_to include('Destino B', '98888', 'Segredo do cliente')
+    end
   end
 
   it 'sends a fresh outgoing message without copying source metadata or accepting arbitrary content' do
@@ -142,6 +201,67 @@ RSpec.describe 'Message forwarding', type: :request do
     copy = destination.messages.outgoing.sole
     expect(copy).to have_attributes(content: 'Olá!', sender: agent, private: false, source_id: nil)
     expect(copy.content_attributes).not_to include('translations', 'in_reply_to', 'forwarded_message_id')
+  end
+
+  it 'keeps generic API bindings eligible without Ryze metadata' do
+    contact.update!(identifier: 'legacy-uuid')
+    destination.contact_inbox.update!(source_id: 'other-id')
+    destination.update!(additional_attributes: { 'whatsapp_jid' => 'legacy-uuid' })
+
+    get "#{path}/forward_targets", params: { q: 'Destino' }, headers: headers
+    expected = [
+      { 'id' => destination.display_id, 'contact_id' => contact.id, 'name' => 'Destino', 'group' => false }
+    ]
+    expect(response.parsed_body).to eq(expected)
+
+    post "#{path}/forward", params: target, headers: headers, as: :json
+    expect(response).to have_http_status(:created)
+    expect(destination.messages.outgoing.sole.content).to eq(message.content)
+  end
+
+  it 'returns unknown acceptance instead of 500 when a single forward fails after commit' do
+    message
+    destination
+    allow(SendReplyJob).to receive(:perform_later).and_raise(
+      ActiveJob::EnqueueError, 'down +55 11 99999-1234 Segredo do cliente'
+    )
+    logs = []
+    allow(Rails.logger).to receive(:error) { |entry = nil, &block| logs << (entry || block&.call) }
+
+    post "#{path}/forward", params: target, headers: headers, as: :json
+
+    expect(response).to have_http_status(:accepted)
+    expect(response.parsed_body).to eq('contact_id' => contact.id, 'accepted' => nil)
+    expect(destination.messages.outgoing.count).to eq(1)
+    expect(response.body).not_to include('Destino', '99999', 'Segredo do cliente')
+    log = logs.find { |entry| entry.to_s.include?('Message forward failed') }
+    expect(log).to include('error=ActiveJob::EnqueueError')
+    expect(log).not_to include('Destino', '99999', 'Segredo do cliente')
+  end
+
+  it 'searches redacted Contato labels without exposing hidden phone data' do
+    team = create(:team, account: account, hide_contact_phone: true)
+    create(:team_member, team: team, user: agent)
+    hidden_contact = create(:contact, account: account, name: '+55 11 99999-1234', phone_number: '+5511999991234')
+    hidden_binding = create(:contact_inbox, contact: hidden_contact, inbox: inbox)
+    hidden_conversation = create(:conversation, account: account, inbox: inbox, contact: hidden_contact,
+                                                contact_inbox: hidden_binding, assignee: agent)
+    label = "Contato ##{hidden_contact.id}"
+
+    expected = [
+      { 'id' => hidden_conversation.display_id, 'contact_id' => hidden_contact.id, 'name' => label, 'group' => false }
+    ]
+    [label, label.downcase].each do |query|
+      get "#{path}/forward_targets", params: { q: query }, headers: headers
+      expect(response.parsed_body).to eq(expected)
+    end
+
+    ['99999', '5511999991234', '+55 11 99999-1234'].each do |query|
+      get "#{path}/forward_targets", params: { q: query }, headers: headers
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([])
+      expect(response.body).not_to include('99999', '999991234', '99999-1234')
+    end
   end
 
   context 'with a WhatsApp group' do
@@ -175,6 +295,17 @@ RSpec.describe 'Message forwarding', type: :request do
       contact.update!(blocked: true)
       post "#{path}/forward", params: target, headers: headers, as: :json
 
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(destination.messages.outgoing).to be_empty
+    end
+
+    it 'rejects a group with divergent identifiers' do
+      contact.update!(identifier: '987654321@g.us')
+
+      get "#{path}/forward_targets", params: { q: 'dest' }, headers: headers
+      expect(response.parsed_body).to eq([])
+
+      post "#{path}/forward", params: target, headers: headers, as: :json
       expect(response).to have_http_status(:unprocessable_entity)
       expect(destination.messages.outgoing).to be_empty
     end
@@ -220,6 +351,35 @@ RSpec.describe 'Message forwarding', type: :request do
       expect(binding.conversations).to be_empty
     end
 
+    it 'preserves the canonical JID and queues Ryze delivery metadata on the first conversation' do
+      bridge = create(:user, account: account)
+      with_modified_env(
+        'RYZE_NATIVE_BRIDGE_USER_ID' => bridge.id.to_s,
+        'RYZE_INSTANCE_NAME' => 'psr-test',
+        'RYZE_WEBHOOK_SECRET' => 'test-secret',
+        'RYZE_EDIT_API_TOKEN' => 'test-token'
+      ) do
+        post "#{path}/forward", params: target, headers: headers, as: :json
+
+        expect(response).to have_http_status(:created)
+        conversation = binding.conversations.sole
+        expect(conversation.additional_attributes['whatsapp_jid']).to eq(jid)
+        expect(Ryze::OutboundDelivery.configured_pilot?(conversation)).to be(true)
+        copy = conversation.messages.outgoing.sole
+        expect(copy.additional_attributes['ryze_outbound_delivery']).to include('state' => 'queued')
+        expect(Ryze::OutboundDelivery.pending?(copy)).to be(true)
+      end
+    end
+
+    it 'refuses a new target whose JID is already bound in the inbox' do
+      existing_contact = create(:contact, account: account)
+      create(:conversation, account: account, inbox: inbox, contact: existing_contact,
+                            additional_attributes: { 'whatsapp_jid' => jid })
+      post "#{path}/forward", params: target, headers: headers, as: :json
+      expect(response).to have_http_status(:not_found)
+      expect(binding.conversations).to be_empty
+    end
+
     context 'with a group binding' do
       let(:jid) { '123456789@g.us' }
 
@@ -228,9 +388,138 @@ RSpec.describe 'Message forwarding', type: :request do
         expect(response.parsed_body).to eq([target.stringify_keys.merge('name' => 'Destino', 'group' => true)])
         post "#{path}/forward", params: target, headers: headers, as: :json
         expect(response).to have_http_status(:created)
-        expect(Ryze::GroupConversations.group?(binding.conversations.sole)).to be(true)
-        expect(binding.conversations.sole.messages.outgoing.sole.content).to eq(message.content)
+        conversation = binding.conversations.sole
+        expect(conversation.additional_attributes['whatsapp_jid']).to eq(jid)
+        expect(Ryze::GroupConversations.group?(conversation)).to be(true)
+        expect(conversation.messages.outgoing.sole.content).to eq(message.content)
       end
+    end
+  end
+
+  context 'with Ryze direct binding validation' do
+    let(:direct_jid) { '5511999999999@s.whatsapp.net' }
+
+    around do |example|
+      with_modified_env(
+        'RYZE_DIRECT_INBOX_ENABLED' => 'true',
+        'RYZE_GROUPS_INBOX_ENABLED' => 'true',
+        'RYZE_INBOX_ID' => inbox.id.to_s
+      ) { example.run }
+    end
+
+    def create_direct_target(name:, source_id:, identifier:, whatsapp_jid:)
+      target_contact = create(:contact, account: account, name: name, identifier: identifier)
+      target_binding = create(:contact_inbox, contact: target_contact, inbox: inbox, source_id: source_id)
+      conversation = create(:conversation, account: account, inbox: inbox, contact: target_contact,
+                                           contact_inbox: target_binding, assignee: agent,
+                                           additional_attributes: whatsapp_jid ? { 'whatsapp_jid' => whatsapp_jid } : {})
+      [target_contact, conversation]
+    end
+
+    it 'accepts coherent legacy identifiers and canonical JIDs' do
+      cases = [
+        ['Legado UUID', 'legacy-uuid', nil, direct_jid],
+        ['Legado vazio', nil, nil, direct_jid],
+        ['Legado dígitos', '5511999999999', '5511999999999', direct_jid],
+        ['Legado variante BR', '551199999999', '551199999999', direct_jid],
+        ['Legado LID', '123456789', '123456789', '123456789@lid']
+      ]
+
+      cases.each do |name, source_id, identifier, jid|
+        target_contact, conversation = create_direct_target(name: name, source_id: source_id, identifier: identifier,
+                                                            whatsapp_jid: jid)
+        get "#{path}/forward_targets", params: { q: name }, headers: headers
+        expected = [
+          { 'id' => conversation.display_id, 'contact_id' => target_contact.id, 'name' => name, 'group' => false }
+        ]
+        expect(response.parsed_body).to eq(expected)
+      end
+    end
+
+    it 'rejects missing, malformed, divergent, or incoherent JIDs' do
+      invalid_cases = [
+        ['Sem JID', '5511999999991@s.whatsapp.net', '5511999999991@s.whatsapp.net', nil],
+        ['UUID no JID', '5511999999992@s.whatsapp.net', '5511999999992@s.whatsapp.net',
+         '550e8400-e29b-41d4-a716-446655440000'],
+        ['JID malformado', '5511999999993@s.whatsapp.net', '5511999999993@s.whatsapp.net', '99999@evil.net'],
+        ['JID divergente', '5511999999994@s.whatsapp.net', '5511999999994@s.whatsapp.net',
+         '5511888888888@s.whatsapp.net'],
+        ['source_id divergente', '5511888888881@s.whatsapp.net', '5511888888881@s.whatsapp.net', direct_jid],
+        ['identificador divergente', direct_jid, '5511888888882@s.whatsapp.net', direct_jid],
+        ['dígitos divergentes', '5511888888883', '5511888888883', direct_jid],
+        ['domínio divergente', '5511999997777@s.whatsapp.net', '5511999997777@s.whatsapp.net', '5511999997777@lid'],
+        ['grupo em direto', '123456789@g.us', '123456789@g.us', direct_jid]
+      ]
+
+      invalid_cases.each do |name, source_id, identifier, jid|
+        target_contact, conversation = create_direct_target(name: name, source_id: source_id, identifier: identifier,
+                                                            whatsapp_jid: jid)
+        get "#{path}/forward_targets", params: { q: name }, headers: headers
+        expect(response.parsed_body).to eq([]), "expected #{name} to be hidden"
+
+        post "#{path}/forward",
+             params: { conversation_display_id: conversation.display_id, contact_id: target_contact.id },
+             headers: headers, as: :json
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(conversation.messages.outgoing).to be_empty
+      end
+    end
+
+    it 'finds a valid destination after more than 15 invalid bindings and caps results at 15' do
+      16.times do |index|
+        divergent_jid = "#{15_550_000_000 + index}@s.whatsapp.net"
+        target_contact, conversation = create_direct_target(
+          name: "Inválido #{index}", source_id: divergent_jid, identifier: divergent_jid,
+          whatsapp_jid: direct_jid
+        )
+        conversation.update!(last_activity_at: Time.current - index.seconds)
+        expect(target_contact).to be_present
+      end
+      valid_contact, valid_conversation = create_direct_target(
+        name: 'Válido final', source_id: direct_jid, identifier: direct_jid, whatsapp_jid: direct_jid
+      )
+
+      get "#{path}/forward_targets", params: { q: 'Inválido' }, headers: headers
+      expect(response.parsed_body).to eq([])
+
+      get "#{path}/forward_targets", params: { q: 'Válido' }, headers: headers
+      expected = [
+        { 'id' => valid_conversation.display_id, 'contact_id' => valid_contact.id, 'name' => 'Válido final', 'group' => false }
+      ]
+      expect(response.parsed_body).to eq(expected)
+    end
+
+    it 'finds a new eligible binding after more than 15 unreachable bindings' do
+      16.times do |index|
+        invalid_contact = create(:contact, account: account, name: "Novo inválido #{index}",
+                                           identifier: "legacy-new-#{index}")
+        create(:contact_inbox, contact: invalid_contact, inbox: inbox, source_id: "legacy-new-#{index}")
+      end
+      valid_contact = create(:contact, account: account, name: 'Novo válido', identifier: direct_jid)
+      valid_binding = create(:contact_inbox, contact: valid_contact, inbox: inbox, source_id: direct_jid)
+
+      get "#{path}/forward_targets", params: { q: 'Novo' }, headers: headers
+      expected = [
+        {
+          'contact_inbox_id' => valid_binding.id,
+          'contact_id' => valid_contact.id,
+          'name' => 'Novo válido',
+          'group' => false
+        }
+      ]
+      expect(response.parsed_body).to eq(expected)
+    end
+
+    it 'caps new targets at 15 unique eligible bindings' do
+      17.times do |index|
+        jid = "55119999900#{format('%02d', index)}@s.whatsapp.net"
+        target_contact = create(:contact, account: account, name: "Limite novo #{index}", identifier: jid)
+        create(:contact_inbox, contact: target_contact, inbox: inbox, source_id: jid)
+      end
+
+      get "#{path}/forward_targets", params: { q: 'Limite novo' }, headers: headers
+
+      expect(response.parsed_body.length).to eq(15)
     end
   end
 
