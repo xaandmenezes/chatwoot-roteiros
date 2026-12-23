@@ -18,15 +18,11 @@ class Psr::NewLeadRoutingPolicy
     end
 
     def new_lead?(conversation, max_outgoing_limit: max_outgoing_messages, max_age_days_limit: max_age_days)
-      return true if conversation.blank?
-      return false if conversation.created_at < max_age_days_limit.days.ago
+      return true if unsaved_or_blank?(conversation)
+      return false if stale_conversation?(conversation, max_age_days_limit)
 
       public_msgs = conversation.messages.reorder(nil).where(private: false)
-      out_count = public_msgs.where(message_type: Message.message_types[:outgoing]).count
-      return false if out_count > max_outgoing_limit
-      return false if out_count.positive? && !public_msgs.exists?(message_type: Message.message_types[:incoming])
-
-      !agent_replied?(public_msgs, conversation.account_id)
+      eligible_message_history?(public_msgs, conversation.account_id, max_outgoing_limit)
     end
 
     def agent_replied?(public_msgs, account_id)
@@ -78,7 +74,24 @@ class Psr::NewLeadRoutingPolicy
 
     private
 
+    def unsaved_or_blank?(conversation)
+      conversation.blank? || conversation.new_record?
+    end
+
+    def stale_conversation?(conversation, max_age_days_limit)
+      conversation.created_at.present? && conversation.created_at < max_age_days_limit.days.ago
+    end
+
+    def eligible_message_history?(public_msgs, account_id, max_outgoing_limit)
+      out_count = public_msgs.where(message_type: Message.message_types[:outgoing]).count
+      return false if out_count > max_outgoing_limit
+      return false if out_count.positive? && !public_msgs.exists?(message_type: Message.message_types[:incoming])
+
+      !agent_replied?(public_msgs, account_id)
+    end
+
     def extract_user_id(candidate)
+      return candidate if candidate.is_a?(Integer)
       return candidate.id if candidate.is_a?(User)
       return candidate.user_id if candidate.respond_to?(:user_id)
 

@@ -35,7 +35,12 @@ module AssignmentHandler
     return if team&.allow_auto_assign.blank?
 
     team_members_with_capacity = inbox.member_ids_with_assignment_capacity & team.members.ids
-    ::AutoAssignment::AgentAssignmentService.new(conversation: self, allowed_agent_ids: team_members_with_capacity).find_assignee
+    allowed_agent_ids = Psr::NewLeadRoutingPolicy.eligible_agents_for_conversation(
+      team_members_with_capacity, self, account_id: account_id
+    )
+    return if allowed_agent_ids.blank?
+
+    ::AutoAssignment::AgentAssignmentService.new(conversation: self, allowed_agent_ids: allowed_agent_ids).find_assignee
   end
 
   def notify_assignment_change
