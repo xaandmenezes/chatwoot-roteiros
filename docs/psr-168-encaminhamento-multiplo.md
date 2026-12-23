@@ -36,6 +36,7 @@ O encaminhamento cria novas mensagens de saída no destino, sem reutilizar metad
 - `Conversations::ForwardBinding` e `Conversations::ForwardTargets`:
   - `ForwardBinding.valid?` valida coerência de contato, vínculo, caixa e conta; grupos passam por `Ryze::GroupConversations.group?`; destinos diretos Ryze exigem `whatsapp_jid` canônico válido (`@s.whatsapp.net` ou `@lid`) e identificadores legados coerentes (dígitos, variante BR, JID ou opacos), rejeitando `whatsapp_jid` ausente/UUID/malformado/divergente ou identificadores conflitantes; caixas API genéricas continuam aceitas sem configuração Ryze;
   - busca conversas existentes na conta, na mesma caixa de origem, excluindo o próprio contato e aplicando `Conversations::PermissionFilterService`;
+  - na caixa direta Ryze, restringe os candidatos já no banco às conversas com `whatsapp_jid` preenchido ou vinculadas a um grupo (`contact_inboxes.source_id` terminado em `@g.us`); conversas sem JID (por exemplo, importadas do Umbler) nunca seriam destinos válidos e não são mais percorridas em lotes. A validação em Ruby (`ForwardBinding.valid?`) continua sendo a regra final;
   - página em lotes keyset de 15 (`last_activity_at desc, id desc`) e filtra elegibilidade/deduplicação/PII antes de coletar, até 15 destinos únicos elegíveis ou esgotar os candidatos; o mesmo vale para vínculos novos (`id asc`), sem aplicar `limit(15)` antes dos filtros;
   - oferece vínculos ainda sem conversa quando os recursos de primeira conversa estão habilitados (`RYZE_DIRECT_INBOX_ENABLED`, `RYZE_GROUPS_INBOX_ENABLED`, `RYZE_INBOX_ID`), criando a conversa sob lock do vínculo e passando `trusted_whatsapp_jid` ao `ConversationBuilder` para preservar o JID após a sanitização e recusar conflito de JID na caixa;
   - na primeira conversa direta Ryze, o JID preservado mantém `Ryze::OutboundDelivery.configured_pilot?` e a mensagem encaminhada nasce com entrega Ryze `queued`;
@@ -93,6 +94,23 @@ Executada em ambiente isolado com Ruby 3.4.13, PostgreSQL 16/pgvector e Redis lo
 - A VPS PSR de homologação foi consultada apenas em modo leitura e estava em revisão anterior sem as rotas desta feature; portanto não houve teste ponta a ponta em homologação. O código só será publicável em homologação após o fluxo normal de PR/revisão/merge e deploy autorizado.
 - Integrações que dependem de envios reais, entrega efetiva ou aceite de destinatários externos precisam de validação controlada em homologação após autorização de deploy.
 - Não há migração de banco nesta entrega.
+
+## Disposição das pendências de pré-produção (2026-12-23)
+
+Evidência coletada em modo somente leitura na produção (caixa API 2, 23.770 conversas):
+
+1. **Mídia histórica pendente:** 0 mensagens com `ryze_history_pending_media`; sem impacto hoje. O backend já bloqueia o encaminhamento dessas mensagens (`accepted: 0`); a UI continua sem refletir o estado e pode ser ajustada se a importação histórica voltar a deixar mídia pendente.
+2. **Janela de resposta:** a caixa 2 não tem `agent_reply_time_window` configurado, então `can_reply?` não recusa destinos por janela; sem impacto hoje. Se a janela for configurada, destinos fora dela voltam `accepted: 0` sem aviso prévio.
+3. **Custo da busca ampla:** apenas 3.009 das 23.770 conversas têm `whatsapp_jid` (22 são grupos); as 19.955 importadas do Umbler não têm. O filtro em SQL reduz os candidatos de uma busca por "an" de 6.552 para 823, de "ma" de 3.143 para 403 e de "jo" de 624 para 86 (aproximadamente 8 vezes menos). A consulta em lote leva cerca de 40 ms em produção.
+4. **Corrida de JID de grupo:** a primeira conversa (`start!`) só roda para vínculos sem conversa; a caixa 2 tem 0 vínculos nessa situação, então o caminho não é exercitado hoje. O risco do fallback `create_with_jid_fallback` permanece documentado para quando houver vínculos novos.
+
+## Aviso para a operação
+
+Contatos que existem apenas pela importação do Umbler (cerca de 20 mil, sem `whatsapp_jid`) não aparecem como destino de encaminhamento até conversarem novamente pela Ryze e a conversa passar a ter JID. Contatos e grupos que já conversaram pela Ryze aparecem normalmente.
+
+## QA de envio em homologação (2026-12-23)
+
+Na revisão `3bde0b2f2`, com a conversa #17 e os alvos fictícios #11–#16, foram validados envio individual (1→1), lote 2→2 com seleção em ordem inversa, lote 30→5 com limite de 30 e recibo por destino, e destino bloqueado (`0/2`). A ordem cronológica foi mantida e nenhuma nota privada ou mensagem falha foi copiada. Detalhes no [comentário da PSR-168](https://linear.app/porto-seguro-roteiros/issue/PSR-168/chatwoot-encaminhar-mensagens-entre-grupos-e-conversas-anexar-video-e). Grupos e primeira conversa ainda dependem de teste controlado em produção, com autorização específica.
 
 ## Próximos passos
 
