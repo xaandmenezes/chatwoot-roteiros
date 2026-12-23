@@ -7,9 +7,10 @@ class Messages::MessageBuilder
 
   attr_reader :message
 
-  def initialize(user, conversation, params, api_token_request: nil)
+  def initialize(user, conversation, params, api_token_request: nil, blob_reuse_actor: nil)
     @params = params
     @api_token_request = api_token_request
+    @blob_reuse_actor = blob_reuse_actor
     @private = ActiveModel::Type::Boolean.new.cast(params[:private]) || false
     @conversation = conversation
     @user = user
@@ -256,6 +257,7 @@ class Messages::MessageBuilder
         account_id: @message.account_id,
         file: resolved_attachment
       )
+      attachment.blob_reuse_actor = @blob_reuse_actor
       attachment.skip_restricted_blob_reuse_validation = true if deduplicated
       attachment.file_type = attachment_file_type(resolved_attachment)
       tag_voice_message(attachment, index)

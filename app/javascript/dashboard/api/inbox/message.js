@@ -4,6 +4,13 @@ import ApiClient from '../ApiClient';
 
 const RYZE_ACTION_TIMEOUT_MS = 30_000;
 
+function forwardTarget(target) {
+  const destination = target.contact_inbox_id
+    ? { contact_inbox_id: target.contact_inbox_id }
+    : { conversation_display_id: target.id };
+  return { ...destination, contact_id: target.contact_id };
+}
+
 export const buildCreatePayload = ({
   message,
   isPrivate,
@@ -114,6 +121,29 @@ class MessageApi extends ApiClient {
         emailHtmlContent,
         forwardedAttachmentIds,
       }),
+    });
+  }
+
+  forwardTargets(conversationId, messageId, q) {
+    return axios.get(
+      `${this.url}/${conversationId}/messages/${messageId}/forward_targets`,
+      {
+        params: { q },
+      }
+    );
+  }
+
+  forward(conversationId, messageId, target) {
+    return axios.post(
+      `${this.url}/${conversationId}/messages/${messageId}/forward`,
+      forwardTarget(target)
+    );
+  }
+
+  forwardBatch(conversationId, messageIds, targets) {
+    return axios.post(`${this.url}/${conversationId}/messages/forward_batch`, {
+      message_ids: messageIds,
+      targets: targets.map(forwardTarget),
     });
   }
 

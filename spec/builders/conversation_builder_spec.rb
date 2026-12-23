@@ -228,6 +228,42 @@ describe ConversationBuilder do
         race_conv = described_class.new(contact_inbox: race_ci, params: race_params, user: bridge_user, api_token_request: true).perform.reload
         expect(race_conv.additional_attributes).to eq('referral' => 'race')
       end
+
+      it 'applies a trusted server-side whatsapp_jid after stripping caller metadata' do
+        other_contact = create(:contact, account: account)
+        other_ci = create(:contact_inbox, contact: other_contact, inbox: api_inbox)
+        params = ActionController::Parameters.new(
+          additional_attributes: {
+            whatsapp_jid: '5511888887777@s.whatsapp.net',
+            ryze_outbound_delivery: { state: 'confirmed' },
+            referral: 'kept'
+          }
+        )
+
+        conversation = described_class.new(
+          contact_inbox: other_ci, params: params, trusted_whatsapp_jid: direct_jid
+        ).perform.reload
+
+        expect(conversation.additional_attributes).to eq('whatsapp_jid' => direct_jid, 'referral' => 'kept')
+      end
+
+      it 'accepts a trusted group JID and rejects invalid or conflicting trusted JIDs' do
+        group_contact = create(:contact, account: account)
+        group_ci = create(:contact_inbox, contact: group_contact, inbox: api_inbox)
+        group_conv = described_class.new(
+          contact_inbox: group_ci, params: {}, trusted_whatsapp_jid: '120363012345678901@g.us'
+        ).perform.reload
+        expect(group_conv.additional_attributes).to eq('whatsapp_jid' => '120363012345678901@g.us')
+
+        create(:conversation, account: account, inbox: api_inbox, additional_attributes: { 'whatsapp_jid' => direct_jid })
+        other_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
+        expect do
+          described_class.new(contact_inbox: other_ci, params: {}, trusted_whatsapp_jid: 'invalid-jid').perform
+        end.to raise_error(ActiveRecord::RecordInvalid).and not_change(Conversation, :count)
+        expect do
+          described_class.new(contact_inbox: other_ci, params: {}, trusted_whatsapp_jid: direct_jid).perform
+        end.to raise_error(ActiveRecord::RecordInvalid).and not_change(Conversation, :count)
+      end
     end
   end
 end

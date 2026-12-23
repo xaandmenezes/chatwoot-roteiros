@@ -254,12 +254,15 @@ Rails.application.routes.draw do
             scope module: :conversations do
               resources :campaign_history, only: [:index] if ChatwootApp.enterprise?
               resources :messages, only: [:index, :create, :destroy, :update] do
+                post :forward_batch, on: :collection, to: 'message_forwards#batch'
                 post :auto_translate, on: :collection if ChatwootApp.enterprise?
                 member do
                   post :translate
                   post :retry
                   post :edit_content
                   post :reaction
+                  get :forward_targets, to: 'message_forwards#index'
+                  post :forward, to: 'message_forwards#create'
                   post :delete_for_everyone
                   post :delete_only_in_chatwoot
                   post :save_sticker, to: 'message_stickers#create'

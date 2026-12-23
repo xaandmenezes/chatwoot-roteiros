@@ -412,10 +412,132 @@ describe('conversation messages', () => {
 
       const menu = wrapper.getComponent({ name: 'ContextMenu' });
       expect(menu.props('enabledOptions').edit).toBe(canEdit);
-      expect(menu.props('hideButton')).toBe(!canEdit);
+      const canForward =
+        !message.private && !message.content_attributes?.deleted;
+      expect(menu.props('enabledOptions').forward).toBe(canForward);
+      expect(menu.props('hideButton')).toBe(!canForward);
       wrapper.unmount();
     }
   );
+
+  it('selects up to 30 forwardable messages and clears the selection with Escape', async () => {
+    const messages = Array.from({ length: 31 }, (_, index) => ({
+      id: 100 + index,
+      status: 'sent',
+      message_type: 1,
+      sender: { id: 1, type: 'user' },
+      content: `Message ${index}`,
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW + index,
+      attachments: [],
+    }));
+    const dialogStub = {
+      name: 'ForwardMessageDialog',
+      props: ['conversationId', 'messageId', 'messageIds'],
+      template: '<div />',
+    };
+    const wrapper = mountConversation(
+      messages[0],
+      { ForwardMessageDialog: dialogStub },
+      { messages }
+    );
+    wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(31);
+    const boxes = wrapper.findAll('input[type=checkbox]');
+    await Promise.all(boxes.slice(1, 30).map(box => box.trigger('change')));
+    expect(wrapper.text()).toContain('30/30 mensagens selecionadas');
+    expect(wrapper.findAll('input[type=checkbox]')[30].element.disabled).toBe(
+      true
+    );
+    const forwardButton = wrapper
+      .findAll('button')
+      .find(button => button.text() === 'Encaminhar');
+    await forwardButton.trigger('click');
+    const dialog = wrapper.getComponent({ name: 'ForwardMessageDialog' });
+    expect(dialog.props('conversationId')).toBe(CONVERSATION_ID);
+    expect(dialog.props('messageIds')).toHaveLength(30);
+    await wrapper.get('ul').trigger('keydown', { key: 'Escape' });
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(31);
+
+    wrapper.getComponent({ name: 'ForwardMessageDialog' }).vm.$emit('complete');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('mensagens selecionadas');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['private', { private: true }],
+    ['deleted', { content_attributes: { deleted: true } }],
+    ['failed', { status: 'failed' }],
+    ['progress', { status: 'progress' }],
+    ['pending Ryze delivery', { ryze_delivery_pending: true }],
+    ['non-text content', { content_type: 'sticker' }],
+    [
+      'with an unsupported attachment',
+      { attachments: [{ id: 1, file_type: 'location' }] },
+    ],
+    ['with empty text', { content: '   ', attachments: [] }],
+  ])(
+    'removes the selection when a selected message becomes %s',
+    async (_, changes) => {
+      const valid = {
+        id: 150,
+        status: 'sent',
+        message_type: 1,
+        content: 'Selecionável',
+        content_attributes: {},
+        conversation_id: CONVERSATION_ID,
+        created_at: NOW,
+        attachments: [],
+      };
+      const wrapper = mountConversation(valid, {}, { messages: [valid] });
+      wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+      await nextTick();
+      expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1);
+
+      await wrapper.setProps({ messages: [{ ...valid, ...changes }] });
+      await nextTick();
+
+      expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+      expect(wrapper.text()).not.toContain('mensagens selecionadas');
+      wrapper.unmount();
+    }
+  );
+
+  it('removes the selection when the message inbox stops being an API inbox', async () => {
+    const valid = {
+      id: 151,
+      status: 'sent',
+      message_type: 1,
+      content: 'Selecionável',
+      content_attributes: {},
+      conversation_id: CONVERSATION_ID,
+      created_at: NOW,
+      attachments: [],
+    };
+    const inboxById = id => ({
+      channel_type: id === 3 ? 'Channel::WebWidget' : 'Channel::Api',
+    });
+    const wrapper = mountConversation(
+      valid,
+      {},
+      { messages: [valid] },
+      { 'inboxes/getInbox': () => inboxById }
+    );
+    wrapper.getComponent({ name: 'ContextMenu' }).vm.$emit('selectMessages');
+    await nextTick();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(1);
+
+    await wrapper.setProps({ messages: [{ ...valid, inbox_id: 3 }] });
+    await nextTick();
+
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('mensagens selecionadas');
+    wrapper.unmount();
+  });
 
   it('keeps the delete menu available on pilot messages after editing expires', async () => {
     const message = {
@@ -459,7 +581,8 @@ describe('conversation messages', () => {
     };
     const wrapper = mountConversation(message);
     const menu = wrapper.getComponent({ name: 'ContextMenu' });
-    expect(menu.props('hideButton')).toBe(true);
+    expect(menu.props('enabledOptions').forward).toBe(true);
+    expect(menu.props('hideButton')).toBe(false);
 
     await wrapper.setProps({
       messages: [{ ...message, can_edit_content: true }],

@@ -1,5 +1,5 @@
 class ConversationBuilder
-  pattr_initialize [:params!, :contact_inbox!, { user: nil }, { api_token_request: false }]
+  pattr_initialize [:params!, :contact_inbox!, { user: nil }, { api_token_request: false }, { trusted_whatsapp_jid: nil }]
 
   SERVER_MANAGED_ADDITIONAL_ATTRIBUTES = %w[auto_reply captain_waiting_resolved_at].freeze
   CHANNEL_MANAGED_ADDITIONAL_ATTRIBUTES = {
@@ -62,14 +62,17 @@ class ConversationBuilder
   end
 
   def additional_attributes
+    filtered = filtered_additional_attributes
+    attributes = Ryze::HistoryBinding.direct_inbox?(@contact_inbox.inbox) ? sanitize_ryze_additional_attributes(filtered) : filtered
+    apply_trusted_whatsapp_jid(attributes)
+  end
+
+  def filtered_additional_attributes
     return {} unless params.key?(:additional_attributes)
 
     attributes = params.slice(:additional_attributes).permit(additional_attributes: {})[:additional_attributes]
     channel_attributes = CHANNEL_MANAGED_ADDITIONAL_ATTRIBUTES.fetch(@contact_inbox.inbox.channel_type, [])
-    filtered = attributes.to_h.except(*SERVER_MANAGED_ADDITIONAL_ATTRIBUTES, *channel_attributes)
-    return filtered unless Ryze::HistoryBinding.direct_inbox?(@contact_inbox.inbox)
-
-    sanitize_ryze_additional_attributes(filtered)
+    attributes.to_h.except(*SERVER_MANAGED_ADDITIONAL_ATTRIBUTES, *channel_attributes)
   end
 
   def sanitize_ryze_additional_attributes(filtered)
@@ -77,6 +80,14 @@ class ConversationBuilder
     jid = filtered['whatsapp_jid']
     sanitized['whatsapp_jid'] = jid if preserve_ryze_whatsapp_jid?(jid)
     sanitized
+  end
+
+  def apply_trusted_whatsapp_jid(attributes)
+    jid = @trusted_whatsapp_jid
+    return attributes if jid.blank?
+    raise ActiveRecord::RecordInvalid, Conversation.new unless valid_ryze_whatsapp_jid?(jid) && !whatsapp_jid_conflict_in_inbox?(jid)
+
+    attributes.merge('whatsapp_jid' => jid)
   end
 
   def preserve_ryze_whatsapp_jid?(jid)
