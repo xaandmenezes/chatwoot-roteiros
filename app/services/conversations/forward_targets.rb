@@ -161,7 +161,15 @@ class Conversations::ForwardTargets
   def candidates
     scope = @account.conversations.where(inbox_id: @source.inbox_id).where.not(contact_id: @source.contact_id)
     visible = Conversations::PermissionFilterService.new(scope, @user, @account).perform
-    visible.joins(:contact).where(contacts: { blocked: false, account_id: @account.id })
+    eligible = visible.joins(:contact).where(contacts: { blocked: false, account_id: @account.id })
+    return eligible unless Ryze::HistoryBinding.direct_inbox?(@source.inbox)
+
+    with_ryze_identifier(eligible)
+  end
+
+  def with_ryze_identifier(scope)
+    group_binding = ContactInbox.arel_table[:source_id].matches('%@g.us')
+    scope.joins(:contact_inbox).where(Ryze::WhatsappJid.present_condition.or(group_binding))
   end
 
   def hidden_phone_query?(query)

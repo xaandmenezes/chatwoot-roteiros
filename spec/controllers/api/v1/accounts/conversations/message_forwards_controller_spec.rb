@@ -489,6 +489,47 @@ RSpec.describe 'Message forwarding', type: :request do
       expect(response.parsed_body).to eq(expected)
     end
 
+    it 'skips conversations without a WhatsApp JID in the database instead of paging through them' do
+      16.times do |index|
+        imported_contact = create(:contact, account: account, name: "Importado #{index}", identifier: "5511888#{index}")
+        imported_binding = create(:contact_inbox, contact: imported_contact, inbox: inbox, source_id: imported_contact.identifier)
+        create(:conversation, account: account, inbox: inbox, contact: imported_contact, contact_inbox: imported_binding,
+                              last_activity_at: Time.current - index.seconds)
+      end
+      valid_contact, valid_conversation = create_direct_target(
+        name: 'Importado válido', source_id: direct_jid, identifier: direct_jid, whatsapp_jid: direct_jid
+      )
+      valid_conversation.update!(last_activity_at: 1.day.ago)
+
+      batch_queries = []
+      counter = lambda do |*, payload|
+        batch_queries << payload[:sql] if payload[:sql].include?('ORDER BY "conversations"."last_activity_at" DESC')
+      end
+      ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
+        get "#{path}/forward_targets", params: { q: 'Importado' }, headers: headers
+      end
+
+      expected = [
+        { 'id' => valid_conversation.display_id, 'contact_id' => valid_contact.id, 'name' => 'Importado válido', 'group' => false }
+      ]
+      expect(response.parsed_body).to eq(expected)
+      expect(batch_queries.length).to eq(1)
+    end
+
+    it 'keeps offering a group whose conversation has no stored JID' do
+      group_jid = '123456789@g.us'
+      group_contact, group_conversation = create_direct_target(
+        name: 'Grupo sem JID', source_id: group_jid, identifier: group_jid, whatsapp_jid: nil
+      )
+
+      get "#{path}/forward_targets", params: { q: 'Grupo sem JID' }, headers: headers
+
+      expected = [
+        { 'id' => group_conversation.display_id, 'contact_id' => group_contact.id, 'name' => 'Grupo sem JID', 'group' => true }
+      ]
+      expect(response.parsed_body).to eq(expected)
+    end
+
     it 'finds a new eligible binding after more than 15 unreachable bindings' do
       16.times do |index|
         invalid_contact = create(:contact, account: account, name: "Novo inválido #{index}",
