@@ -42,10 +42,12 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
       expect(described_class.new_lead?(agent_answered)).to be(false)
     end
 
-    it 'treats a newly created conversation with zero messages yet as a new lead' do
+    it 'treats a newly created or unsaved conversation with zero messages yet as a new lead' do
       just_created = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: Time.current)
+      unsaved = Conversation.new(account: account, inbox: inbox)
 
       expect(described_class.new_lead?(just_created)).to be(true)
+      expect(described_class.new_lead?(unsaved)).to be(true)
     end
   end
 
@@ -96,8 +98,31 @@ RSpec.describe Psr::NewLeadRoutingPolicy do
   end
 
   describe '.exclude_only_new_leads_agents' do
-    it 'excludes only_new_leads agents from SLA reassignment targets' do
+    it 'excludes only_new_leads agents from SLA reassignment targets and integer id lists' do
       expect(described_class.exclude_only_new_leads_agents([cassia_member, vendas_member], account_id: account.id)).to eq([vendas_member])
+      expect(described_class.exclude_only_new_leads_agents([cassia.id, vendas.id], account_id: account.id)).to eq([vendas.id])
+    end
+  end
+
+  describe 'AssignmentHandler team auto-assignment integration' do
+    let(:sales_team) { create(:team, account: account, name: 'atendimento', allow_auto_assign: true) }
+
+    before do
+      create(:team_member, team: sales_team, user: cassia)
+      create(:team_member, team: sales_team, user: vendas)
+      allow(OnlineStatusTracker).to receive(:get_available_users).and_return(
+        cassia.id.to_s => 'online',
+        vendas.id.to_s => 'online'
+      )
+    end
+
+    it 'never assigns an old reopened conversation to an only_new_leads agent when team is set' do
+      old_conv = create(:conversation, account: account, inbox: inbox, assignee: nil, created_at: 10.days.ago)
+      create(:message, account: account, conversation: old_conv, message_type: :incoming, content: 'Oi novamente')
+
+      old_conv.update!(team: sales_team)
+
+      expect(old_conv.reload.assignee).to eq(vendas)
     end
   end
 end
