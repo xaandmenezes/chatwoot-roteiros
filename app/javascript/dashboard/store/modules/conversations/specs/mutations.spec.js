@@ -72,6 +72,74 @@ describe('#mutations', () => {
     });
   });
 
+  it('clears waiting_initial_reply on new public replies but keeps it on status updates and private notes', () => {
+    const greeting = {
+      id: 201,
+      conversation_id: 88,
+      message_type: 1,
+      private: false,
+      status: 'sent',
+      content: 'Bem-vindo!',
+    };
+    const chat = {
+      id: 88,
+      waiting_initial_reply: true,
+      messages: [greeting],
+    };
+    const state = { allConversations: [chat], selectedChatId: null };
+
+    // Delivery receipt for existing greeting must not clear waiting state
+    mutations[types.ADD_MESSAGE](state, { ...greeting, status: 'read' });
+    expect(chat.waiting_initial_reply).toBe(true);
+
+    // Private note must not clear waiting state
+    mutations[types.ADD_MESSAGE](state, {
+      id: 202,
+      conversation_id: 88,
+      message_type: 1,
+      private: true,
+      status: 'sent',
+      content: 'Nota',
+    });
+    expect(chat.waiting_initial_reply).toBe(true);
+
+    // Optimistic progress message must not clear before server confirms
+    mutations[types.ADD_MESSAGE](state, {
+      id: 'temp-1',
+      echo_id: 'temp-1',
+      conversation_id: 88,
+      message_type: 1,
+      private: false,
+      status: 'progress',
+      content: 'Oi!',
+    });
+    expect(chat.waiting_initial_reply).toBe(true);
+
+    // Confirmed server reply replacing pending echo clears waiting state
+    mutations[types.ADD_MESSAGE](state, {
+      id: 203,
+      echo_id: 'temp-1',
+      conversation_id: 88,
+      message_type: 1,
+      private: false,
+      status: 'sent',
+      content: 'Oi!',
+    });
+    expect(chat.waiting_initial_reply).toBe(false);
+
+    // Incoming customer reply clears waiting state
+    chat.waiting_initial_reply = true;
+    mutations[types.ADD_MESSAGE](state, {
+      id: 204,
+      conversation_id: 88,
+      message_type: 0,
+      private: false,
+      status: 'sent',
+      content: 'Quero agendar',
+    });
+    expect(chat.waiting_initial_reply).toBe(false);
+  });
+
   describe('#UPDATE_MESSAGE_CALL_STATUS', () => {
     it('does nothing if conversation is not found', () => {
       const state = { allConversations: [] };

@@ -478,8 +478,11 @@ const actions = {
     dispatch('sendMessageWithData', pendingMessage);
   },
 
-  sendMessageWithData: async ({ commit }, pendingMessage) => {
+  sendMessageWithData: async ({ commit, dispatch, state }, pendingMessage) => {
     const { conversation_id: conversationId, id } = pendingMessage;
+    const wasWaiting =
+      state?.allConversations?.find(c => c.id === conversationId)
+        ?.waiting_initial_reply === true;
     try {
       commit(types.ADD_MESSAGE, {
         ...pendingMessage,
@@ -496,6 +499,9 @@ const actions = {
         ...response.data,
         status: MESSAGE_STATUS.SENT,
       });
+      if (wasWaiting && !response.data.private) {
+        dispatch?.('conversationStats/get');
+      }
     } catch (error) {
       const errorMessage = error.response
         ? error.response.data.error

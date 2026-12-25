@@ -211,6 +211,55 @@ describe('#getters', () => {
       ]);
     });
   });
+  describe('#getWaitingChats', () => {
+    it('returns only conversations assigned to current user with waiting_initial_reply true', () => {
+      const conversationList = [
+        {
+          id: 1,
+          inbox_id: 2,
+          status: 'open',
+          waiting_initial_reply: true,
+          meta: { assignee: { id: 1 } },
+          labels: [],
+        },
+        {
+          id: 2,
+          inbox_id: 2,
+          status: 'open',
+          waiting_initial_reply: false,
+          meta: { assignee: { id: 1 } },
+          labels: [],
+        },
+        {
+          id: 3,
+          inbox_id: 2,
+          status: 'open',
+          waiting_initial_reply: true,
+          meta: { assignee: { id: 2 } },
+          labels: [],
+        },
+        {
+          id: 4,
+          inbox_id: 2,
+          status: 'open',
+          waiting_initial_reply: true,
+          meta: {},
+          labels: [],
+        },
+      ];
+
+      expect(
+        getters
+          .getWaitingChats(
+            { allConversations: conversationList },
+            {},
+            {},
+            { getCurrentUser: { id: 1 } }
+          )({ status: 'open' })
+          .map(chat => chat.id)
+      ).toEqual([1]);
+    });
+  });
   describe('#getUnAssignedChats', () => {
     it('order returns only chats assigned to user', () => {
       const conversationList = [

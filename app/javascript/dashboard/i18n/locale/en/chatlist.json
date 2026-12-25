@@ -17,8 +17,13 @@
     "FILTER_ALL": "All",
     "ASSIGNEE_TYPE_TABS": {
       "me": "Mine",
+      "waiting": "Waiting",
       "unassigned": "Unassigned",
       "all": "All"
+    },
+    "ASSIGNEE_TYPE_TABS_TOOLTIP": {
+      "waiting": "Waiting for customer reply after automatic message",
+      "unassigned": "Unassigned"
     },
     "CHAT_STATUS_FILTER_ITEMS": {
       "open": {

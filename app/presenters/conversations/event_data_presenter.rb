@@ -16,13 +16,14 @@ class Conversations::EventDataPresenter < SimpleDelegator
       priority: priority,
       psr_funnel_stage_id: psr_funnel_stage_id,
       waiting_since: waiting_since.to_i,
+      waiting_initial_reply: Conversations::WaitingInitialReply.match?(__getobj__),
       **push_timestamps
     }
   end
 
   # Like #push_data but with message text normalized for external integrations (webhooks).
   def webhook_data
-    push_data.except(:whatsapp_group).merge(
+    push_data.except(:whatsapp_group, :waiting_initial_reply).merge(
       account: account.webhook_data,
       messages: webhook_push_messages
     )

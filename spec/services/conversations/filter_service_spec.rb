@@ -967,6 +967,7 @@ describe Conversations::FilterService do
 
       expect(result[:count]).to eq(
         mine_count: 3,
+        waiting_count: 0,
         assigned_count: 4,
         unassigned_count: 1,
         all_count: 5
@@ -981,6 +982,7 @@ describe Conversations::FilterService do
 
       expect(result[:count]).to eq(
         mine_count: 3,
+        waiting_count: 0,
         assigned_count: 5,
         unassigned_count: 1,
         all_count: 6
@@ -996,6 +998,7 @@ describe Conversations::FilterService do
 
       expect(result[:count]).to eq(
         mine_count: 0,
+        waiting_count: 0,
         assigned_count: 0,
         unassigned_count: 0,
         all_count: 0

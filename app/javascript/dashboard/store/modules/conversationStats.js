@@ -4,6 +4,7 @@ import { debounce } from '@chatwoot/utils';
 
 const state = {
   mineCount: 0,
+  waitingCount: 0,
   unAssignedCount: 0,
   allCount: 0,
 };
@@ -118,11 +119,13 @@ export const mutations = {
     $state,
     {
       mine_count: mineCount,
+      waiting_count: waitingCount = 0,
       unassigned_count: unAssignedCount,
       all_count: allCount,
     } = {}
   ) {
     $state.mineCount = mineCount;
+    $state.waitingCount = waitingCount;
     $state.allCount = allCount;
     $state.unAssignedCount = unAssignedCount;
     $state.updatedOn = new Date();

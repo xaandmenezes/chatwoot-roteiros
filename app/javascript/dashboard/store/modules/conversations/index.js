@@ -2,7 +2,7 @@ import types from '../../mutation-types';
 import getters, { getSelectedChatConversation } from './getters';
 import actions from './actions';
 import { findPendingMessageIndex, isOlderRyzeRevision } from './helpers';
-import { MESSAGE_STATUS } from 'shared/constants/messages';
+import { MESSAGE_STATUS, MESSAGE_TYPE } from 'shared/constants/messages';
 import wootConstants from 'dashboard/constants/globals';
 import { BUS_EVENTS } from '../../../../shared/constants/busEvents';
 import { emitter } from 'shared/helpers/mitt';
@@ -29,6 +29,14 @@ const state = {
   autoTranslating: {},
   removedRyzeEchoIds: {},
 };
+
+const isSettledPublicChatMessage = message =>
+  !message.private &&
+  [MESSAGE_TYPE.INCOMING, MESSAGE_TYPE.OUTGOING].includes(
+    message.message_type
+  ) &&
+  message.status !== MESSAGE_STATUS.PROGRESS &&
+  message.status !== MESSAGE_STATUS.FAILED;
 
 const getConversationById = _state => conversationId => {
   return _state.allConversations.find(c => c.id === conversationId);
@@ -395,11 +403,24 @@ export const mutations = {
         message,
         existingMessage
       );
+      if (
+        chat.waiting_initial_reply === true &&
+        existingMessage.id !== message.id &&
+        isSettledPublicChatMessage(message)
+      ) {
+        chat.waiting_initial_reply = false;
+      }
     } else {
       chat.messages.push(message);
       chat.timestamp = message.created_at;
       const { conversation: { unread_count: unreadCount = 0 } = {} } = message;
       chat.unread_count = unreadCount;
+      if (
+        chat.waiting_initial_reply === true &&
+        isSettledPublicChatMessage(message)
+      ) {
+        chat.waiting_initial_reply = false;
+      }
       if (selectedChatId === conversationId) {
         emitter.emit(BUS_EVENTS.SCROLL_TO_MESSAGE);
       }

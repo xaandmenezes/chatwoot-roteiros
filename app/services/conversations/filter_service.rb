@@ -10,13 +10,14 @@ class Conversations::FilterService < FilterService
     validate_query_operator
     @conversations = query_builder(@filters['conversations'])
     @conversations = Ryze::GroupConversations.filter(@conversations, account: @account, scope: @params[:whatsapp_scope])
-    mine_count, unassigned_count, all_count, = set_count_for_all_conversations
+    mine_count, waiting_count, unassigned_count, all_count = set_count_for_all_conversations
     assigned_count = all_count - unassigned_count
 
     {
       conversations: conversations,
       count: {
         mine_count: mine_count,
+        waiting_count: waiting_count,
         assigned_count: assigned_count,
         unassigned_count: unassigned_count,
         all_count: all_count
