@@ -32,6 +32,7 @@ RSpec.describe ConversationFinder do
 
       expect(result[:count]).to eq({
                                      mine_count: 1,
+                                     waiting_count: 0,
                                      assigned_count: 2,
                                      unassigned_count: 0,
                                      all_count: 2

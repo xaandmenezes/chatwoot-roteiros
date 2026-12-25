@@ -68,7 +68,7 @@ const props = defineProps({
 
 const emit = defineEmits(['conversationLoad']);
 const { uiSettings } = useUISettings();
-const { t } = useI18n();
+const { t, te } = useI18n();
 const { isAdmin } = useAdmin();
 const router = useRouter();
 const route = useRoute();
@@ -108,6 +108,7 @@ const advancedFilterTypes = ref(
 const currentUser = useMapGetter('getCurrentUser');
 const chatLists = useMapGetter('getFilteredConversations');
 const mineChatsList = useMapGetter('getMineChats');
+const waitingChatsList = useMapGetter('getWaitingChats');
 const allChatList = useMapGetter('getAllStatusChats');
 const unAssignedChatsList = useMapGetter('getUnAssignedChats');
 const participatingChatsList = useMapGetter('getParticipatingChats');
@@ -200,11 +201,15 @@ const assigneeTabItems = computed(() => {
     ASSIGNEE_TYPE_TAB_PERMISSIONS,
     userPermissions.value,
     item => item.permissions
-  ).map(({ key, count: countKey }) => ({
-    key,
-    name: t(`CHAT_LIST.ASSIGNEE_TYPE_TABS.${key}`),
-    count: conversationStats.value[countKey] || 0,
-  }));
+  ).map(({ key, count: countKey }) => {
+    const tooltipKey = `CHAT_LIST.ASSIGNEE_TYPE_TABS_TOOLTIP.${key}`;
+    return {
+      key,
+      name: t(`CHAT_LIST.ASSIGNEE_TYPE_TABS.${key}`),
+      tooltip: te(tooltipKey) ? t(tooltipKey) : '',
+      count: conversationStats.value[countKey] || 0,
+    };
+  });
 });
 
 const showAssigneeInConversationCard = computed(() => {
@@ -333,6 +338,13 @@ function filterByAssigneeTab(conversations) {
       c => c.meta?.assignee?.id === currentUser.value?.id
     );
   }
+  if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.WAITING) {
+    return conversations.filter(
+      c =>
+        c.meta?.assignee?.id === currentUser.value?.id &&
+        c.waiting_initial_reply === true
+    );
+  }
   if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.UNASSIGNED) {
     return conversations.filter(c => !c.meta?.assignee);
   }
@@ -356,9 +368,15 @@ const conversationList = computed(() => {
       localConversationList = filterByAssigneeTab(
         participatingChatsList.value(filters)
       );
-    } else if (activeAssigneeTab.value === 'me') {
+    } else if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.ME) {
       localConversationList = [...mineChatsList.value(filters)];
-    } else if (activeAssigneeTab.value === 'unassigned') {
+    } else if (
+      activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.WAITING
+    ) {
+      localConversationList = [...waitingChatsList.value(filters)];
+    } else if (
+      activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.UNASSIGNED
+    ) {
       localConversationList = [...unAssignedChatsList.value(filters)];
     } else {
       localConversationList = [...allChatList.value(filters)];

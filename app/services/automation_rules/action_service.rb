@@ -59,6 +59,7 @@ class AutomationRules::ActionService < ActionService
 
     params = { content: message[0], private: false, content_attributes: { automation_rule_id: @rule.id } }
     Messages::MessageBuilder.new(nil, @conversation, params).perform
+    @conversation.dispatch_conversation_updated_event if Conversations::WaitingInitialReply.match?(@conversation)
   end
 
   def add_private_note(message)

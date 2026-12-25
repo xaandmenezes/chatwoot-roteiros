@@ -3,12 +3,14 @@ import * as types from '../mutation-types';
 const state = {
   currentPage: {
     me: 0,
+    waiting: 0,
     unassigned: 0,
     all: 0,
     appliedFilters: 0,
   },
   hasEndReached: {
     me: false,
+    waiting: false,
     unassigned: false,
     all: false,
   },
@@ -51,6 +53,7 @@ export const mutations = {
         ...$state.hasEndReached,
         unassigned: true,
         me: true,
+        waiting: true,
       };
     }
     $state.hasEndReached = {
@@ -61,6 +64,7 @@ export const mutations = {
   [types.default.CLEAR_CONVERSATION_PAGE]: $state => {
     $state.currentPage = {
       me: 0,
+      waiting: 0,
       unassigned: 0,
       all: 0,
       appliedFilters: 0,
@@ -68,6 +72,7 @@ export const mutations = {
 
     $state.hasEndReached = {
       me: false,
+      waiting: false,
       unassigned: false,
       all: false,
       appliedFilters: false,

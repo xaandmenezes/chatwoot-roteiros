@@ -260,12 +260,18 @@ class ActionCableConnector extends BaseActionCableConnector {
       conversation: { last_activity_at: lastActivityAt },
       conversation_id: conversationId,
     } = data;
+    const existingChat =
+      this.app.$store.getters.getConversationById?.(conversationId);
+    const wasWaiting = existingChat?.waiting_initial_reply === true;
     DashboardAudioNotificationHelper.onNewMessage(data);
     this.app.$store.dispatch('addMessage', data);
     this.app.$store.dispatch('updateConversationLastActivity', {
       lastActivityAt,
       conversationId,
     });
+    if (wasWaiting && existingChat?.waiting_initial_reply === false) {
+      this.fetchConversationStats();
+    }
   };
 
   // eslint-disable-next-line class-methods-use-this

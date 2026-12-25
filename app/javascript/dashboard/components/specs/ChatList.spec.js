@@ -18,7 +18,18 @@ const conversations = [
   { id: 1, whatsapp_group: true, meta: { assignee: { id: 1 } } },
   { id: 2, whatsapp_group: true, meta: { assignee: { id: 2 } } },
   { id: 3, whatsapp_group: true, meta: {} },
-  { id: 4, whatsapp_group: false, meta: { assignee: { id: 1 } } },
+  {
+    id: 4,
+    whatsapp_group: false,
+    waiting_initial_reply: false,
+    meta: { assignee: { id: 1 } },
+  },
+  {
+    id: 5,
+    whatsapp_group: false,
+    waiting_initial_reply: true,
+    meta: { assignee: { id: 1 } },
+  },
 ].map(chat => ({ status: 'open', inbox_id: 2, ...chat }));
 
 const routes = [
@@ -45,13 +56,18 @@ const mountList = async (path, conversationType = '', viewer = user) => {
       getChatListLoadingStatus: () => false,
       'inboxes/getInbox': () => () => ({}),
       'bulkActions/getSelectedConversationIds': () => [],
-      'conversationStats/getStats': () => ({ mineCount: 1, allCount: 26 }),
+      'conversationStats/getStats': () => ({
+        mineCount: 2,
+        waitingCount: 1,
+        allCount: 26,
+      }),
       'conversationPage/getCurrentPageFilter': state => filter =>
         filter === 'all' ? state.groupsPage : 0,
       'conversationPage/getHasEndReached': () => () => false,
       getAppliedConversationFiltersV2: () => [],
       getAllStatusChats: conversationGetters.getAllStatusChats,
       getMineChats: conversationGetters.getMineChats,
+      getWaitingChats: conversationGetters.getWaitingChats,
       getUnAssignedChats: conversationGetters.getUnAssignedChats,
     },
   });
@@ -142,7 +158,7 @@ describe('ChatList WhatsApp groups', () => {
     const { wrapper, router, dispatch } = mounted;
 
     expect(wrapper.getComponent(ChatTypeTabs).props('activeTab')).toBe('me');
-    expect(conversationIds(wrapper)).toEqual([4]);
+    expect(conversationIds(wrapper)).toEqual([4, 5]);
 
     wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'unassigned');
     await router.push('/1/groups');
@@ -185,6 +201,39 @@ describe('ChatList WhatsApp groups', () => {
     await flushPromises();
     expect(wrapper.getComponent(ConversationList).props('showAssignee')).toBe(
       true
+    );
+  });
+
+  it('orders tabs as me, waiting, unassigned, all and filters waiting chats assigned to current user', async () => {
+    mounted = await mountList('/1/conversations');
+    const { wrapper, dispatch } = mounted;
+
+    expect(
+      wrapper
+        .getComponent(ChatTypeTabs)
+        .props('items')
+        .map(item => item.key)
+    ).toEqual(['me', 'waiting', 'unassigned', 'all']);
+
+    expect(conversationIds(wrapper)).toEqual([4, 5]);
+    dispatch.mockClear();
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'waiting');
+    await flushPromises();
+
+    expect(wrapper.getComponent(ChatTypeTabs).props('activeTab')).toBe(
+      'waiting'
+    );
+    expect(conversationIds(wrapper)).toEqual([5]);
+    expect(wrapper.getComponent(ConversationList).props('showAssignee')).toBe(
+      true
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      'updateChatListFilters',
+      expect.objectContaining({
+        assigneeType: 'waiting',
+        whatsappScope: 'inbox',
+      })
     );
   });
 });

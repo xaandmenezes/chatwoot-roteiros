@@ -165,6 +165,21 @@ const getters = {
       return isChatMine;
     });
   },
+  getWaitingChats: (_state, _, __, rootGetters) => activeFilters => {
+    const currentUserID = rootGetters.getCurrentUser?.id;
+
+    return _state.allConversations.filter(conversation => {
+      const { assignee, assignee_type: assigneeType } = conversation.meta;
+      const isGroupBot =
+        conversation.whatsapp_group === true && assigneeType === 'AgentBot';
+      const isAssignedToMe =
+        assignee && assignee.id === currentUserID && !isGroupBot;
+      const isWaitingInitialReply = conversation.waiting_initial_reply === true;
+      const shouldFilter = applyPageFilters(conversation, activeFilters);
+
+      return isAssignedToMe && isWaitingInitialReply && shouldFilter;
+    });
+  },
   getAppliedConversationFiltersV2: _state => {
     // TODO: Replace existing one with V2 after migrating the filters to use camelcase
     return _state.appliedFilters.map(camelcaseKeys);

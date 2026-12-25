@@ -47,7 +47,12 @@ describe('useListCommands', () => {
       expect.arrayContaining(['switch_tab', 'filter_status', 'sort_by'])
     );
     expect(ids).toEqual(
-      expect.arrayContaining(['tab-unassigned', 'tab-all', 'status-pending'])
+      expect.arrayContaining([
+        'tab-waiting',
+        'tab-unassigned',
+        'tab-all',
+        'status-pending',
+      ])
     );
     expect(ids).not.toContain('tab-me');
     expect(ids).not.toContain('status-open');
@@ -77,7 +82,7 @@ describe('useListCommands', () => {
       .filter(command => command.parent === 'switch_tab')
       .map(command => command.id);
 
-    expect(tabs).toEqual(['tab-me']);
+    expect(tabs).toEqual(['tab-me', 'tab-waiting']);
   });
 
   it('keeps only sorting while filters or a folder drive the list', () => {
