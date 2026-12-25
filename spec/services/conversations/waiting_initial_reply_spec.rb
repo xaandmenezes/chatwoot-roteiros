@@ -24,9 +24,8 @@ RSpec.describe Conversations::WaitingInitialReply do
     it 'matches when the automated greeting comes from an automation rule or agent bot' do
       automation_conv = create(:conversation, account: account, inbox: inbox, assignee: agent)
       create(:message, account: account, inbox: inbox, conversation: automation_conv, message_type: :incoming, content: 'Oi')
-      create(:message, account: account, inbox: inbox, conversation: automation_conv,
-                       message_type: :outgoing, sender: nil, content: 'Auto',
-                       content_attributes: { automation_rule_id: 12 })
+      create(:message, :bot_message, account: account, inbox: inbox, conversation: automation_conv,
+                                     content: 'Auto', content_attributes: { automation_rule_id: 12 })
 
       bot_conv = create(:conversation, account: account, inbox: inbox, assignee: agent)
       create(:message, account: account, inbox: inbox, conversation: bot_conv, message_type: :incoming, content: 'Oi')

@@ -10,7 +10,7 @@ class Conversations::WaitingInitialReply
 
     def filter_sql_for_user(user_id)
       ActiveRecord::Base.sanitize_sql_array(
-        ["CASE WHEN conversations.assignee_id = ? THEN (#{predicate_sql}) ELSE FALSE END", user_id]
+        ["CASE WHEN conversations.assignee_id = :user_id THEN (#{predicate_sql}) ELSE FALSE END", { user_id: user_id }]
       )
     end
 
@@ -39,7 +39,7 @@ class Conversations::WaitingInitialReply
         latest_public_message_sql,
         ") latest_msg WHERE latest_msg.message_type = #{OUTGOING_TYPE}",
         "AND NOT (#{human_agent_sender_sql})",
-        "AND NOT (COALESCE(latest_msg.additional_attributes, '{}'::jsonb) ? '#{Ryze::OutboundDelivery::DELIVERY_KEY}')",
+        "AND (COALESCE(latest_msg.additional_attributes, '{}'::jsonb) -> '#{Ryze::OutboundDelivery::DELIVERY_KEY}') IS NULL",
         "AND (COALESCE(NULLIF(latest_msg.content_attributes #>> '{}', ''), '{}')::jsonb ->> 'forwarded_message_id') IS NULL",
         "AND NOT EXISTS (#{other_outgoing_message_sql})",
         "AND EXISTS (#{incoming_message_sql}))"
@@ -55,7 +55,7 @@ class Conversations::WaitingInitialReply
     end
 
     def human_agent_sender_sql
-      "latest_msg.sender_type = 'User' AND EXISTS (" \
+      "COALESCE(latest_msg.sender_type, '') = 'User' AND EXISTS (" \
         'SELECT 1 FROM account_users au ' \
         'WHERE au.account_id = conversations.account_id ' \
         "AND au.user_id = latest_msg.sender_id AND au.role = #{AGENT_ROLE})"
