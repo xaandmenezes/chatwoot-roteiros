@@ -23,7 +23,7 @@ class ConversationFinder
   def perform
     set_up
 
-    mine_count, unassigned_count, all_count = set_count_for_all_conversations
+    mine_count, waiting_count, unassigned_count, all_count = set_count_for_all_conversations
     assigned_count = all_count - unassigned_count
 
     filter_by_assignee_type
@@ -32,6 +32,7 @@ class ConversationFinder
       conversations: conversations,
       count: {
         mine_count: mine_count,
+        waiting_count: waiting_count,
         assigned_count: assigned_count,
         unassigned_count: unassigned_count,
         all_count: all_count
@@ -42,12 +43,13 @@ class ConversationFinder
   def perform_meta_only
     set_up
 
-    mine_count, unassigned_count, all_count, = set_count_for_all_conversations
+    mine_count, waiting_count, unassigned_count, all_count = set_count_for_all_conversations
     assigned_count = all_count - unassigned_count
 
     {
       count: {
         mine_count: mine_count,
+        waiting_count: waiting_count,
         assigned_count: assigned_count,
         unassigned_count: unassigned_count,
         all_count: all_count
@@ -111,6 +113,8 @@ class ConversationFinder
     case @assignee_type
     when 'me'
       @conversations = @conversations.assigned_to(current_user)
+    when 'waiting'
+      @conversations = Conversations::WaitingInitialReply.scope(@conversations.assigned_to(current_user))
     when 'unassigned'
       @conversations = @conversations.unassigned
     when 'assigned'
@@ -172,16 +176,18 @@ class ConversationFinder
     return legacy_count_for_all_conversations if @conversations.limit_value || @conversations.offset_value || @conversations.eager_loading?
 
     counts = @conversations.unscope(:order).pick(
-      Arel.sql("COUNT(*) FILTER (WHERE assignee_id = #{current_user.id})"),
-      Arel.sql('COUNT(*) FILTER (WHERE assignee_id IS NULL AND assignee_agent_bot_id IS NULL)'),
+      Arel.sql("COUNT(*) FILTER (WHERE conversations.assignee_id = #{current_user.id})"),
+      Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::WaitingInitialReply.filter_sql_for_user(current_user.id)})"),
+      Arel.sql('COUNT(*) FILTER (WHERE conversations.assignee_id IS NULL AND conversations.assignee_agent_bot_id IS NULL)'),
       Arel.sql('COUNT(*)')
     )
-    counts || [0, 0, 0]
+    counts || [0, 0, 0, 0]
   end
 
   def legacy_count_for_all_conversations
     [
       @conversations.assigned_to(current_user).count,
+      Conversations::WaitingInitialReply.scope(@conversations.assigned_to(current_user)).count,
       @conversations.unassigned.count,
       @conversations.count
     ]

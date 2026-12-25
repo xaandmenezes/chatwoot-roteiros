@@ -177,10 +177,48 @@ describe ConversationFinder do
         result = conversation_finder.perform
         expect(result[:count]).to eq({
                                        mine_count: 2,
+                                       waiting_count: 0,
                                        assigned_count: 4,
                                        unassigned_count: 1,
                                        all_count: 5
                                      })
+      end
+    end
+
+    context 'with assignee_type waiting' do
+      let(:params) { { status: 'open', assignee_type: 'waiting' } }
+
+      it 'returns only current user conversations awaiting initial customer reply and keeps them in mine_count' do
+        my_waiting = create(:conversation, account: account, inbox: inbox, assignee: user_1)
+        create(:message, account: account, inbox: inbox, conversation: my_waiting, message_type: :incoming, content: 'Oi')
+        create(:message, account: account, inbox: inbox, conversation: my_waiting,
+                         message_type: :outgoing, sender: admin, content: 'Mensagem automática')
+
+        my_replied_by_customer = create(:conversation, account: account, inbox: inbox, assignee: user_1)
+        create(:message, account: account, inbox: inbox, conversation: my_replied_by_customer,
+                         message_type: :incoming, content: 'Oi', created_at: 3.minutes.ago)
+        create(:message, account: account, inbox: inbox, conversation: my_replied_by_customer,
+                         message_type: :outgoing, sender: admin, content: 'Auto', created_at: 2.minutes.ago)
+        create(:message, account: account, inbox: inbox, conversation: my_replied_by_customer,
+                         message_type: :incoming, content: 'Quero agendar', created_at: 1.minute.ago)
+
+        other_waiting = create(:conversation, account: account, inbox: inbox, assignee: user_2)
+        create(:message, account: account, inbox: inbox, conversation: other_waiting, message_type: :incoming, content: 'Oi')
+        create(:message, account: account, inbox: inbox, conversation: other_waiting,
+                         message_type: :outgoing, sender: admin, content: 'Auto')
+
+        unassigned_waiting = create(:conversation, account: account, inbox: inbox, assignee: nil)
+        create(:message, account: account, inbox: inbox, conversation: unassigned_waiting, message_type: :incoming, content: 'Oi')
+        create(:message, account: account, inbox: inbox, conversation: unassigned_waiting,
+                         message_type: :outgoing, sender: admin, content: 'Auto')
+
+        result = conversation_finder.perform
+        meta_result = conversation_finder.perform_meta_only
+
+        expect(result[:conversations].map(&:id)).to eq([my_waiting.id])
+        expect(result[:count][:waiting_count]).to eq(1)
+        expect(result[:count][:mine_count]).to eq(4)
+        expect(meta_result[:count]).to eq(result[:count])
       end
     end
 
@@ -272,6 +310,7 @@ describe ConversationFinder do
         result = conversation_finder.perform_meta_only
         expect(result[:count]).to eq({
                                        mine_count: 2,
+                                       waiting_count: 0,
                                        assigned_count: 3,
                                        unassigned_count: 1,
                                        all_count: 4

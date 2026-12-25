@@ -30,9 +30,30 @@ RSpec.describe 'Conversations API', type: :request do
         expect(response).to conform_schema(200)
         body = JSON.parse(response.body, symbolize_names: true)
         expect(body[:data][:meta][:all_count]).to eq(1)
-        expect(body[:data][:meta].keys).to include(:all_count, :mine_count, :assigned_count, :unassigned_count)
+        expect(body[:data][:meta].keys).to include(:all_count, :mine_count, :waiting_count, :assigned_count, :unassigned_count)
         expect(body[:data][:payload].first[:uuid]).to eq(conversation.uuid)
+        expect(body[:data][:payload].first[:waiting_initial_reply]).to be(false)
         expect(body[:data][:payload].first[:messages].first[:id]).to eq(message.id)
+      end
+
+      it 'filters conversations by assignee_type waiting and exposes waiting_initial_reply' do
+        admin_bridge = create(:user, account: account, role: :administrator)
+        waiting_chat = create(:conversation, account: account, inbox: conversation.inbox, assignee: agent)
+        create(:message, account: account, inbox: conversation.inbox, conversation: waiting_chat,
+                         message_type: :incoming, content: 'Oi')
+        create(:message, account: account, inbox: conversation.inbox, conversation: waiting_chat,
+                         message_type: :outgoing, sender: admin_bridge, content: 'Bem-vindo!')
+
+        get "/api/v1/accounts/#{account.id}/conversations",
+            headers: agent.create_new_auth_token,
+            params: { assignee_type: 'waiting' },
+            as: :json
+
+        expect(response).to have_http_status(:success)
+        body = JSON.parse(response.body, symbolize_names: true)
+        expect(body[:data][:meta][:waiting_count]).to eq(1)
+        expect(body[:data][:payload].map { |item| item[:id] }).to eq([waiting_chat.display_id])
+        expect(body[:data][:payload].first[:waiting_initial_reply]).to be(true)
       end
 
       it 'returns contact and conversation labels separately for each authorized conversation' do
@@ -147,7 +168,7 @@ RSpec.describe 'Conversations API', type: :request do
 
         expect(response).to have_http_status(:success)
         body = JSON.parse(response.body, symbolize_names: true)
-        expect(body[:meta].keys).to include(:all_count, :mine_count, :assigned_count, :unassigned_count)
+        expect(body[:meta].keys).to include(:all_count, :mine_count, :waiting_count, :assigned_count, :unassigned_count)
         expect(body[:meta][:all_count]).to eq(1)
       end
     end

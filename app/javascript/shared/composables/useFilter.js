@@ -110,7 +110,10 @@ export const useFilter = ({ filteri18nKey, attributeModel }) => {
         custom_attribute_type: '',
       };
     }
-    if (activeAssigneeTab === wootConstants.ASSIGNEE_TYPE.ME) {
+    if (
+      activeAssigneeTab === wootConstants.ASSIGNEE_TYPE.ME ||
+      activeAssigneeTab === wootConstants.ASSIGNEE_TYPE.WAITING
+    ) {
       return {
         attribute_key: 'assignee_id',
         filter_operator: 'equal_to',

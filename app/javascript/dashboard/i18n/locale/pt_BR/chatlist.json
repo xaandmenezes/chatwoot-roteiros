@@ -17,8 +17,13 @@
     "FILTER_ALL": "Todos",
     "ASSIGNEE_TYPE_TABS": {
       "me": "Minhas",
-      "unassigned": "Não atribuídas",
+      "waiting": "Esperando",
+      "unassigned": "NA",
       "all": "Todos"
+    },
+    "ASSIGNEE_TYPE_TABS_TOOLTIP": {
+      "waiting": "Aguardando resposta do cliente após mensagem automática",
+      "unassigned": "Não atribuídas"
     },
     "CHAT_STATUS_FILTER_ITEMS": {
       "open": {
