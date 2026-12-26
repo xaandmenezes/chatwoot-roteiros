@@ -93,4 +93,58 @@ RSpec.describe Psr::LeadReassignmentSlaService do
     expect(described_class.new(inbox: inbox, now: now).perform).to eq(0)
     expect(lead.reload.assignee_id).to eq(agent_a.id)
   end
+
+  it 'never reassigns a reopened conversation when the assigned agent already replied before resolving' do
+    assigned_at = tz.local(2026, 12, 14, 9, 0, 0)
+    replied_at = tz.local(2026, 12, 14, 9, 10, 0)
+    now = tz.local(2026, 12, 16, 14, 0, 0)
+    allow(OnlineStatusTracker).to receive(:get_available_users).and_return(
+      agent_a.id.to_s => 'offline',
+      agent_b.id.to_s => 'online'
+    )
+
+    lead = create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      team: sales_team,
+      assignee: agent_a,
+      status: :resolved,
+      created_at: assigned_at,
+      first_reply_created_at: replied_at,
+      additional_attributes: { 'psr_sla_assigned_at' => assigned_at.iso8601 }
+    )
+    create(:message, account: account, inbox: inbox, conversation: lead, message_type: :outgoing, sender: agent_a, created_at: replied_at)
+    create(:message, account: account, inbox: inbox, conversation: lead, message_type: :incoming, sender: lead.contact, created_at: now - 4.hours)
+
+    expect(lead.reload.status).to eq('open')
+    expect(described_class.new(inbox: inbox, now: now).perform).to eq(0)
+    expect(lead.reload.assignee_id).to eq(agent_a.id)
+  end
+
+  it 'reassigns a reopened conversation when the agent resolved it without ever replying' do
+    assigned_at = tz.local(2026, 12, 16, 8, 30, 0)
+    now = tz.local(2026, 12, 16, 12, 0, 0)
+    allow(OnlineStatusTracker).to receive(:get_available_users).and_return(
+      agent_a.id.to_s => 'online',
+      agent_b.id.to_s => 'online'
+    )
+
+    lead = create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      team: sales_team,
+      assignee: agent_a,
+      status: :resolved,
+      created_at: assigned_at,
+      additional_attributes: { 'psr_sla_assigned_at' => assigned_at.iso8601 }
+    )
+    create(:message, account: account, inbox: inbox, conversation: lead, message_type: :incoming, sender: lead.contact, created_at: now - 10.minutes)
+
+    expect(lead.reload.status).to eq('open')
+    expect(described_class.new(inbox: inbox, now: now).perform).to eq(1)
+    expect(lead.reload.assignee_id).to eq(agent_b.id)
+    expect(lead.additional_attributes['psr_sla_last_reason']).to eq('sla_3h_no_reply')
+  end
 end

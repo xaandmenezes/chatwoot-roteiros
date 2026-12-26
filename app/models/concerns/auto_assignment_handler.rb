@@ -3,11 +3,30 @@ module AutoAssignmentHandler
   include Events::Types
 
   included do
+    before_save :release_removed_inbox_assignee_on_reopen, unless: :new_record?
     before_save :run_legacy_auto_assignment, unless: [:new_record?, :pilot_assignment_inbox?]
     after_save :run_auto_assignment
   end
 
   private
+
+  def release_removed_inbox_assignee_on_reopen
+    return unless reopening_resolved_conversation?
+    return unless assignee_removed_from_inbox?
+
+    self.assignee = nil
+  end
+
+  def reopening_resolved_conversation?
+    status_changed? && open? && status_was == 'resolved'
+  end
+
+  def assignee_removed_from_inbox?
+    return false if will_save_change_to_assignee_id? || assignee_id.blank? || ai_assignee_type.present?
+    return false unless inbox&.enable_auto_assignment?
+
+    !inbox.inbox_members.exists?(user_id: assignee_id)
+  end
 
   # Legacy (V1) assignment for status changes runs inside the same save, so status and
   # assignee commit as one change-set; a follow-up save would reset saved_changes and

@@ -33,4 +33,18 @@ describe('Inbox Settings', () => {
 
     expect(result).toBe(false);
   });
+
+  it('forces locktoSingleConversation to true for compatible inboxes even if toggled to false', () => {
+    const context = {
+      canLocktoSingleConversation: true,
+      locktoSingleConversation: false,
+      inbox: {
+        id: 1,
+        lock_to_single_conversation: false,
+      },
+    };
+
+    Settings.methods.toggleLockToSingleConversation.call(context, false);
+    expect(context.locktoSingleConversation).toBe(true);
+  });
 });
