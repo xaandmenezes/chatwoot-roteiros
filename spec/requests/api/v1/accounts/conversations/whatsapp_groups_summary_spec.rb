@@ -23,6 +23,7 @@ RSpec.describe 'WhatsApp groups summary' do
     contact_inbox = create(:contact_inbox, contact: contact, inbox: inbox, source_id: jid)
     conversation = build_group_conversation(contact, contact_inbox, jid, status, unread)
     add_group_message(conversation, options, last_activity_at)
+    conversation.update_columns(status: Conversation.statuses[status], last_activity_at: last_activity_at) # rubocop:disable Rails/SkipsModelValidations
     conversation
   end
 
@@ -49,7 +50,6 @@ RSpec.describe 'WhatsApp groups summary' do
       content: options.fetch(:message_content, 'Olá grupo'),
       created_at: last_activity_at
     )
-    conversation.update_column(:last_activity_at, last_activity_at) # rubocop:disable Rails/SkipsModelValidations
   end
 
   it 'prioritizes the latest unread open group and ignores direct and resolved conversations' do
