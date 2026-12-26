@@ -732,7 +732,10 @@
         "ENABLED": "Reabrir a mesma conversa",
         "DISABLED": "Criar novas conversas",
         "ENABLED_DESCRIPTION": "Quando um contado enviar mensagem novamente, a conversa anterior será reaberta.",
-        "DISABLED_DESCRIPTION": "Uma nova conversa será criada toda vez que a anterior estiver resolvida."
+        "DISABLED_DESCRIPTION": "Uma nova conversa será criada toda vez que a anterior estiver resolvida.",
+        "ENFORCED_BADGE": "Obrigatório",
+        "DISABLED_BADGE": "Bloqueado",
+        "ENFORCED_DESCRIPTION": "Regra obrigatória: novas mensagens sempre reabrem a mesma conversa para manter o histórico e o vendedor responsável."
       },
       "ENABLE_HMAC": {
         "LABEL": "Ativar"

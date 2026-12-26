@@ -102,8 +102,26 @@ describe ConversationBuilder do
     end
 
     context 'when lock_to_single_conversation is true for api inbox' do
-      before do
-        api_inbox.update!(lock_to_single_conversation: true)
+      it 'enforces lock_to_single_conversation by default and reuses a resolved conversation with its assignee' do
+        assignee = create(:user, account: account, role: :agent)
+        existing_conversation = create(
+          :conversation,
+          account: account,
+          inbox: api_inbox,
+          contact: contact,
+          contact_inbox: contact_api_inbox,
+          assignee: assignee,
+          status: :resolved
+        )
+
+        conversation = described_class.new(
+          contact_inbox: contact_api_inbox,
+          params: {}
+        ).perform
+
+        expect(api_inbox.reload.lock_to_single_conversation).to be(true)
+        expect(conversation.id).to eq(existing_conversation.id)
+        expect(conversation.assignee_id).to eq(assignee.id)
       end
 
       it 'creates conversation when existing api conversation is not present' do
@@ -178,9 +196,13 @@ describe ConversationBuilder do
           additional_attributes: { whatsapp_jid: direct_jid, ryze_history_binding: 'forged', referral: 'allowed' }
         )
 
-        session_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: bridge_user).perform.reload
-        agent_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, user: agent_user, api_token_request: true).perform.reload
-        anon_conv = described_class.new(contact_inbox: contact_api_inbox, params: params, api_token_request: true).perform.reload
+        session_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
+        agent_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
+        anon_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
+
+        session_conv = described_class.new(contact_inbox: session_ci, params: params, user: bridge_user).perform.reload
+        agent_conv = described_class.new(contact_inbox: agent_ci, params: params, user: agent_user, api_token_request: true).perform.reload
+        anon_conv = described_class.new(contact_inbox: anon_ci, params: params, api_token_request: true).perform.reload
 
         expect(session_conv.additional_attributes).to eq('referral' => 'allowed')
         expect(agent_conv.additional_attributes).to eq('referral' => 'allowed')
@@ -189,9 +211,10 @@ describe ConversationBuilder do
 
       it 'strips invalid whatsapp_jid values even for API token bridge requests' do
         ['invalid-jid', '12345@s.whatsapp.net', 'not-digits@g.us', '5511999999999@evil.net', ''].each do |bad_jid|
+          bad_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
           params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: bad_jid, referral: 'ok' })
           conversation = described_class.new(
-            contact_inbox: contact_api_inbox, params: params, user: bridge_user, api_token_request: true
+            contact_inbox: bad_ci, params: params, user: bridge_user, api_token_request: true
           ).perform.reload
           expect(conversation.additional_attributes).to eq('referral' => 'ok')
         end
@@ -199,17 +222,19 @@ describe ConversationBuilder do
 
       it 'strips whatsapp_jid on duplicate JID, BR phone variant, same-contact split-brain, or concurrent unique violation' do
         create(:conversation, account: account, inbox: api_inbox, additional_attributes: { 'whatsapp_jid' => '551199999999@s.whatsapp.net' })
+        variant_ci = create(:contact_inbox, contact: create(:contact, account: account), inbox: api_inbox)
         variant_params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: direct_jid, referral: 'variant' })
         variant_conv = described_class.new(
-          contact_inbox: contact_api_inbox, params: variant_params, user: bridge_user, api_token_request: true
+          contact_inbox: variant_ci, params: variant_params, user: bridge_user, api_token_request: true
         ).perform.reload
         expect(variant_conv.additional_attributes).to eq('referral' => 'variant')
 
         create(:conversation, account: account, inbox: api_inbox, contact: contact, contact_inbox: contact_api_inbox,
                               additional_attributes: { 'whatsapp_jid' => '100200300400500@lid' })
+        split_ci = create(:contact_inbox, contact: contact, inbox: api_inbox)
         split_params = ActionController::Parameters.new(additional_attributes: { whatsapp_jid: '5511888887777@s.whatsapp.net', referral: 'split' })
         split_conv = described_class.new(
-          contact_inbox: contact_api_inbox, params: split_params, user: bridge_user, api_token_request: true
+          contact_inbox: split_ci, params: split_params, user: bridge_user, api_token_request: true
         ).perform.reload
         expect(split_conv.additional_attributes).to eq('referral' => 'split')
 

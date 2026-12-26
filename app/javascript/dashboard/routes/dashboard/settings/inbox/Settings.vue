@@ -582,7 +582,9 @@ export default {
       this.channelWelcomeTagline = this.inbox.welcome_tagline || '';
       this.selectedFeatureFlags = this.inbox.selected_feature_flags || [];
       this.replyTime = this.inbox.reply_time;
-      this.locktoSingleConversation = this.inbox.lock_to_single_conversation;
+      this.locktoSingleConversation = this.canLocktoSingleConversation
+        ? true
+        : this.inbox.lock_to_single_conversation;
       this.selectedPortalSlug = this.inbox.help_center
         ? this.inbox.help_center.slug
         : '';
@@ -713,7 +715,9 @@ export default {
                 portal => portal.slug === this.selectedPortalSlug
               )?.id || null
             : null,
-          lock_to_single_conversation: this.locktoSingleConversation,
+          lock_to_single_conversation: this.canLocktoSingleConversation
+            ? true
+            : this.locktoSingleConversation,
           sender_name_type: this.senderNameType,
           business_name: this.businessName || null,
           channel: {
@@ -772,7 +776,9 @@ export default {
       this.showBusinessNameInput = false;
     },
     toggleLockToSingleConversation(value) {
-      this.locktoSingleConversation = value;
+      this.locktoSingleConversation = this.canLocktoSingleConversation
+        ? true
+        : value;
     },
   },
   validations: {
@@ -1064,6 +1070,7 @@ export default {
               <template #extra>
                 <LockToSingleConversationPreview
                   :lock-to-single-conversation="locktoSingleConversation"
+                  :enforced="canLocktoSingleConversation"
                   @update="toggleLockToSingleConversation"
                 />
               </template>

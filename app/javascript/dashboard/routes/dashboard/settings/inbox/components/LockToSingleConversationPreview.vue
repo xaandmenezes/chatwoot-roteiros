@@ -1,14 +1,25 @@
 <script setup>
+import Label from 'dashboard/components-next/label/Label.vue';
 import RadioCard from 'dashboard/components-next/radioCard/RadioCard.vue';
 
-defineProps({
+const props = defineProps({
   lockToSingleConversation: {
     type: Boolean,
-    default: false,
+    default: true,
+  },
+  enforced: {
+    type: Boolean,
+    default: true,
   },
 });
 
-defineEmits(['update']);
+const emit = defineEmits(['update']);
+
+const handleSelect = value => {
+  if (props.enforced && !value) return;
+
+  emit('update', value);
+};
 </script>
 
 <template>
@@ -21,9 +32,22 @@ defineEmits(['update']);
       :description="
         $t('INBOX_MGMT.EDIT.LOCK_TO_SINGLE_CONVERSATION.DISABLED_DESCRIPTION')
       "
-      :is-active="!lockToSingleConversation"
+      :is-active="!enforced && !lockToSingleConversation"
+      :disabled="enforced"
+      :disabled-label="
+        enforced
+          ? $t('INBOX_MGMT.EDIT.LOCK_TO_SINGLE_CONVERSATION.DISABLED_BADGE')
+          : ''
+      "
+      :disabled-message="
+        enforced
+          ? $t(
+              'INBOX_MGMT.EDIT.LOCK_TO_SINGLE_CONVERSATION.ENFORCED_DESCRIPTION'
+            )
+          : ''
+      "
       class="flex-1"
-      @select="$emit('update', false)"
+      @select="handleSelect(false)"
     />
 
     <RadioCard
@@ -32,9 +56,19 @@ defineEmits(['update']);
       :description="
         $t('INBOX_MGMT.EDIT.LOCK_TO_SINGLE_CONVERSATION.ENABLED_DESCRIPTION')
       "
-      :is-active="lockToSingleConversation"
+      :is-active="enforced || lockToSingleConversation"
       class="flex-1"
-      @select="$emit('update', true)"
-    />
+      @select="handleSelect(true)"
+    >
+      <template v-if="enforced" #badge>
+        <Label
+          :label="
+            $t('INBOX_MGMT.EDIT.LOCK_TO_SINGLE_CONVERSATION.ENFORCED_BADGE')
+          "
+          color="blue"
+          compact
+        />
+      </template>
+    </RadioCard>
   </div>
 </template>
