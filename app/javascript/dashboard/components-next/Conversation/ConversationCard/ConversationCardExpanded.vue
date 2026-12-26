@@ -71,8 +71,19 @@ const resolvedFunnelStage = computed(
 const hasLabels = computed(
   () => props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0
 );
+const isSharedConversation = computed(() => {
+  const ids = props.chat?.shared_participant_ids;
+  if (!Array.isArray(ids) || !ids.length) return false;
+  const assigneeId = props.chat?.meta?.assignee?.id;
+  return ids.some(id => id !== assigneeId);
+});
 const showLabelsSection = computed(() =>
-  Boolean(hasLabels.value || leadTemperature.value || resolvedFunnelStage.value)
+  Boolean(
+    hasLabels.value ||
+      leadTemperature.value ||
+      resolvedFunnelStage.value ||
+      isSharedConversation.value
+  )
 );
 
 const voiceCallData = computed(() => {
@@ -254,6 +265,14 @@ const selectedModel = computed({
         class="min-w-0 w-full flex items-center justify-end gap-1.5"
         :class="orderClass('labels')"
       >
+        <span
+          v-if="isSharedConversation"
+          data-testid="conversation-card-shared-badge"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-n-blue-7 bg-n-blue-2 text-[10px] font-medium leading-3 text-n-blue-11 shrink-0"
+        >
+          <Icon icon="i-lucide-users" class="size-2.5 shrink-0" />
+          <span>{{ $t('CONVERSATION_PARTICIPANTS.SHARED_BADGE') }}</span>
+        </span>
         <LeadTemperatureBadge
           v-if="leadTemperature"
           :value="leadTemperature"

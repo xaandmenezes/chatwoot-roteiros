@@ -159,8 +159,11 @@ const getters = {
         conversation.whatsapp_group === true && assigneeType === 'AgentBot';
       const isAssignedToMe =
         assignee && assignee.id === currentUserID && !isGroupBot;
+      const isSharedWithMe = (
+        conversation.shared_participant_ids || []
+      ).includes(currentUserID);
       const shouldFilter = applyPageFilters(conversation, activeFilters);
-      const isChatMine = isAssignedToMe && shouldFilter;
+      const isChatMine = (isAssignedToMe || isSharedWithMe) && shouldFilter;
 
       return isChatMine;
     });

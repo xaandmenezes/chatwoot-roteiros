@@ -244,4 +244,63 @@ RSpec.describe 'Conversation Participants API', type: :request do
       end
     end
   end
+
+  describe 'restricted inbox shared co-responsibles' do
+    let(:sales_team) { create(:team, account: account, name: 'vendas', allow_auto_assign: true) }
+    let(:post_sale_team) { create(:team, account: account, name: 'pos venda', allow_auto_assign: false) }
+    let(:restricted_inbox) { create(:inbox, account: account, default_team: sales_team, restrict_visibility_by_team: true) }
+    let(:post_sale_agent) { create(:user, account: account, role: :agent) }
+    let(:sales_agent) { create(:user, account: account, role: :agent) }
+    let(:historical_agent) { create(:user, account: account, role: :agent) }
+    let(:restricted_conversation) do
+      create(:conversation, account: account, inbox: restricted_inbox, team: post_sale_team, assignee: post_sale_agent)
+    end
+
+    before do
+      [post_sale_agent, sales_agent, historical_agent].each { |u| create(:inbox_member, inbox: restricted_inbox, user: u) }
+      create(:team_member, team: post_sale_team, user: post_sale_agent)
+      create(:team_member, team: sales_team, user: sales_agent)
+      create(:team_member, team: sales_team, user: historical_agent)
+    end
+
+    it 'hides non-shared historical participants and grants shared_access on update' do
+      create(:conversation_participant, conversation: restricted_conversation, user: historical_agent, shared_access: false)
+
+      get api_v1_account_conversation_participants_url(account_id: account.id, conversation_id: restricted_conversation.display_id),
+          headers: post_sale_agent.create_new_auth_token,
+          as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(response.body).not_to include(historical_agent.email)
+
+      patch api_v1_account_conversation_participants_url(account_id: account.id, conversation_id: restricted_conversation.display_id),
+            params: { user_ids: [post_sale_agent.id, sales_agent.id] },
+            headers: post_sale_agent.create_new_auth_token,
+            as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(Conversations::SharedAccess.shared_with?(restricted_conversation, sales_agent)).to be(true)
+      expect(Conversations::TeamVisibility.allowed?(restricted_conversation, sales_agent)).to be(true)
+    end
+
+    it 'revokes shared_access and broadcasts access_revoked when a co-responsible is removed' do
+      Conversations::SharedAccess.grant!(restricted_conversation, sales_agent.id)
+
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        [sales_agent.pubsub_token],
+        'conversation.access_revoked',
+        hash_including(conversation_id: restricted_conversation.display_id, soft: true, account_id: account.id)
+      )
+      allow(ActionCableBroadcastJob).to receive(:perform_later).with(anything, Events::Types::CONVERSATION_UPDATED, anything, anything)
+
+      patch api_v1_account_conversation_participants_url(account_id: account.id, conversation_id: restricted_conversation.display_id),
+            params: { user_ids: [post_sale_agent.id] },
+            headers: post_sale_agent.create_new_auth_token,
+            as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(Conversations::SharedAccess.shared_with?(restricted_conversation, sales_agent)).to be(false)
+      expect(Conversations::TeamVisibility.allowed?(restricted_conversation, sales_agent)).to be(false)
+    end
+  end
 end

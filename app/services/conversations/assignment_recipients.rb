@@ -4,7 +4,8 @@ class Conversations::AssignmentRecipients
     account_users = conversation.account.account_users
     members = conversation.inbox.inbox_members
     unless Conversations::AssignmentAccess.group?(conversation)
-      members = members.where(supervisor: true).or(members.where(user_id: conversation.assignee_id))
+      allowed_ids = ([conversation.assignee_id] + Conversations::SharedAccess.user_ids_for(conversation)).compact.uniq
+      members = members.where(supervisor: true).or(members.where(user_id: allowed_ids))
     end
 
     permitted = account_users.administrator.or(account_users.where(user_id: members.select(:user_id)))

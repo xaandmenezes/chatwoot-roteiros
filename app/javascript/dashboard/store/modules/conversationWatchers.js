@@ -108,6 +108,14 @@ export const actions = {
         conversationId,
         data: response.data,
       });
+      const sharedParticipantIds = (response.data || [])
+        .filter(participant => participant.shared_access)
+        .map(participant => participant.id);
+      commit(
+        'UPDATE_CONVERSATION_SHARED_PARTICIPANTS',
+        { conversationId, sharedParticipantIds },
+        { root: true }
+      );
       if (shouldRefreshUnreadCounts) {
         refreshConversationUnreadCounts(dispatch);
       }

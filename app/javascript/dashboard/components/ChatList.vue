@@ -358,7 +358,9 @@ const pageTitle = computed(() => {
 function filterByAssigneeTab(conversations) {
   if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.ME) {
     return conversations.filter(
-      c => c.meta?.assignee?.id === currentUser.value?.id
+      c =>
+        c.meta?.assignee?.id === currentUser.value?.id ||
+        (c.shared_participant_ids || []).includes(currentUser.value?.id)
     );
   }
   if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.WAITING) {

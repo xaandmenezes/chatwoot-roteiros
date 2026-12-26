@@ -1,5 +1,6 @@
 contact_labels_by_id = Conversations::ContactLabels.for_conversations(Current.account, @conversations)
 waiting_initial_reply_ids = Conversations::WaitingInitialReply.ids_for(@conversations)
+shared_participant_ids_by_conv = Conversations::SharedAccess.user_ids_by_conversation(@conversations)
 
 json.meta do
   json.mine_count @conversations_count[:mine_count]
@@ -13,6 +14,7 @@ json.payload do
                   formats: [:json],
                   conversation: conversation,
                   contact_labels: contact_labels_by_id.fetch(conversation.contact_id, []),
-                  waiting_initial_reply: waiting_initial_reply_ids.include?(conversation.id)
+                  waiting_initial_reply: waiting_initial_reply_ids.include?(conversation.id),
+                  shared_participant_ids: shared_participant_ids_by_conv.fetch(conversation.id, [])
   end
 end

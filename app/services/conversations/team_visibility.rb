@@ -64,10 +64,10 @@ class Conversations::TeamVisibility
       User.where(id: permitted.select(:user_id))
     end
 
-    def revoked_users(conversation, previous_team_id: nil, previous_assignee_id: nil)
+    def revoked_users(conversation, previous_team_id: nil, previous_assignee_id: nil, candidate_user_ids: [])
       return User.none unless enabled?(conversation.inbox) && !group?(conversation)
 
-      candidate_ids = candidate_revocation_ids(previous_team_id, previous_assignee_id)
+      candidate_ids = candidate_revocation_ids(previous_team_id, previous_assignee_id, candidate_user_ids)
       return User.none if candidate_ids.empty?
 
       revoked_ids = compute_revoked_ids(conversation, candidate_ids)
@@ -86,7 +86,7 @@ class Conversations::TeamVisibility
 
     def agent_allowed?(conversation, user)
       return false unless InboxMember.exists?(inbox_id: conversation.inbox_id, user_id: user.id)
-      return true if group?(conversation) || conversation.assignee_id == user.id
+      return true if group?(conversation) || conversation.assignee_id == user.id || Conversations::SharedAccess.shared_with?(conversation, user)
       return false if conversation.team_id.blank?
 
       TeamMember.exists?(team_id: conversation.team_id, user_id: user.id)
@@ -98,6 +98,7 @@ class Conversations::TeamVisibility
 
       base = account.conversations.where(inbox_id: member_inbox_ids)
       scoped = base.assigned_to(user)
+      scoped = scoped.or(base.where(id: Conversations::SharedAccess.shared_conversation_ids_for(account, user)))
       team_ids = TeamMember.joins(:team).where(user_id: user.id, teams: { account_id: account.id }).pluck(:team_id)
       scoped = scoped.or(base.where(team_id: team_ids)) if team_ids.any?
 
@@ -105,8 +106,8 @@ class Conversations::TeamVisibility
       group_relation ? scoped.or(base.where(id: group_relation.select(:id))) : scoped
     end
 
-    def candidate_revocation_ids(previous_team_id, previous_assignee_id)
-      ids = []
+    def candidate_revocation_ids(previous_team_id, previous_assignee_id, candidate_user_ids = [])
+      ids = Array(candidate_user_ids).compact
       ids << previous_assignee_id if previous_assignee_id.present?
       ids.concat(TeamMember.where(team_id: previous_team_id).pluck(:user_id)) if previous_team_id.present?
       ids.uniq
@@ -127,7 +128,7 @@ class Conversations::TeamVisibility
     end
 
     def allowed_inbox_member_ids(conversation, inbox_members)
-      user_ids = []
+      user_ids = Conversations::SharedAccess.user_ids_for(conversation)
       user_ids << conversation.assignee_id if conversation.assignee_id.present?
       user_ids.concat(TeamMember.where(team_id: conversation.team_id).pluck(:user_id)) if conversation.team_id.present?
       return inbox_members.none.select(:user_id) if user_ids.empty?

@@ -198,6 +198,9 @@ export default {
         @click="onSelfAssign"
       />
     </div>
+    <p class="mt-2 mb-0 text-xs leading-4 text-n-slate-10">
+      {{ $t('CONVERSATION_PARTICIPANTS.SHARED_HINT') }}
+    </p>
     <div
       v-on-clickaway="
         () => {

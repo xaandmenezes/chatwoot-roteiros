@@ -66,4 +66,29 @@ describe('ConversationCardExpanded', () => {
     expect(wrapper.findComponent(LeadTemperatureBadge).exists()).toBe(true);
     expect(wrapper.findComponent(ConversationLabels).exists()).toBe(true);
   });
+
+  it('expands the labels section and renders the shared badge when shared with a co-responsible', () => {
+    const wrapper = mountCard({
+      shared_participant_ids: [9],
+      meta: { assignee: { id: 4, name: 'Bruno' } },
+    });
+
+    expect(wrapper.classes()).toContain(
+      'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
+    );
+    expect(
+      wrapper.find('[data-testid="conversation-card-shared-badge"]').exists()
+    ).toBe(true);
+  });
+
+  it('does not render the shared badge when shared_participant_ids only matches the assignee', () => {
+    const wrapper = mountCard({
+      shared_participant_ids: [4],
+      meta: { assignee: { id: 4, name: 'Bruno' } },
+    });
+
+    expect(
+      wrapper.find('[data-testid="conversation-card-shared-badge"]').exists()
+    ).toBe(false);
+  });
 });

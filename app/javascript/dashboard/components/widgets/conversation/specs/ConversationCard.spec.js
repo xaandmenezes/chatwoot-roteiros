@@ -160,4 +160,34 @@ describe('ConversationCard', () => {
       wrapper.findComponent({ name: 'LeadTemperatureBadge' }).props('value')
     ).toBe('muito quente');
   });
+
+  it('renders the shared badge when shared_participant_ids contains a user other than the assignee', () => {
+    const wrapper = mountComponent(
+      {
+        shared_participant_ids: [2],
+        meta: { assignee: { id: 1, name: 'Ana' } },
+      },
+      {},
+      { assignee: { id: 1, name: 'Ana' } }
+    );
+
+    expect(
+      wrapper.find('[data-testid="conversation-card-shared-badge"]').exists()
+    ).toBe(true);
+  });
+
+  it('does not render the shared badge when shared_participant_ids only contains the assignee', () => {
+    const wrapper = mountComponent(
+      {
+        shared_participant_ids: [1],
+        meta: { assignee: { id: 1, name: 'Ana' } },
+      },
+      {},
+      { assignee: { id: 1, name: 'Ana' } }
+    );
+
+    expect(
+      wrapper.find('[data-testid="conversation-card-shared-badge"]').exists()
+    ).toBe(false);
+  });
 });

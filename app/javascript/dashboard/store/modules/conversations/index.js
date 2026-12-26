@@ -253,6 +253,18 @@ export const mutations = {
     }
   },
 
+  UPDATE_CONVERSATION_SHARED_PARTICIPANTS(
+    _state,
+    { conversationId, sharedParticipantIds }
+  ) {
+    const conversation = _state.allConversations.find(
+      c => c.id === conversationId
+    );
+    if (conversation) {
+      conversation.shared_participant_ids = [...sharedParticipantIds];
+    }
+  },
+
   [types.SET_PSR_TRAVEL_DATES_PENDING_SUGGESTION](
     _state,
     { conversationId, suggestion }

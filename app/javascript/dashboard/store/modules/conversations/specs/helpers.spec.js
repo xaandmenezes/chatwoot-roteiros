@@ -312,6 +312,22 @@ describe('Conversation Helpers', () => {
           )
         ).toBe(true);
       });
+
+      it('allows conversations shared with the current user under participating permission', () => {
+        const sharedConversation = {
+          meta: { assignee: { id: 2 } },
+          shared_participant_ids: [1],
+        };
+
+        expect(
+          applyRoleFilter(
+            sharedConversation,
+            'custom_role',
+            ['conversation_participating_manage'],
+            1
+          )
+        ).toBe(true);
+      });
     });
   });
 });
