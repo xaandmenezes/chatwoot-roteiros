@@ -3,39 +3,42 @@ module AssignmentHandler
   include Events::Types
 
   included do
-    attr_accessor :skip_post_sale_auto_share
-
-    before_save :prepare_shared_access_transition
+    before_save :prepare_shared_access_revocation
     before_save :ensure_assignee_is_from_team
-    after_save :apply_shared_access_transition
-    after_commit :notify_assignment_change, :process_assignment_changes
+    after_save :apply_shared_access_revocation
+    after_commit :notify_assignment_change, :notify_revoked_shared_participants, :process_assignment_changes
   end
 
   private
 
-  def prepare_shared_access_transition
-    @shared_access_grant_user_id = nil
+  def prepare_shared_access_revocation
+    @revoke_all_shared_access = entering_post_sale_team?
     @shared_access_revoke_user_id = nil
+    @revoked_shared_user_ids = []
+    return if @revoke_all_shared_access
 
-    if auto_share_sales_post_sale_handoff?
-      @shared_access_grant_user_id = assignee_id_was
-    elsif revoke_previous_assignee_shared_access?
-      @shared_access_revoke_user_id = assignee_id_was
+    @shared_access_revoke_user_id = assignee_id_was if revoke_previous_assignee_shared_access?
+  end
+
+  def apply_shared_access_revocation
+    if @revoke_all_shared_access
+      @revoked_shared_user_ids = Conversations::SharedAccess.revoke_all!(self)
+    elsif @shared_access_revoke_user_id.present?
+      Conversations::SharedAccess.revoke!(self, @shared_access_revoke_user_id)
     end
-  end
-
-  def apply_shared_access_transition
-    Conversations::SharedAccess.grant!(self, @shared_access_grant_user_id) if @shared_access_grant_user_id.present?
-    Conversations::SharedAccess.revoke!(self, @shared_access_revoke_user_id) if @shared_access_revoke_user_id.present?
   ensure
-    @shared_access_grant_user_id = nil
+    @revoke_all_shared_access = false
     @shared_access_revoke_user_id = nil
   end
 
-  def auto_share_sales_post_sale_handoff?
-    return false if skip_post_sale_auto_share || !team_id_changed? || assignee_id_was.blank?
+  def notify_revoked_shared_participants
+    ids = Array(@revoked_shared_user_ids)
+    @revoked_shared_user_ids = []
+    Conversations::SharedAccess.notify_extra_revoked_users(self, ids, previous_changes) if ids.any?
+  end
 
-    Conversations::SharedAccess.sales_post_sale_handoff?(self, previous_team_id: team_id_was, new_team: team)
+  def entering_post_sale_team?
+    team_id_changed? && team_id.present? && Conversations::SharedAccess.post_sale_team?(account, team)
   end
 
   def revoke_previous_assignee_shared_access?

@@ -90,24 +90,43 @@ RSpec.describe Conversations::SharedAccess do
   end
 
   describe 'Sales <-> Post-Sale handoffs and normal sales transfers' do
-    it 'automatically keeps the previous salesperson as co-responsible on handoff to post-sale' do
+    it 'does not keep the previous salesperson and revokes prior co-responsibles when transferring to post-sale' do
       conversation = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: sales_agent)
+      described_class.grant!(conversation, sales_peer.id)
 
       conversation.update!(team: post_sale_team, assignee: post_sale_agent)
 
-      expect(described_class.shared_with?(conversation, sales_agent)).to be(true)
-      expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(true)
+      expect(described_class.shared_with?(conversation, sales_agent)).to be(false)
+      expect(described_class.shared_with?(conversation, sales_peer)).to be(false)
+      expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(false)
       expect(Conversations::TeamVisibility.allowed?(conversation, sales_peer)).to be(false)
       expect(Conversations::TeamVisibility.allowed?(conversation, post_sale_agent)).to be(true)
     end
 
-    it 'automatically keeps the previous post-sale assignee as co-responsible when returning to sales' do
+    it 'allows post-sale to manually add a salesperson afterwards and keeps them when reassigning within post-sale' do
+      other_post_sale_agent = create(:user, account: account, role: :agent)
+      create(:inbox_member, inbox: inbox, user: other_post_sale_agent)
+      create(:team_member, team: post_sale_team, user: other_post_sale_agent)
+      conversation = create(:conversation, account: account, inbox: inbox, team: sales_team, assignee: sales_agent)
+
+      conversation.update!(team: post_sale_team, assignee: post_sale_agent)
+      expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(false)
+
+      described_class.grant!(conversation, sales_agent.id)
+      conversation.update!(assignee: other_post_sale_agent)
+
+      expect(described_class.shared_with?(conversation, sales_agent)).to be(true)
+      expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(true)
+      expect(Conversations::TeamVisibility.allowed?(conversation, other_post_sale_agent)).to be(true)
+    end
+
+    it 'does not auto-share the previous post-sale assignee when returning to sales' do
       conversation = create(:conversation, account: account, inbox: inbox, team: post_sale_team, assignee: post_sale_agent)
 
       conversation.update!(team: sales_team, assignee: sales_agent)
 
-      expect(described_class.shared_with?(conversation, post_sale_agent)).to be(true)
-      expect(Conversations::TeamVisibility.allowed?(conversation, post_sale_agent)).to be(true)
+      expect(described_class.shared_with?(conversation, post_sale_agent)).to be(false)
+      expect(Conversations::TeamVisibility.allowed?(conversation, post_sale_agent)).to be(false)
       expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(true)
     end
 
