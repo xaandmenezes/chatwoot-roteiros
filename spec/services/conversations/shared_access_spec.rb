@@ -19,6 +19,11 @@ RSpec.describe Conversations::SharedAccess do
     create(:team_member, team: sales_team, user: sales_agent)
     create(:team_member, team: sales_team, user: sales_peer)
     create(:team_member, team: post_sale_team, user: post_sale_agent)
+    Current.account = account
+  end
+
+  after do
+    Current.account = nil
   end
 
   describe 'explicit co-responsible visibility and Minhas tab' do
@@ -46,7 +51,17 @@ RSpec.describe Conversations::SharedAccess do
     it 'includes shared conversations in FilterService mine_count and revokes cleanly when removed' do
       described_class.grant!(conversation, sales_agent.id)
 
-      filter_params = { payload: [{ attribute_key: 'status', filter_operator: 'equal_to', values: ['open'] }] }
+      filter_params = {
+        payload: [
+          {
+            attribute_key: 'status',
+            filter_operator: 'equal_to',
+            values: ['open'],
+            query_operator: nil,
+            custom_attribute_type: ''
+          }.with_indifferent_access
+        ]
+      }
       filtered = Conversations::FilterService.new(filter_params, sales_agent, account).perform
       expect(filtered[:count][:mine_count]).to eq(1)
 
