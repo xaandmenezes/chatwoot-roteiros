@@ -71,6 +71,7 @@ RSpec.describe Conversation do
   describe 'releasing a removed inbox member on reopen' do
     it 'clears the removed assignee and routes to an online agent in assignment V2' do
       account.enable_features!('assignment_v2')
+      inbox.reload
       conversation = create(
         :conversation,
         account: account,

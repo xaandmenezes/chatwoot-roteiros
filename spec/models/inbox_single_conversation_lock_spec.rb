@@ -40,6 +40,9 @@ RSpec.describe InboxSingleConversationLock do
     end
 
     it 'enforces lock_to_single_conversation on Facebook, Line, and Twilio inboxes' do
+      allow(Facebook::Messenger::Subscriptions).to receive(:subscribe).and_return(true)
+      allow(Facebook::Messenger::Subscriptions).to receive(:unsubscribe).and_return(true)
+
       facebook_inbox = create(:inbox, account: account, channel: build(:channel_facebook_page, account: account, inbox: nil))
       line_inbox = create(:inbox, account: account, channel: build(:channel_line, account: account, inbox: nil))
       twilio_inbox = create(:channel_twilio_sms, account: account).inbox
