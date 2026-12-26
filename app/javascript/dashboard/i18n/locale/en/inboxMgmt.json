@@ -777,7 +777,10 @@
         "ENABLED": "Reopen same conversation",
         "DISABLED": "Create new conversations",
         "ENABLED_DESCRIPTION": "When a contact messages again, the previous conversation will be reopened.",
-        "DISABLED_DESCRIPTION": "A new conversation will be created each time after the previous one is resolved."
+        "DISABLED_DESCRIPTION": "A new conversation will be created each time after the previous one is resolved.",
+        "ENFORCED_BADGE": "Required",
+        "DISABLED_BADGE": "Locked",
+        "ENFORCED_DESCRIPTION": "Enforced policy: incoming messages always reopen the existing conversation to preserve context and the assigned agent."
       },
       "ENABLE_HMAC": {
         "LABEL": "Enable"
