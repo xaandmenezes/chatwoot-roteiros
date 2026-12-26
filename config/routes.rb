@@ -249,6 +249,7 @@ Rails.application.routes.draw do
               get :meta
               get :search
               get :unread_counts, to: 'conversations/unread_counts#index'
+              get :whatsapp_groups_summary, to: 'conversations/whatsapp_groups_summary#show'
               post :filter
             end
             scope module: :conversations do

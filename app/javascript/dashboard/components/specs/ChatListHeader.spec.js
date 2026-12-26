@@ -93,4 +93,18 @@ describe('ChatListHeader', () => {
     expect(wrapper.find('[icon="i-lucide-pen-line"]').exists()).toBe(true);
     expect(wrapper.find('[icon="i-lucide-trash-2"]').exists()).toBe(true);
   });
+
+  it('renders a back button and emits back when showBackButton is enabled', async () => {
+    const wrapper = mountHeader({
+      pageTitle: 'WhatsApp Groups',
+      showBackButton: true,
+      backButtonTooltip: 'Back to Conversations',
+    });
+
+    const backButton = wrapper.find('[icon="i-lucide-chevron-left"]');
+    expect(backButton.exists()).toBe(true);
+
+    await backButton.trigger('click');
+    expect(wrapper.emitted('back')).toHaveLength(1);
+  });
 });

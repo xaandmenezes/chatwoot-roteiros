@@ -25,6 +25,13 @@
       "waiting": "Waiting for customer reply after automatic message",
       "unassigned": "Unassigned"
     },
+    "WHATSAPP_GROUPS_SHORTCUT": {
+      "TITLE": "Groups",
+      "NEW_COUNT": "{count} new",
+      "EMPTY": "Open WhatsApp groups",
+      "NOW": "now",
+      "BACK_TO_CONVERSATIONS": "Back to Conversations"
+    },
     "CHAT_STATUS_FILTER_ITEMS": {
       "open": {
         "TEXT": "Open"

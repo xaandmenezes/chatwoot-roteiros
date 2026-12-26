@@ -25,6 +25,13 @@
       "waiting": "Aguardando resposta do cliente após mensagem automática",
       "unassigned": "Não atribuídas"
     },
+    "WHATSAPP_GROUPS_SHORTCUT": {
+      "TITLE": "Grupos",
+      "NEW_COUNT": "{count} novo | {count} novos",
+      "EMPTY": "Abrir grupos do WhatsApp",
+      "NOW": "agora",
+      "BACK_TO_CONVERSATIONS": "Voltar para Conversas"
+    },
     "CHAT_STATUS_FILTER_ITEMS": {
       "open": {
         "TEXT": "Abertas"

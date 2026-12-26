@@ -68,6 +68,7 @@ import captainCustomTools from './captain/customTools';
 import commercialKanban from './modules/commercialKanban';
 import psrRecap from './modules/psrRecap';
 import salesTasks from './modules/salesTasks';
+import whatsappGroupsSummary from './modules/whatsappGroupsSummary';
 
 const plugins = [];
 
@@ -141,6 +142,7 @@ export default createStore({
     commercialKanban,
     psrRecap,
     salesTasks,
+    whatsappGroupsSummary,
   },
   plugins,
 });
