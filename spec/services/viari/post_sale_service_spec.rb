@@ -37,6 +37,19 @@ RSpec.describe Viari::PostSaleService do
       expect(result[:team_id]).to eq(pos_venda_team.id)
     end
 
+    it 'keeps the previous sales assignee as a shared co-responsible when claiming a conversation' do
+      sales_agent = create(:user, account: account, role: :agent)
+      create(:inbox_member, inbox: inbox, user: sales_agent)
+      create(:team_member, team: atendimento_team, user: sales_agent)
+      conversation = create(:conversation, account: account, inbox: inbox, team: atendimento_team, assignee: sales_agent)
+
+      service.claim_conversation!(conversation)
+
+      expect(conversation.reload.team_id).to eq(pos_venda_team.id)
+      expect(Conversations::SharedAccess.shared_with?(conversation, sales_agent)).to be(true)
+      expect(Conversations::TeamVisibility.allowed?(conversation, sales_agent)).to be(true)
+    end
+
     it 'raises NotAuthorizedError when the user is not a member of the conversation inbox' do
       other_inbox = create(:inbox, account: account, restrict_visibility_by_team: true)
       conversation = create(:conversation, account: account, inbox: other_inbox, team: atendimento_team)

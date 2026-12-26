@@ -90,10 +90,22 @@ RSpec.describe Conversations::TeamVisibility do
       expect(described_class.recipients(conv)).to contain_exactly(admin, atendimento_agent, atendimento_peer)
     end
 
-    it 'computes revoked users when handing off from atendimento to pos_venda' do
+    it 'keeps the previous assignee shared and revokes teammates when handing off from atendimento to pos_venda' do
       conv.update!(team: pos_venda_team)
 
       revoked = described_class.revoked_users(conv, previous_team_id: atendimento_team.id, previous_assignee_id: atendimento_agent.id)
+      expect(revoked).to contain_exactly(atendimento_peer)
+
+      Conversations::SharedAccess.revoke!(conv, atendimento_agent.id)
+      revoked_after_unshare = described_class.revoked_users(conv, candidate_user_ids: [atendimento_agent.id])
+      expect(revoked_after_unshare).to contain_exactly(atendimento_agent)
+    end
+
+    it 'revokes all previous team members when handing off an unassigned conversation to pos_venda' do
+      unassigned_conv = create(:conversation, account: account, inbox: inbox, team: atendimento_team, assignee: nil)
+      unassigned_conv.update!(team: pos_venda_team)
+
+      revoked = described_class.revoked_users(unassigned_conv, previous_team_id: atendimento_team.id)
       expect(revoked).to contain_exactly(atendimento_agent, atendimento_peer)
     end
   end

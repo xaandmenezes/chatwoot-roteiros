@@ -81,8 +81,19 @@ const hasLabels = computed(() => {
   return props.chat.labels?.length > 0 || props.chat.contact_labels?.length > 0;
 });
 
+const isSharedConversation = computed(() => {
+  const ids = props.chat?.shared_participant_ids;
+  if (!Array.isArray(ids) || !ids.length) return false;
+  const assigneeId = props.chat?.meta?.assignee?.id;
+  return ids.some(id => id !== assigneeId);
+});
+
 const showCommercialMetaSection = computed(() => {
-  return Boolean(leadTemperature.value || resolvedFunnelStage.value);
+  return Boolean(
+    leadTemperature.value ||
+      resolvedFunnelStage.value ||
+      isSharedConversation.value
+  );
 });
 
 const messagePreviewClass = computed(() => {
@@ -275,6 +286,14 @@ watch(
         data-testid="conversation-card-commercial-meta"
         class="flex items-center flex-wrap gap-1.5 mt-1 mx-2 mb-0 min-w-0"
       >
+        <span
+          v-if="isSharedConversation"
+          data-testid="conversation-card-shared-badge"
+          class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-n-blue-7 bg-n-blue-2 text-[10px] font-medium leading-3 text-n-blue-11 shrink-0"
+        >
+          <Icon icon="i-lucide-users" class="size-2.5 shrink-0" />
+          <span>{{ $t('CONVERSATION_PARTICIPANTS.SHARED_BADGE') }}</span>
+        </span>
         <LeadTemperatureBadge
           v-if="leadTemperature"
           :value="leadTemperature"

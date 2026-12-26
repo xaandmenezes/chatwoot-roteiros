@@ -269,4 +269,23 @@ describe('#mutations', () => {
       });
     });
   });
+
+  describe('#UPDATE_CONVERSATION_SHARED_PARTICIPANTS', () => {
+    it('updates shared_participant_ids on the target conversation', () => {
+      const state = {
+        allConversations: [
+          { id: 1, shared_participant_ids: [] },
+          { id: 2, shared_participant_ids: [3] },
+        ],
+      };
+
+      mutations.UPDATE_CONVERSATION_SHARED_PARTICIPANTS(state, {
+        conversationId: 1,
+        sharedParticipantIds: [7, 9],
+      });
+
+      expect(state.allConversations[0].shared_participant_ids).toEqual([7, 9]);
+      expect(state.allConversations[1].shared_participant_ids).toEqual([3]);
+    });
+  });
 });
