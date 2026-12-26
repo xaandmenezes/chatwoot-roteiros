@@ -6,8 +6,10 @@ import { CMD_SWITCH_TAB } from 'dashboard/helper/commandbar/events';
 import wootConstants from 'dashboard/constants/globals';
 import conversationGetters from 'dashboard/store/modules/conversations/getters';
 import ChatList from '../ChatList.vue';
+import ChatListHeader from '../ChatListHeader.vue';
 import ConversationList from '../ConversationList.vue';
 import ChatTypeTabs from '../widgets/ChatTypeTabs.vue';
+import WhatsappGroupsShortcut from '../widgets/conversation/WhatsappGroupsShortcut.vue';
 
 const GROUPS = wootConstants.CONVERSATION_TYPE.WHATSAPP_GROUPS;
 const user = {
@@ -41,7 +43,12 @@ const routes = [
   },
 ].map(route => ({ ...route, component: { template: '<div />' } }));
 
-const mountList = async (path, conversationType = '', viewer = user) => {
+const mountList = async (
+  path,
+  conversationType = '',
+  viewer = user,
+  { inboxes = [], conversationInbox = 0 } = {}
+) => {
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push(path);
 
@@ -54,7 +61,9 @@ const mountList = async (path, conversationType = '', viewer = user) => {
       getUISettings: () => ({}),
       getSelectedInbox: () => 2,
       getChatListLoadingStatus: () => false,
-      'inboxes/getInbox': () => () => ({}),
+      'inboxes/getInbox': () => inboxId =>
+        inboxes.find(item => item.id === Number(inboxId)) || {},
+      'inboxes/getInboxes': () => inboxes,
       'bulkActions/getSelectedConversationIds': () => [],
       'conversationStats/getStats': () => ({
         mineCount: 2,
@@ -73,7 +82,7 @@ const mountList = async (path, conversationType = '', viewer = user) => {
   });
   const dispatch = vi.spyOn(store, 'dispatch').mockResolvedValue();
   const wrapper = shallowMount(ChatList, {
-    props: { conversationType },
+    props: { conversationType, conversationInbox },
     global: { plugins: [router, store] },
   });
   return { wrapper, router, store, dispatch };
@@ -234,6 +243,58 @@ describe('ChatList WhatsApp groups', () => {
         assigneeType: 'waiting',
         whatsappScope: 'inbox',
       })
+    );
+  });
+
+  it('shows the pinned WhatsApp groups shortcut across all tabs and navigates to and from groups', async () => {
+    mounted = await mountList('/1/conversations', '', user, {
+      inboxes: [{ id: 2, whatsapp_groups_enabled: true }],
+    });
+    const { wrapper, router } = mounted;
+
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
+    expect(wrapper.getComponent(ChatListHeader).props('showBackButton')).toBe(
+      false
+    );
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'waiting');
+    await flushPromises();
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'unassigned');
+    await flushPromises();
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'all');
+    await flushPromises();
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
+
+    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'me');
+    await flushPromises();
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
+
+    wrapper.getComponent(WhatsappGroupsShortcut).vm.$emit('open');
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('whatsapp_groups');
+
+    await wrapper.setProps({ conversationType: GROUPS });
+    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(false);
+    expect(wrapper.getComponent(ChatListHeader).props('showBackButton')).toBe(
+      true
+    );
+
+    wrapper.getComponent(ChatListHeader).vm.$emit('back');
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('home');
+  });
+
+  it('hides the pinned WhatsApp groups shortcut when no inbox has groups enabled', async () => {
+    mounted = await mountList('/1/conversations', '', user, {
+      inboxes: [{ id: 2, whatsapp_groups_enabled: false }],
+    });
+
+    expect(mounted.wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(
+      false
     );
   });
 });

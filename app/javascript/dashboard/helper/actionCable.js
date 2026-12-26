@@ -19,6 +19,7 @@ import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 
 const { isImpersonating } = useImpersonation();
 const UNREAD_COUNTS_REFETCH_THROTTLE_MS = 5000;
+const WHATSAPP_GROUPS_SUMMARY_REFETCH_THROTTLE_MS = 1000;
 const HANDOFF_ALERT_WINDOW_MS = 2500;
 const FILTERED_UNREAD_COUNTS_REFRESH_RETRY_MS = 30000;
 const FILTERED_UNREAD_COUNTS_REFRESH_RETRY_JITTER_MS = 15000;
@@ -36,6 +37,8 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.pendingHandoffAlerts = new Map();
     this.lastUnreadCountsFetchAt = null;
     this.unreadCountsFetchTimer = null;
+    this.lastWhatsAppGroupsSummaryFetchAt = null;
+    this.whatsappGroupsSummaryFetchTimer = null;
     this.mentionUnreadCountsFetchTimer = null;
     this.mentionUnreadCountsRetryTimer = null;
     this.filteredUnreadCountsRetryTimer = null;
@@ -116,6 +119,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       return;
     }
     this.fetchConversationUnreadCounts();
+    this.throttledFetchWhatsAppGroupsSummary();
     emitter.emit(BUS_EVENTS.WEBSOCKET_RECONNECT);
   };
 
@@ -190,6 +194,9 @@ class ActionCableConnector extends BaseActionCableConnector {
   onConversationCreated = data => {
     this.app.$store.dispatch('addConversation', data);
     this.fetchConversationStats();
+    if (data?.whatsapp_group === true) {
+      this.throttledFetchWhatsAppGroupsSummary();
+    }
   };
 
   onConversationBotHandoff = data => {
@@ -243,11 +250,15 @@ class ActionCableConnector extends BaseActionCableConnector {
   disconnect() {
     this.pendingHandoffAlerts.forEach(clearTimeout);
     this.pendingHandoffAlerts.clear();
+    this.clearWhatsAppGroupsSummaryFetchTimer();
     super.disconnect();
   }
 
   onConversationRead = data => {
     this.app.$store.dispatch('updateConversation', data);
+    if (data?.whatsapp_group === true) {
+      this.throttledFetchWhatsAppGroupsSummary();
+    }
   };
 
   // eslint-disable-next-line class-methods-use-this
@@ -272,6 +283,9 @@ class ActionCableConnector extends BaseActionCableConnector {
     if (wasWaiting && existingChat?.waiting_initial_reply === false) {
       this.fetchConversationStats();
     }
+    if (data?.conversation?.whatsapp_group === true) {
+      this.throttledFetchWhatsAppGroupsSummary();
+    }
   };
 
   // eslint-disable-next-line class-methods-use-this
@@ -280,6 +294,9 @@ class ActionCableConnector extends BaseActionCableConnector {
   onStatusChange = data => {
     this.app.$store.dispatch('updateConversation', data);
     this.fetchConversationStats();
+    if (data?.whatsapp_group === true) {
+      this.throttledFetchWhatsAppGroupsSummary();
+    }
   };
 
   onConversationUpdated = data => {
@@ -326,6 +343,7 @@ class ActionCableConnector extends BaseActionCableConnector {
 
   onConversationUnreadCountChanged = () => {
     this.refreshConversationUnreadCountsWithFilteredRetry();
+    this.throttledFetchWhatsAppGroupsSummary();
   };
 
   refreshConversationUnreadCountsWithFilteredRetry = () => {
@@ -359,6 +377,51 @@ class ActionCableConnector extends BaseActionCableConnector {
 
     clearTimeout(this.unreadCountsFetchTimer);
     this.unreadCountsFetchTimer = null;
+  };
+
+  hasWhatsAppGroupsInbox = () => {
+    const inboxes = this.app.$store.getters['inboxes/getInboxes'] || [];
+    return inboxes.some(inbox => inbox.whatsapp_groups_enabled);
+  };
+
+  throttledFetchWhatsAppGroupsSummary = () => {
+    if (!this.hasWhatsAppGroupsInbox()) return;
+
+    const now = Date.now();
+    const elapsedTime =
+      this.lastWhatsAppGroupsSummaryFetchAt === null
+        ? WHATSAPP_GROUPS_SUMMARY_REFETCH_THROTTLE_MS
+        : now - this.lastWhatsAppGroupsSummaryFetchAt;
+
+    if (
+      this.lastWhatsAppGroupsSummaryFetchAt === null ||
+      elapsedTime >= WHATSAPP_GROUPS_SUMMARY_REFETCH_THROTTLE_MS
+    ) {
+      this.clearWhatsAppGroupsSummaryFetchTimer();
+      this.fetchWhatsAppGroupsSummary();
+      return;
+    }
+
+    if (this.whatsappGroupsSummaryFetchTimer) return;
+
+    this.whatsappGroupsSummaryFetchTimer = setTimeout(() => {
+      this.whatsappGroupsSummaryFetchTimer = null;
+      this.fetchWhatsAppGroupsSummary();
+    }, WHATSAPP_GROUPS_SUMMARY_REFETCH_THROTTLE_MS - elapsedTime);
+  };
+
+  clearWhatsAppGroupsSummaryFetchTimer = () => {
+    if (!this.whatsappGroupsSummaryFetchTimer) return;
+
+    clearTimeout(this.whatsappGroupsSummaryFetchTimer);
+    this.whatsappGroupsSummaryFetchTimer = null;
+  };
+
+  fetchWhatsAppGroupsSummary = () => {
+    if (!this.hasWhatsAppGroupsInbox()) return;
+
+    this.lastWhatsAppGroupsSummaryFetchAt = Date.now();
+    this.app.$store.dispatch('whatsappGroupsSummary/get');
   };
 
   scheduleMentionUnreadCountsFetch = () => {

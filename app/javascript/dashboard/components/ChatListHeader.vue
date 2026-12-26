@@ -18,6 +18,8 @@ const props = defineProps({
   isOnExpandedLayout: { type: Boolean, required: true },
   conversationStats: { type: Object, required: true },
   isListLoading: { type: Boolean, required: true },
+  showBackButton: { type: Boolean, default: false },
+  backButtonTooltip: { type: String, default: '' },
 });
 
 const emit = defineEmits([
@@ -26,6 +28,7 @@ const emit = defineEmits([
   'resetFilters',
   'basicFilterChange',
   'filtersModal',
+  'back',
 ]);
 
 const { uiSettings, updateUISettings } = useUISettings();
@@ -89,6 +92,17 @@ const toggleConversationLayout = () => {
         sm
         ghost
         @click="emit('resetFilters')"
+      />
+      <NextButton
+        v-else-if="showBackButton"
+        v-tooltip.right="backButtonTooltip"
+        :aria-label="backButtonTooltip"
+        icon="i-lucide-chevron-left"
+        class="shrink-0 -ms-2 !h-6 !w-6 me-1"
+        slate
+        sm
+        ghost
+        @click="emit('back')"
       />
       <h1 class="text-base font-medium truncate text-n-slate-12" :title="title">
         {{ title }}
