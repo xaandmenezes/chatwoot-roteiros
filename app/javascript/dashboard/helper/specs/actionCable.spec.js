@@ -3,6 +3,7 @@ import ActionCableConnector from '../actionCable';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import { emitter } from 'shared/helpers/mitt';
+import DashboardAudioNotificationHelper from '../AudioAlerts/DashboardAudioNotificationHelper';
 
 vi.mock('shared/helpers/mitt', () => ({
   emitter: {
@@ -716,6 +717,53 @@ describe('ActionCableConnector - Copilot Tests', () => {
       expect(mockDispatch).not.toHaveBeenCalledWith(
         'updateConversation',
         expect.anything()
+      );
+    });
+  });
+
+  describe('whatsappGroupsSummary live refresh', () => {
+    beforeEach(() => {
+      vi.spyOn(
+        DashboardAudioNotificationHelper,
+        'onNewMessage'
+      ).mockImplementation(() => {});
+    });
+
+    it('refreshes summary on group message.created when a groups inbox is enabled', () => {
+      store.$store.getters['inboxes/getInboxes'] = [
+        { id: 2, whatsapp_groups_enabled: true },
+      ];
+
+      actionCable.onReceived({
+        event: 'message.created',
+        data: {
+          account_id: 1,
+          id: 99,
+          conversation_id: 50,
+          conversation: { last_activity_at: 1700000000, whatsapp_group: true },
+        },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith('whatsappGroupsSummary/get');
+    });
+
+    it('does not refresh summary when no inbox has groups enabled', () => {
+      store.$store.getters['inboxes/getInboxes'] = [
+        { id: 2, whatsapp_groups_enabled: false },
+      ];
+
+      actionCable.onReceived({
+        event: 'message.created',
+        data: {
+          account_id: 1,
+          id: 100,
+          conversation_id: 51,
+          conversation: { last_activity_at: 1700000000, whatsapp_group: true },
+        },
+      });
+
+      expect(mockDispatch).not.toHaveBeenCalledWith(
+        'whatsappGroupsSummary/get'
       );
     });
   });
