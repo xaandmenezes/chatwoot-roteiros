@@ -14,10 +14,8 @@ class Conversations::EventDataPresenter < SimpleDelegator
       unread_count: unread_incoming_messages.count,
       first_reply_created_at: first_reply_created_at,
       priority: priority,
-      psr_funnel_stage_id: psr_funnel_stage_id,
       waiting_since: waiting_since.to_i,
-      waiting_initial_reply: Conversations::WaitingInitialReply.match?(__getobj__),
-      shared_participant_ids: Conversations::SharedAccess.user_ids_for(__getobj__),
+      **push_psr_state,
       **push_timestamps
     }
   end
@@ -74,6 +72,14 @@ class Conversations::EventDataPresenter < SimpleDelegator
       assignee_type: assignee_type,
       team: team&.push_event_data,
       hmac_verified: contact_inbox&.hmac_verified
+    }
+  end
+
+  def push_psr_state
+    {
+      psr_funnel_stage_id: psr_funnel_stage_id,
+      waiting_initial_reply: Conversations::WaitingInitialReply.match?(__getobj__),
+      shared_participant_ids: Conversations::SharedAccess.user_ids_for(__getobj__)
     }
   end
 
