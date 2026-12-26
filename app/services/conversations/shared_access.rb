@@ -76,6 +76,19 @@ class Conversations::SharedAccess
                   .update_all(shared_access: false) # rubocop:disable Rails/SkipsModelValidations
     end
 
+    def revoke_all!(conversation)
+      return [] if conversation.blank?
+
+      scope = conversation.conversation_participants.where(shared_access: true)
+      revoked_ids = scope.pluck(:user_id)
+      return [] if revoked_ids.empty?
+
+      scope.update_all(shared_access: false) # rubocop:disable Rails/SkipsModelValidations
+      invalidator = ::Conversations::UnreadCounts::FilteredCountInvalidator.new(conversation.account)
+      revoked_ids.each { |uid| invalidator.user_visibility_changed!(user_id: uid) }
+      revoked_ids
+    end
+
     def post_sale_team?(account, team)
       return false if account.blank? || team.blank?
 
@@ -83,16 +96,6 @@ class Conversations::SharedAccess
       return team.id == configured_id if configured_id.present?
 
       Psr::CommercialSetupService.aligned_teams(account)[:post_sale]&.id == team.id
-    end
-
-    def sales_post_sale_handoff?(conversation, previous_team_id:, new_team:)
-      return false if conversation.blank? || new_team.blank?
-      return false if previous_team_id == new_team.id
-      return true if post_sale_team?(conversation.account, new_team)
-      return false if previous_team_id.blank?
-
-      previous_team = conversation.account.teams.find_by(id: previous_team_id)
-      post_sale_team?(conversation.account, previous_team)
     end
 
     def restricted_inbox?(inbox)
@@ -110,6 +113,18 @@ class Conversations::SharedAccess
 
       payload = { conversation_id: conversation.display_id, soft: true, account_id: conversation.account_id }
       ActionCableBroadcastJob.perform_later(revoked_tokens, 'conversation.access_revoked', payload)
+    end
+
+    def notify_extra_revoked_users(conversation, revoked_ids, previous_changes)
+      ids = Array(revoked_ids).compact.uniq
+      return if ids.empty?
+
+      already_notified = [previous_changes.dig('assignee_id', 0)].compact
+      previous_team_id = previous_changes.dig('team_id', 0)
+      if previous_team_id.present? && Conversations::TeamVisibility.enabled?(conversation.inbox)
+        already_notified.concat(TeamMember.where(team_id: previous_team_id).pluck(:user_id))
+      end
+      notify_revoked_users(conversation, ids - already_notified)
     end
 
     def broadcast_conversation_updated(conversation)

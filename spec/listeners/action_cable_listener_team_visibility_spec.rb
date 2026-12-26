@@ -18,7 +18,7 @@ RSpec.describe ActionCableListener do
     create(:team_member, team: pos_venda_team, user: pos_venda_agent)
   end
 
-  it 'keeps the previous assignee shared and broadcasts soft access_revoked to teammates on pos_venda handoff' do
+  it 'broadcasts soft access_revoked to previous assignee and teammates on pos_venda handoff' do
     conversation = create(:conversation, account: account, inbox: inbox, team: atendimento_team, assignee: atendimento_agent)
     conversation.update!(team: pos_venda_team)
 
@@ -30,7 +30,7 @@ RSpec.describe ActionCableListener do
     )
 
     expect(ActionCableBroadcastJob).to receive(:perform_later).with(
-      [atendimento_peer.pubsub_token],
+      contain_exactly(atendimento_agent.pubsub_token, atendimento_peer.pubsub_token),
       'conversation.access_revoked',
       hash_including(conversation_id: conversation.display_id, soft: true, account_id: account.id)
     )
@@ -44,19 +44,20 @@ RSpec.describe ActionCableListener do
     listener.team_changed(event)
   end
 
-  it 'broadcasts soft access_revoked to all previous team members when handing off an unassigned conversation to pos_venda' do
-    conversation = create(:conversation, account: account, inbox: inbox, team: atendimento_team, assignee: nil)
+  it 'keeps an explicitly shared co-responsible out of access_revoked' do
+    conversation = create(:conversation, account: account, inbox: inbox, team: atendimento_team, assignee: atendimento_agent)
     conversation.update!(team: pos_venda_team)
+    Conversations::SharedAccess.grant!(conversation, atendimento_agent.id)
 
     event = Events::Base.new(
       Events::Types::TEAM_CHANGED,
       Time.zone.now,
       conversation: conversation,
-      changed_attributes: { 'team_id' => [atendimento_team.id, pos_venda_team.id] }
+      changed_attributes: { 'team_id' => [atendimento_team.id, pos_venda_team.id], 'assignee_id' => [atendimento_agent.id, nil] }
     )
 
     expect(ActionCableBroadcastJob).to receive(:perform_later).with(
-      contain_exactly(atendimento_agent.pubsub_token, atendimento_peer.pubsub_token),
+      [atendimento_peer.pubsub_token],
       'conversation.access_revoked',
       hash_including(conversation_id: conversation.display_id, soft: true, account_id: account.id)
     )
