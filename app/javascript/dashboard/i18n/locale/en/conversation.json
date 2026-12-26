@@ -726,9 +726,11 @@
   },
   "CONVERSATION_PARTICIPANTS": {
     "SIDEBAR_MENU_TITLE": "Participating",
-    "SIDEBAR_TITLE": "Conversation participants",
+    "SIDEBAR_TITLE": "Co-responsibles / Participants",
     "NO_RECORDS_FOUND": "No results found",
-    "ADD_PARTICIPANTS": "Select participants",
+    "ADD_PARTICIPANTS": "Select co-responsibles",
+    "SHARED_BADGE": "Shared",
+    "SHARED_HINT": "Co-responsibles share live access to this conversation (including across Sales and Post-Sale) and see it in Mine.",
     "REMANING_PARTICIPANTS_TEXT": "+{count} others",
     "REMANING_PARTICIPANT_TEXT": "+{count} other",
     "TOTAL_PARTICIPANTS_TEXT": "{count} people are participating.",

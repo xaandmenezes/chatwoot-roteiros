@@ -169,15 +169,18 @@ export const applyRoleFilter = (
   const isUnassigned = !conversationAssignee && !isGroupBot;
   const isAssignedToUser =
     conversationAssignee?.id === currentUserId && !isGroupBot;
+  const isSharedWithUser = (conversation.shared_participant_ids || []).includes(
+    currentUserId
+  );
 
   // Check unassigned management permission
   if (permissions.includes('conversation_unassigned_manage')) {
-    return isUnassigned || isAssignedToUser;
+    return isUnassigned || isAssignedToUser || isSharedWithUser;
   }
 
   // Check participating conversation management permission
   if (permissions.includes('conversation_participating_manage')) {
-    return isAssignedToUser || confirmedGroupAccess;
+    return isAssignedToUser || isSharedWithUser || confirmedGroupAccess;
   }
 
   return false;

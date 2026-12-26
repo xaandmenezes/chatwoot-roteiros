@@ -128,6 +128,7 @@ class Psr::StaleLeadLifecycleService
       next unless conversation.open? && conversation.team_id != post_sale_team.id
 
       attrs = (conversation.custom_attributes || {}).merge(MIGRATED_AT_KEY => @now.iso8601)
+      conversation.skip_post_sale_auto_share = true
       conversation.update!(team: post_sale_team, custom_attributes: attrs)
       labels = (conversation.label_list + [INACTIVE_LABEL]).uniq
       conversation.update_labels(labels)

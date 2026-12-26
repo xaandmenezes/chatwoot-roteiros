@@ -17,8 +17,7 @@ class Conversations::AssignmentAccess
       return true if role == 'administrator'
       return false unless role == 'agent'
 
-      membership = InboxMember.find_by(inbox_id: conversation.inbox_id, user_id: user.id)
-      membership.present? && (membership.supervisor? || conversation.assignee_id == user.id || group?(conversation))
+      agent_allowed?(conversation, user)
     end
 
     def bot_allowed?(conversation, bot)
@@ -45,7 +44,9 @@ class Conversations::AssignmentAccess
       return pilot.none unless membership
       return pilot if membership.supervisor?
 
-      pilot.assigned_to(user).or(pilot.where(id: group_scope(account).select(:id)))
+      pilot.assigned_to(user)
+           .or(pilot.where(id: Conversations::SharedAccess.shared_conversation_ids_for(account, user)))
+           .or(pilot.where(id: group_scope(account).select(:id)))
     end
 
     def group_scope(account)
@@ -61,6 +62,14 @@ class Conversations::AssignmentAccess
     end
 
     private
+
+    def agent_allowed?(conversation, user)
+      membership = InboxMember.find_by(inbox_id: conversation.inbox_id, user_id: user.id)
+      return false unless membership
+
+      membership.supervisor? || conversation.assignee_id == user.id ||
+        Conversations::SharedAccess.shared_with?(conversation, user) || group?(conversation)
+    end
 
     def account_role(account_id, user)
       AccountUser.find_by(account_id: account_id, user_id: user.id)&.role if user.is_a?(User)

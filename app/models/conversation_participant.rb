@@ -29,6 +29,7 @@ class ConversationParticipant < ApplicationRecord
 
   before_validation :ensure_account_id
   after_commit :invalidate_filtered_unread_count_visibility, on: [:create, :destroy]
+  after_update_commit :invalidate_filtered_unread_count_on_shared_access_change, if: :saved_change_to_shared_access?
   after_commit :notify_whatsapp_group_access_change, on: [:create, :destroy]
 
   private
@@ -61,5 +62,9 @@ class ConversationParticipant < ApplicationRecord
 
   def invalidate_filtered_unread_count_visibility
     ::Conversations::UnreadCounts::FilteredCountInvalidator.new(account).user_visibility_changed!(user_id: user_id)
+  end
+
+  def invalidate_filtered_unread_count_on_shared_access_change
+    invalidate_filtered_unread_count_visibility
   end
 end

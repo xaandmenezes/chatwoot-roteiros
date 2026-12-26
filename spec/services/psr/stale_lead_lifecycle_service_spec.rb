@@ -26,6 +26,27 @@ RSpec.describe Psr::StaleLeadLifecycleService do
     expect(fresh.reload.team_id).to eq(sales_team.id)
   end
 
+  it 'does not grant shared_access to the previous sales assignee when migrating 7-day stale leads' do
+    sales_agent = create(:user, account: account, role: :agent)
+    create(:inbox_member, inbox: inbox, user: sales_agent)
+    create(:team_member, team: sales_team, user: sales_agent)
+    contact = create(:contact, account: account, custom_attributes: { 'data_de_chegada' => '2027-01-15T12:00:00.000Z' })
+    stale = create(
+      :conversation,
+      account: account,
+      inbox: inbox,
+      contact: contact,
+      team: sales_team,
+      assignee: sales_agent,
+      last_activity_at: now - 8.days
+    )
+
+    described_class.new(account: account, now: now).perform
+
+    expect(stale.reload.team_id).to eq(post_sale_team.id)
+    expect(Conversations::SharedAccess.shared_with?(stale, sales_agent)).to be(false)
+  end
+
   it 'auto-closes inactive post-sale leads after 30 days while preserving contact attributes and labels' do
     contact = create(:contact, account: account, custom_attributes: { 'data_de_chegada' => '2027-01-15T12:00:00.000Z' })
     contact.update_labels(['interesse-trancoso'])

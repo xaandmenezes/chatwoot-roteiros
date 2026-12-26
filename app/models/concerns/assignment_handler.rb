@@ -3,11 +3,52 @@ module AssignmentHandler
   include Events::Types
 
   included do
+    attr_accessor :skip_post_sale_auto_share
+
+    before_save :prepare_shared_access_transition
     before_save :ensure_assignee_is_from_team
+    after_save :apply_shared_access_transition
     after_commit :notify_assignment_change, :process_assignment_changes
   end
 
   private
+
+  def prepare_shared_access_transition
+    @shared_access_grant_user_id = nil
+    @shared_access_revoke_user_id = nil
+
+    if auto_share_sales_post_sale_handoff?
+      @shared_access_grant_user_id = assignee_id_was
+    elsif revoke_previous_assignee_shared_access?
+      @shared_access_revoke_user_id = assignee_id_was
+    end
+  end
+
+  def apply_shared_access_transition
+    Conversations::SharedAccess.grant!(self, @shared_access_grant_user_id) if @shared_access_grant_user_id.present?
+    Conversations::SharedAccess.revoke!(self, @shared_access_revoke_user_id) if @shared_access_revoke_user_id.present?
+  ensure
+    @shared_access_grant_user_id = nil
+    @shared_access_revoke_user_id = nil
+  end
+
+  def auto_share_sales_post_sale_handoff?
+    return false if skip_post_sale_auto_share || !team_id_changed? || assignee_id_was.blank?
+
+    Conversations::SharedAccess.sales_post_sale_handoff?(self, previous_team_id: team_id_was, new_team: team)
+  end
+
+  def revoke_previous_assignee_shared_access?
+    return false unless assignee_id_changed? && assignee_id_was.present? && assignee_id_was != assignee_id
+    return false if keep_previous_assignee_shared_in_post_sale?
+
+    true
+  end
+
+  def keep_previous_assignee_shared_in_post_sale?
+    Conversations::SharedAccess.post_sale_team?(account, team) &&
+      conversation_participants.exists?(user_id: assignee_id_was, shared_access: true)
+  end
 
   def ensure_assignee_is_from_team
     return unless team_id_changed?

@@ -82,6 +82,9 @@ json.priority conversation.priority
 json.psr_funnel_stage_id conversation.psr_funnel_stage_id
 json.waiting_since conversation.waiting_since.to_i.to_i
 json.waiting_initial_reply local_assigns.key?(:waiting_initial_reply) ? waiting_initial_reply : Conversations::WaitingInitialReply.match?(conversation)
+json.shared_participant_ids(
+  local_assigns.key?(:shared_participant_ids) ? shared_participant_ids : Conversations::SharedAccess.user_ids_for(conversation)
+)
 sla_applicable = conversation.account.feature_enabled?('sla') && (!conversation.respond_to?(:sla_applicable?) || conversation.sla_applicable?)
 json.sla_policy_id sla_applicable ? conversation.sla_policy_id : nil
 json.partial! 'enterprise/api/v1/conversations/partials/conversation', conversation: conversation if ChatwootApp.enterprise?

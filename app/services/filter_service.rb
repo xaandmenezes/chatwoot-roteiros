@@ -108,7 +108,7 @@ class FilterService
   # separate COUNT queries.
   def set_count_for_all_conversations
     counts = @conversations.except(:includes, :order).pick(
-      Arel.sql(ActiveRecord::Base.sanitize_sql_array(['COUNT(*) FILTER (WHERE conversations.assignee_id = ?)', @user.id])),
+      Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::SharedAccess.mine_filter_sql_for_user(@user.id)})"),
       Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::WaitingInitialReply.filter_sql_for_user(@user.id)})"),
       Arel.sql('COUNT(*) FILTER (WHERE conversations.assignee_id IS NULL AND conversations.assignee_agent_bot_id IS NULL)'),
       Arel.sql('COUNT(*)')
