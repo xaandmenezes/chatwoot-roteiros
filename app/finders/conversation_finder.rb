@@ -112,7 +112,7 @@ class ConversationFinder
   def filter_by_assignee_type
     case @assignee_type
     when 'me'
-      @conversations = Conversations::SharedAccess.mine_scope(@conversations, current_user)
+      @conversations = Conversations::SharedAccess.mine_scope(@conversations, current_user, account: current_account)
     when 'waiting'
       @conversations = Conversations::WaitingInitialReply.scope(@conversations.assigned_to(current_user))
     when 'unassigned'
@@ -176,7 +176,7 @@ class ConversationFinder
     return legacy_count_for_all_conversations if @conversations.limit_value || @conversations.offset_value || @conversations.eager_loading?
 
     counts = @conversations.unscope(:order).pick(
-      Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::SharedAccess.mine_filter_sql_for_user(current_user.id)})"),
+      Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::SharedAccess.mine_filter_sql_for_user(current_user.id, account: current_account)})"),
       Arel.sql("COUNT(*) FILTER (WHERE #{Conversations::WaitingInitialReply.filter_sql_for_user(current_user.id)})"),
       Arel.sql('COUNT(*) FILTER (WHERE conversations.assignee_id IS NULL AND conversations.assignee_agent_bot_id IS NULL)'),
       Arel.sql('COUNT(*)')
@@ -186,7 +186,7 @@ class ConversationFinder
 
   def legacy_count_for_all_conversations
     [
-      Conversations::SharedAccess.mine_scope(@conversations, current_user).count,
+      Conversations::SharedAccess.mine_scope(@conversations, current_user, account: current_account).count,
       Conversations::WaitingInitialReply.scope(@conversations.assigned_to(current_user)).count,
       @conversations.unassigned.count,
       @conversations.count

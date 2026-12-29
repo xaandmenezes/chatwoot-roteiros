@@ -13,7 +13,6 @@ import Dialog from 'dashboard/components-next/dialog/Dialog.vue';
 import ConversationFilter from 'next/filter/ConversationFilter.vue';
 import SaveCustomView from 'next/filter/SaveCustomView.vue';
 import ChatTypeTabs from './widgets/ChatTypeTabs.vue';
-import WhatsappGroupsShortcut from './widgets/conversation/WhatsappGroupsShortcut.vue';
 import DeleteCustomViews from 'dashboard/routes/dashboard/customviews/DeleteCustomViews.vue';
 import ConversationBulkActions from './widgets/conversation/conversationBulkActions/Index.vue';
 import TeleportWithDirection from 'dashboard/components-next/TeleportWithDirection.vue';
@@ -53,7 +52,6 @@ import {
 } from 'dashboard/helper/permissionsHelper.js';
 import { createFiltersMatcher } from '../store/modules/conversations/helpers/filterHelpers';
 import { sortComparator } from '../store/modules/conversations/helpers';
-import { isOnOperationalInboxView } from '../store/modules/conversations/helpers/actionHelpers';
 import { CONVERSATION_EVENTS } from '../helper/AnalyticsHelper/events';
 import { ASSIGNEE_TYPE_TAB_PERMISSIONS } from 'dashboard/constants/permissions.js';
 
@@ -78,7 +76,6 @@ const { buildConversationPath, buildConversationListPath } =
   useConversationRoutePath();
 
 const resolveAttributesModalRef = ref(null);
-const returnInboxId = ref(null);
 
 const isWhatsAppGroupsView = computed(
   () =>
@@ -275,31 +272,8 @@ const whatsappScope = computed(() => {
   const { WHATSAPP_SCOPE } = wootConstants;
   if (isWhatsAppGroupsView.value) return WHATSAPP_SCOPE.GROUPS;
 
-  return isOnOperationalInboxView(route.name)
-    ? WHATSAPP_SCOPE.INBOX
-    : undefined;
+  return undefined;
 });
-
-const hasWhatsAppGroupsInbox = computed(() => {
-  if (props.conversationInbox) {
-    const activeInboxRecord = (inboxesList.value || []).find(
-      item => Number(item.id) === Number(props.conversationInbox)
-    );
-    return Boolean(
-      activeInboxRecord?.whatsapp_groups_enabled ??
-        inbox.value?.whatsapp_groups_enabled
-    );
-  }
-  return (inboxesList.value || []).some(item => item.whatsapp_groups_enabled);
-});
-
-const showWhatsAppGroupsShortcut = computed(
-  () =>
-    !isWhatsAppGroupsView.value &&
-    !hasAppliedFiltersOrActiveFolders.value &&
-    isOnOperationalInboxView(route.name) &&
-    hasWhatsAppGroupsInbox.value
-);
 
 const conversationFilters = computed(() => {
   return {
@@ -360,7 +334,8 @@ function filterByAssigneeTab(conversations) {
     return conversations.filter(
       c =>
         c.meta?.assignee?.id === currentUser.value?.id ||
-        (c.shared_participant_ids || []).includes(currentUser.value?.id)
+        (c.shared_participant_ids || []).includes(currentUser.value?.id) ||
+        c.whatsapp_group === true
     );
   }
   if (activeAssigneeTab.value === wootConstants.ASSIGNEE_TYPE.WAITING) {
@@ -777,30 +752,6 @@ function redirectToConversationList() {
   router.push(buildConversationListPath());
 }
 
-function openWhatsAppGroups() {
-  returnInboxId.value = props.conversationInbox || null;
-  router.push({
-    name: 'whatsapp_groups',
-    params: { accountId: currentAccountId.value },
-  });
-}
-
-function onBackFromWhatsAppGroups() {
-  if (returnInboxId.value) {
-    const inboxId = returnInboxId.value;
-    returnInboxId.value = null;
-    router.push({
-      name: 'inbox_dashboard',
-      params: { accountId: currentAccountId.value, inbox_id: inboxId },
-    });
-    return;
-  }
-  router.push({
-    name: 'home',
-    params: { accountId: currentAccountId.value },
-  });
-}
-
 async function assignPriority(priority, conversationId = null) {
   store.dispatch('setCurrentChatPriority', {
     priority,
@@ -1035,18 +986,11 @@ watch(appliedFilters, () => resetBulkActions());
       :is-on-expanded-layout="isOnExpandedLayout"
       :conversation-stats="conversationStats"
       :is-list-loading="chatListLoading && !conversationList.length"
-      :show-back-button="
-        isWhatsAppGroupsView && !hasAppliedFiltersOrActiveFolders
-      "
-      :back-button-tooltip="
-        t('CHAT_LIST.WHATSAPP_GROUPS_SHORTCUT.BACK_TO_CONVERSATIONS')
-      "
       @add-folders="onClickOpenAddFoldersModal"
       @delete-folders="onClickOpenDeleteFoldersModal"
       @filters-modal="onToggleAdvanceFiltersModal"
       @reset-filters="resetFilters"
       @basic-filter-change="onBasicFilterChange"
-      @back="onBackFromWhatsAppGroups"
     />
 
     <TeleportWithDirection
@@ -1077,11 +1021,6 @@ watch(appliedFilters, () => resetBulkActions());
       :active-tab="activeAssigneeTab"
       is-compact
       @chat-tab-change="updateAssigneeTab"
-    />
-
-    <WhatsappGroupsShortcut
-      v-if="showWhatsAppGroupsShortcut"
-      @open="openWhatsAppGroups"
     />
 
     <p

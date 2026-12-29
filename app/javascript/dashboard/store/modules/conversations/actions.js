@@ -45,7 +45,12 @@ const scheduleGroupQueueRefresh = (dispatch, rootState) => {
 
   groupQueueRefreshTimer = setTimeout(() => {
     groupQueueRefreshTimer = null;
-    if (isOnWhatsAppGroupsView(rootState)) dispatch('refreshWhatsAppQueue');
+    if (
+      isOnWhatsAppGroupsView(rootState) ||
+      isOnOperationalInboxView(rootState?.route?.name)
+    ) {
+      dispatch('refreshWhatsAppQueue');
+    }
   }, GROUP_QUEUE_REFRESH_DELAY);
 };
 
@@ -535,11 +540,16 @@ const actions = {
 
   addMessage({ commit, dispatch, state, rootGetters, rootState }, message) {
     commit(types.ADD_MESSAGE, message);
+    const { whatsappScope } = state?.conversationFilters || {};
+    const receivesGroupsInView =
+      (rootState?.route &&
+        isOnWhatsAppGroupsView(rootState) &&
+        whatsappScope === wootConstants.WHATSAPP_SCOPE.GROUPS) ||
+      (rootState?.route &&
+        isOnOperationalInboxView(rootState.route.name) &&
+        whatsappScope !== wootConstants.WHATSAPP_SCOPE.INBOX);
     if (
-      rootState?.route &&
-      isOnWhatsAppGroupsView(rootState) &&
-      state.conversationFilters.whatsappScope ===
-        wootConstants.WHATSAPP_SCOPE.GROUPS &&
+      receivesGroupsInView &&
       message.conversation?.whatsapp_group === true &&
       !state.allConversations.some(chat => chat.id === message.conversation_id)
     ) {
@@ -567,8 +577,8 @@ const actions = {
     const { name } = rootState.route;
     const { whatsappScope, inboxId: activeInboxId } = state.conversationFilters;
     const isScopedQueue =
-      whatsappScope &&
-      (isOnWhatsAppGroupsView(rootState) || isOnOperationalInboxView(name));
+      isOnOperationalInboxView(name) ||
+      (whatsappScope && isOnWhatsAppGroupsView(rootState));
     if (
       !isScopedQueue &&
       !(includeTransverse && isAConversationRoute(name, true))
