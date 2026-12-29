@@ -792,6 +792,66 @@ function insertSpecialContent(type, content) {
   useTrack(event_map[type]);
 }
 
+function isSuggestionMenuOpen() {
+  return (
+    showUserMentions.value ||
+    showCannedMenu.value ||
+    showVariables.value ||
+    showEmojiMenu.value ||
+    showToolsMenu.value ||
+    showMacroMenu.value
+  );
+}
+
+function handleCompactLineBreakOnEnter(event) {
+  if (
+    !editorView ||
+    !hasPressedEnterAndNotCmdOrShift(event) ||
+    !isCmdPlusEnterToSendEnabled() ||
+    props.overrideLineBreaks ||
+    isSuggestionMenuOpen()
+  ) {
+    return false;
+  }
+
+  const { state: viewState } = editorView;
+  const { schema, selection } = viewState;
+  const hardBreak = schema.nodes.hard_break;
+  const paragraph = schema.nodes.paragraph;
+  if (!hardBreak || !paragraph) return false;
+
+  const { $from, $to, empty } = selection;
+  if (
+    $from.depth !== 1 ||
+    $from.parent.type !== paragraph ||
+    !$from.sameParent($to)
+  ) {
+    return false;
+  }
+
+  if (empty && $from.nodeBefore?.type === hardBreak) {
+    const breakPos = $from.pos - $from.nodeBefore.nodeSize;
+    const tr = viewState.tr
+      .delete(breakPos, $from.pos)
+      .split(breakPos)
+      .scrollIntoView();
+    editorView.dispatch(tr);
+    event.preventDefault();
+    return true;
+  }
+
+  if ($from.parentOffset === 0 && empty) {
+    return false;
+  }
+
+  const tr = viewState.tr
+    .replaceSelectionWith(hardBreak.create())
+    .scrollIntoView();
+  editorView.dispatch(tr);
+  event.preventDefault();
+  return true;
+}
+
 function handleLineBreakWhenCmdAndEnterToSendEnabled(event) {
   if (
     hasPressedCommandAndEnter(event) &&
@@ -812,6 +872,9 @@ function onKeydown(event) {
     handleLineBreakWhenEnterToSendEnabled(event);
   }
   if (isCmdPlusEnterToSendEnabled()) {
+    if (handleCompactLineBreakOnEnter(event)) {
+      return true;
+    }
     handleLineBreakWhenCmdAndEnterToSendEnabled(event);
   }
   return false;
@@ -1079,6 +1142,7 @@ useEmitter(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, content => {
 
   > .ProseMirror {
     @apply p-0 break-words text-n-slate-12;
+    line-height: 1.4;
 
     h1,
     h2,
@@ -1088,6 +1152,19 @@ useEmitter(BUS_EVENTS.INSERT_INTO_RICH_EDITOR, content => {
     h6,
     p {
       @apply text-n-slate-12;
+    }
+
+    p {
+      margin-top: 0;
+      margin-bottom: 0.35rem;
+    }
+
+    p:first-child {
+      margin-top: 0;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
     }
 
     blockquote {

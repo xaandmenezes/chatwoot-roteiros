@@ -15,13 +15,21 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  latestConversationId: {
+    type: [Number, String],
+    default: null,
+  },
   isUpdating: {
     type: Boolean,
     default: false,
   },
 });
 
-const emit = defineEmits(['goToContactsList', 'toggleBlock']);
+const emit = defineEmits([
+  'goToContactsList',
+  'toggleBlock',
+  'openConversation',
+]);
 
 const { t } = useI18n();
 const { canViewContactPhone } = useAccount();
@@ -108,6 +116,14 @@ const closeMobileSidebar = () => {
                 :contact-id="contactId"
                 :label="$t('CONTACT_PANEL.CALL')"
                 size="sm"
+              />
+              <Button
+                v-if="latestConversationId"
+                :label="$t('CONTACTS_LAYOUT.HEADER.OPEN_CONVERSATION')"
+                icon="i-lucide-messages-square"
+                size="sm"
+                faded
+                @click="emit('openConversation')"
               />
               <ComposeConversation :contact-id="contactId">
                 <template #trigger>

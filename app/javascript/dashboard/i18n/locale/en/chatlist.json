@@ -12,7 +12,11 @@
     "MENTION_HEADING": "Mentions",
     "UNATTENDED_HEADING": "Unattended",
     "SEARCH": {
-      "INPUT": "Search for People, Chats, Saved Replies .."
+      "INPUT": "Search for People, Chats, Saved Replies ..",
+      "CONVERSATION_PLACEHOLDER": "Search contact",
+      "GLOBAL_RESULTS": "All results ({count})",
+      "CLEAR": "Clear",
+      "EMPTY_RESULTS": "No conversations found for this search."
     },
     "FILTER_ALL": "All",
     "ASSIGNEE_TYPE_TABS": {

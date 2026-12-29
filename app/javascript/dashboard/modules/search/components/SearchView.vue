@@ -415,6 +415,29 @@ onUnmounted(() => {
         <div class="w-full max-w-5xl mx-auto px-4 pb-6">
           <div v-if="showResultsSection">
             <Policy
+              :permissions="[...ROLES, ...CONVERSATION_PERMISSIONS]"
+              class="flex flex-col justify-center"
+            >
+              <SearchResultConversationsList
+                v-if="filterConversations"
+                :is-fetching="uiFlags.conversation.isFetching"
+                :conversations="conversations"
+                :query="query"
+                :show-title="isSelectedTabAll"
+                class="mt-0.5"
+              />
+              <NextButton
+                v-if="showViewMore.conversations"
+                :label="t(`SEARCH.VIEW_MORE`)"
+                icon="i-lucide-eye"
+                slate
+                sm
+                outline
+                @click="selectedTab = 'conversations'"
+              />
+            </Policy>
+
+            <Policy
               :permissions="[...ROLES, CONTACT_PERMISSIONS]"
               class="flex flex-col justify-center"
             >
@@ -424,7 +447,7 @@ onUnmounted(() => {
                 :contacts="contacts"
                 :query="query"
                 :show-title="isSelectedTabAll"
-                class="mt-0.5"
+                :class="searchResultSectionClass"
               />
               <NextButton
                 v-if="showViewMore.contacts"
@@ -457,29 +480,6 @@ onUnmounted(() => {
                 sm
                 outline
                 @click="selectedTab = 'messages'"
-              />
-            </Policy>
-
-            <Policy
-              :permissions="[...ROLES, ...CONVERSATION_PERMISSIONS]"
-              class="flex flex-col justify-center"
-            >
-              <SearchResultConversationsList
-                v-if="filterConversations"
-                :is-fetching="uiFlags.conversation.isFetching"
-                :conversations="conversations"
-                :query="query"
-                :show-title="isSelectedTabAll"
-                :class="searchResultSectionClass"
-              />
-              <NextButton
-                v-if="showViewMore.conversations"
-                :label="t(`SEARCH.VIEW_MORE`)"
-                icon="i-lucide-eye"
-                slate
-                sm
-                outline
-                @click="selectedTab = 'conversations'"
               />
             </Policy>
 

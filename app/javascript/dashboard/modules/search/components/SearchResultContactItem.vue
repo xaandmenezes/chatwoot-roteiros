@@ -1,5 +1,9 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
+import { useStore, useMapGetter } from 'dashboard/composables/store';
+import { useAlert } from 'dashboard/composables';
 import { frontendURL } from 'dashboard/helper/URLHelper';
 import countries from 'shared/constants/countries';
 import { dynamicTime } from 'shared/helpers/timeHelper';
@@ -8,6 +12,7 @@ import { useExactTimestamp } from 'shared/composables/useExactTimestamp';
 import CardLayout from 'dashboard/components-next/CardLayout.vue';
 import Avatar from 'dashboard/components-next/avatar/Avatar.vue';
 import Flag from 'dashboard/components-next/flag/Flag.vue';
+import NextButton from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({
   id: {
@@ -44,11 +49,39 @@ const props = defineProps({
   },
 });
 
+const router = useRouter();
+const store = useStore();
+const { t } = useI18n();
 const exactTimestamp = useExactTimestamp();
+const isOpeningConversation = ref(false);
+const getContactConversations = useMapGetter(
+  'contactConversations/getContactConversation'
+);
 
 const navigateTo = computed(() => {
   return frontendURL(`accounts/${props.accountId}/contacts/${props.id}`);
 });
+
+const openLatestConversation = async () => {
+  if (isOpeningConversation.value) return;
+  isOpeningConversation.value = true;
+  try {
+    await store.dispatch('contactConversations/get', props.id);
+    const [latestConversation] = getContactConversations.value(props.id) || [];
+    if (latestConversation?.id) {
+      await router.push(
+        frontendURL(
+          `accounts/${props.accountId}/conversations/${latestConversation.id}`
+        )
+      );
+      return;
+    }
+    useAlert(t('CONTACTS_LAYOUT.CARD.NO_CONVERSATIONS_FOUND'));
+    await router.push(navigateTo.value);
+  } finally {
+    isOpeningConversation.value = false;
+  }
+};
 
 const countriesMap = computed(() => {
   return countries.reduce((acc, country) => {
@@ -106,16 +139,26 @@ const formattedLocation = computed(() => {
           <h5 class="text-sm font-medium truncate min-w-0 text-n-slate-12 py-1">
             {{ name }}
           </h5>
-          <span
-            v-if="updatedAtTime"
-            v-tooltip.top="{
-              content: exactTimestamp(updatedAt),
-              delay: { show: 500, hide: 0 },
-            }"
-            class="text-sm font-normal min-w-0 truncate text-n-slate-11"
-          >
-            {{ $t('SEARCH.UPDATED_AT', { time: updatedAtTime }) }}
-          </span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span
+              v-if="updatedAtTime"
+              v-tooltip.top="{
+                content: exactTimestamp(updatedAt),
+                delay: { show: 500, hide: 0 },
+              }"
+              class="text-sm font-normal min-w-0 truncate text-n-slate-11"
+            >
+              {{ $t('SEARCH.UPDATED_AT', { time: updatedAtTime }) }}
+            </span>
+            <NextButton
+              :label="$t('CONTACTS_LAYOUT.CARD.OPEN_CONVERSATIONS')"
+              icon="i-lucide-messages-square"
+              size="xs"
+              faded
+              :is-loading="isOpeningConversation"
+              @click.stop.prevent="openLatestConversation"
+            />
+          </div>
         </div>
         <div
           class="grid items-center gap-3 m-0 text-sm overflow-hidden min-w-0 grid-cols-[minmax(0,max-content)_auto_minmax(0,max-content)_auto_minmax(0,max-content)]"

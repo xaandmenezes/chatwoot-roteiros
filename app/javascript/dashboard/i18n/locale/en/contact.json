@@ -345,6 +345,7 @@
       "SEARCH_PLACEHOLDER": "Search...",
       "MESSAGE_BUTTON": "Message",
       "SEND_MESSAGE": "Send message",
+      "OPEN_CONVERSATION": "Open conversation",
       "BLOCK_CONTACT": "Block contact",
       "UNBLOCK_CONTACT": "Unblock contact",
       "BREADCRUMB": {
@@ -445,6 +446,8 @@
     "CARD": {
       "OF": "of",
       "VIEW_DETAILS": "View details",
+      "OPEN_CONVERSATIONS": "View conversations",
+      "NO_CONVERSATIONS_FOUND": "This contact has no conversations yet.",
       "EDIT_DETAILS_FORM": {
         "TITLE": "Edit contact details",
         "FORM": {

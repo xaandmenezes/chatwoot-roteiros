@@ -22,6 +22,8 @@ const getViewKey = ({
   conversationType,
   queryData,
   whatsappScope,
+  q,
+  searchScope,
 }) =>
   JSON.stringify([
     ConversationApi.url,
@@ -32,6 +34,8 @@ const getViewKey = ({
       labels,
       teamId,
       conversationType,
+      q,
+      searchScope,
     },
   ]);
 

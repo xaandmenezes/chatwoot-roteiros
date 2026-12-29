@@ -30,6 +30,7 @@ const emit = defineEmits([
   'toggle',
   'updateContact',
   'showContact',
+  'openConversations',
   'select',
   'avatarHover',
 ]);
@@ -103,6 +104,8 @@ const onClickExpand = () => {
 };
 
 const onClickViewDetails = () => emit('showContact', props.id);
+
+const onClickOpenConversations = () => emit('openConversations', props.id);
 
 const toggleSelect = checked => {
   emit('select', checked);
@@ -188,6 +191,14 @@ const handleAvatarHover = isHovered => {
               {{ formattedLocation }}
             </span>
             <div v-if="countryDetails" class="w-px h-3 truncate bg-n-slate-6" />
+            <Button
+              :label="t('CONTACTS_LAYOUT.CARD.OPEN_CONVERSATIONS')"
+              icon="i-lucide-messages-square"
+              variant="link"
+              size="xs"
+              @click="onClickOpenConversations"
+            />
+            <div class="w-px h-3 truncate bg-n-slate-6" />
             <Button
               :label="t('CONTACTS_LAYOUT.CARD.VIEW_DETAILS')"
               variant="link"
