@@ -344,6 +344,7 @@
       "SEARCH_PLACEHOLDER": "Pesquisar...",
       "MESSAGE_BUTTON": "Enviar Mensagem",
       "SEND_MESSAGE": "Enviar mensagem",
+      "OPEN_CONVERSATION": "Abrir conversa",
       "BLOCK_CONTACT": "Bloquear contato",
       "UNBLOCK_CONTACT": "Desbloquear contato",
       "BREADCRUMB": {
@@ -461,6 +462,8 @@
     "CARD": {
       "OF": "de",
       "VIEW_DETAILS": "Ver detalhes",
+      "OPEN_CONVERSATIONS": "Ver conversas",
+      "NO_CONVERSATIONS_FOUND": "Este contato ainda não possui conversas.",
       "EDIT_DETAILS_FORM": {
         "TITLE": "Alterar detalhes do contato",
         "FORM": {

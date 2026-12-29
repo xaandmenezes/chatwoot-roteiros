@@ -31,18 +31,19 @@ Range.prototype.getClientRects = () => [zeroRect];
 Range.prototype.getBoundingClientRect = () => zeroRect;
 Element.prototype.scrollIntoView = () => {};
 
-const store = createStore({
-  getters: {
-    getUISettings: () => ({ editor_message_key: 'enter' }),
-    getSelectedChat: () => ({}),
-    'globalConfig/get': () => ({}),
-    'globalConfig/isOnChatwootCloud': () => false,
-    'accounts/getAccount': () => () => ({}),
-    'accounts/getUIFlags': () => ({}),
-    'accounts/isFeatureEnabledonAccount': () => () => false,
-    'draftMessages/getReplyEditorMode': () => 'reply',
-  },
-});
+const createEditorStore = (editorMessageKey = 'enter') =>
+  createStore({
+    getters: {
+      getUISettings: () => ({ editor_message_key: editorMessageKey }),
+      getSelectedChat: () => ({}),
+      'globalConfig/get': () => ({}),
+      'globalConfig/isOnChatwootCloud': () => false,
+      'accounts/getAccount': () => () => ({}),
+      'accounts/getUIFlags': () => ({}),
+      'accounts/isFeatureEnabledonAccount': () => () => false,
+      'draftMessages/getReplyEditorMode': () => 'reply',
+    },
+  });
 
 let wrapper = null;
 
@@ -51,10 +52,10 @@ afterEach(() => {
   wrapper = null;
 });
 
-const mountEditor = (props = {}) => {
+const mountEditor = (props = {}, { editorMessageKey = 'enter' } = {}) => {
   wrapper = mount(Editor, {
     props: { modelValue: 'thanks for reaching ou', ...props },
-    global: { plugins: [store] },
+    global: { plugins: [createEditorStore(editorMessageKey)] },
     attachTo: document.body,
   });
 };
@@ -87,6 +88,37 @@ describe('Editor', () => {
     it('leaves Enter alone when WebKit reports the composition only through keyCode 229', () => {
       mountEditor();
       expect(editorKeydown({ keyCode: 229 }).defaultPrevented).toBe(false);
+    });
+  });
+
+  describe('Enter with cmd_enter-to-send enabled', () => {
+    it('inserts a compact single line break on first Enter and splits paragraph on double Enter', () => {
+      mountEditor(
+        { modelValue: 'Reserva #123', channelType: 'Channel::Whatsapp' },
+        { editorMessageKey: 'cmd_enter' }
+      );
+      const endPos = view.state.doc.content.size - 1;
+      view.dispatch(
+        view.state.tr.setSelection(
+          view.state.selection.constructor.near(view.state.doc.resolve(endPos))
+        )
+      );
+
+      const firstEnter = editorKeydown({});
+      expect(firstEnter.defaultPrevented).toBe(true);
+      view.dispatch(view.state.tr.insertText('Data: 15/01'));
+      expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toBe(
+        'Reserva #123\\\nData: 15/01'
+      );
+
+      const secondEnter = editorKeydown({});
+      expect(secondEnter.defaultPrevented).toBe(true);
+      const thirdEnter = editorKeydown({});
+      expect(thirdEnter.defaultPrevented).toBe(true);
+      view.dispatch(view.state.tr.insertText('Valor: R$ 200'));
+      expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toBe(
+        'Reserva #123\\\nData: 15/01\n\nValor: R$ 200'
+      );
     });
   });
 

@@ -20,6 +20,8 @@ class ConversationApi extends ApiClient {
       sortBy,
       updatedWithin,
       whatsappScope,
+      q,
+      searchScope,
     },
     options = {}
   ) {
@@ -36,6 +38,8 @@ class ConversationApi extends ApiClient {
         sort_by: sortBy,
         updated_within: updatedWithin,
         whatsapp_scope: whatsappScope,
+        q,
+        search_scope: searchScope,
       },
     });
   }
@@ -116,6 +120,8 @@ class ConversationApi extends ApiClient {
     teamId,
     conversationType,
     whatsappScope,
+    q,
+    searchScope,
   }) {
     return axios.get(`${this.url}/meta`, {
       params: {
@@ -126,6 +132,8 @@ class ConversationApi extends ApiClient {
         team_id: teamId,
         conversation_type: conversationType,
         whatsapp_scope: whatsappScope,
+        q,
+        search_scope: searchScope,
       },
     });
   }

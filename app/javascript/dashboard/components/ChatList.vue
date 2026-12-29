@@ -1,5 +1,13 @@
 <script setup>
-import { ref, unref, provide, computed, watch, onMounted } from 'vue';
+import {
+  ref,
+  unref,
+  provide,
+  computed,
+  watch,
+  onMounted,
+  onBeforeUnmount,
+} from 'vue';
 import { useStore } from 'vuex';
 import { useRouter, useRoute } from 'vue-router';
 import {
@@ -81,9 +89,12 @@ const isWhatsAppGroupsView = computed(
   () =>
     props.conversationType === wootConstants.CONVERSATION_TYPE.WHATSAPP_GROUPS
 );
+const searchQuery = ref('');
+const appliedSearchQuery = ref('');
+const isSearchActive = computed(() => appliedSearchQuery.value.length > 0);
 const selectedAssigneeTab = ref(wootConstants.ASSIGNEE_TYPE.ME);
 const activeAssigneeTab = computed(() =>
-  isWhatsAppGroupsView.value
+  isWhatsAppGroupsView.value || isSearchActive.value
     ? wootConstants.ASSIGNEE_TYPE.ALL
     : selectedAssigneeTab.value
 );
@@ -276,6 +287,22 @@ const whatsappScope = computed(() => {
 });
 
 const conversationFilters = computed(() => {
+  if (isSearchActive.value) {
+    return {
+      inboxId: undefined,
+      assigneeType: wootConstants.ASSIGNEE_TYPE.ALL,
+      status: wootConstants.STATUS_TYPE.ALL,
+      sortBy: activeSortBy.value,
+      page: conversationListPagination.value,
+      labels: undefined,
+      teamId: undefined,
+      conversationType: undefined,
+      whatsappScope: undefined,
+      q: appliedSearchQuery.value,
+      searchScope: 'contact',
+    };
+  }
+
   return {
     inboxId: props.conversationInbox ? props.conversationInbox : undefined,
     assigneeType: activeAssigneeTab.value,
@@ -288,6 +315,8 @@ const conversationFilters = computed(() => {
       ? undefined
       : props.conversationType || undefined,
     whatsappScope: whatsappScope.value,
+    q: undefined,
+    searchScope: undefined,
   };
 });
 
@@ -360,7 +389,9 @@ function sortByUnreadStatus(conversations) {
 const conversationList = computed(() => {
   let localConversationList = [];
 
-  if (!hasAppliedFiltersOrActiveFolders.value) {
+  if (isSearchActive.value) {
+    localConversationList = [...allChatList.value(conversationFilters.value)];
+  } else if (!hasAppliedFiltersOrActiveFolders.value) {
     const filters = conversationFilters.value;
     if (
       props.conversationType === wootConstants.CONVERSATION_TYPE.PARTICIPATING
@@ -667,6 +698,48 @@ function resetAndFetchData() {
 }
 
 // Leaving a contact's history lands on its latest conversation; the expanded list has no open thread.
+let searchDebounceTimer = null;
+
+function cancelSearchDebounce() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+}
+
+function applySearchQuery(rawValue) {
+  cancelSearchDebounce();
+  const normalized = (rawValue || '').trim();
+  if (normalized === appliedSearchQuery.value) return;
+  appliedSearchQuery.value = normalized;
+  resetAndFetchData();
+}
+
+function onSearchInput(event) {
+  searchQuery.value = event.target.value;
+  cancelSearchDebounce();
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null;
+    applySearchQuery(searchQuery.value);
+  }, 300);
+}
+
+function onSearchSubmit() {
+  applySearchQuery(searchQuery.value);
+}
+
+function clearSearchQuery() {
+  cancelSearchDebounce();
+  if (!searchQuery.value && !appliedSearchQuery.value) return;
+  searchQuery.value = '';
+  if (appliedSearchQuery.value) {
+    appliedSearchQuery.value = '';
+    resetAndFetchData();
+  }
+}
+
+onBeforeUnmount(cancelSearchDebounce);
+
 function resetFilters() {
   const latestConversation =
     appliedContactFilter.value &&
@@ -956,7 +1029,12 @@ watch(
     () => props.foldersId,
     whatsappScope,
   ],
-  resetAndFetchData
+  () => {
+    cancelSearchDebounce();
+    searchQuery.value = '';
+    appliedSearchQuery.value = '';
+    resetAndFetchData();
+  }
 );
 
 watch(chatLists, () => {
@@ -1015,8 +1093,62 @@ watch(appliedFilters, () => resetBulkActions());
       @close="onCloseDeleteFoldersModal"
     />
 
+    <div v-if="!hasAppliedFiltersOrActiveFolders" class="px-3 pb-1.5">
+      <div
+        class="flex items-center gap-1.5 h-7 px-2 rounded-lg border border-n-weak bg-n-alpha-black2 focus-within:border-n-brand transition-colors"
+      >
+        <span
+          class="i-lucide-search size-3.5 text-n-slate-10 shrink-0"
+          aria-hidden="true"
+        />
+        <input
+          :value="searchQuery"
+          type="text"
+          :placeholder="$t('CHAT_LIST.SEARCH.CONVERSATION_PLACEHOLDER')"
+          :aria-label="$t('CHAT_LIST.SEARCH.CONVERSATION_PLACEHOLDER')"
+          class="w-full bg-transparent border-0 p-0 text-xs text-n-slate-12 placeholder:text-n-slate-10 focus:outline-none focus:ring-0"
+          @input="onSearchInput"
+          @keydown.enter.prevent="onSearchSubmit"
+          @keydown.esc.prevent="clearSearchQuery"
+        />
+        <button
+          v-if="searchQuery"
+          type="button"
+          :aria-label="$t('CHAT_LIST.SEARCH.CLEAR')"
+          class="flex items-center justify-center text-n-slate-10 hover:text-n-slate-12 transition-colors shrink-0"
+          @click="clearSearchQuery"
+        >
+          <span class="i-lucide-x size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="isSearchActive && !hasAppliedFiltersOrActiveFolders"
+      class="flex items-center justify-between px-3 py-1.5 text-xs border-b border-n-weak text-n-slate-11"
+    >
+      <span class="truncate">
+        {{
+          $t('CHAT_LIST.SEARCH.GLOBAL_RESULTS', {
+            count: conversationStats.allCount || conversationList.length,
+          })
+        }}
+      </span>
+      <button
+        type="button"
+        class="text-xs font-medium text-n-blue-text hover:underline shrink-0 ms-2"
+        @click="clearSearchQuery"
+      >
+        {{ $t('CHAT_LIST.SEARCH.CLEAR') }}
+      </button>
+    </div>
+
     <ChatTypeTabs
-      v-if="!isWhatsAppGroupsView && !hasAppliedFiltersOrActiveFolders"
+      v-if="
+        !isWhatsAppGroupsView &&
+        !hasAppliedFiltersOrActiveFolders &&
+        !isSearchActive
+      "
       :items="assigneeTabItems"
       :active-tab="activeAssigneeTab"
       is-compact
@@ -1025,9 +1157,13 @@ watch(appliedFilters, () => resetBulkActions());
 
     <p
       v-if="!chatListLoading && !conversationList.length"
-      class="flex overflow-auto justify-center items-center p-4"
+      class="flex overflow-auto justify-center items-center p-4 text-center text-sm text-n-slate-11"
     >
-      {{ $t('CHAT_LIST.LIST.404') }}
+      {{
+        isSearchActive
+          ? $t('CHAT_LIST.SEARCH.EMPTY_RESULTS')
+          : $t('CHAT_LIST.LIST.404')
+      }}
     </p>
     <ConversationBulkActions
       :conversations="selectedConversations"

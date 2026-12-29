@@ -31,11 +31,13 @@ class SearchService
   end
 
   def filter_conversations
-    sql = Contacts::PiiRedactor.conversation_search_sql(can_view_phone: Contacts::PiiVisibility.can_view_phone?(user: current_user,
-                                                                                                                account: current_account))
+    can_view_phone = Contacts::PiiVisibility.can_view_phone?(user: current_user, account: current_account)
+    bindings, digits_param = Contacts::PiiRedactor.search_bindings(search_query, can_view_phone: can_view_phone)
+    sql = Contacts::PiiRedactor.conversation_search_sql(can_view_phone: can_view_phone, digits_param: digits_param)
+
     conversations_query = conversation_base_query
                           .joins('INNER JOIN contacts ON conversations.contact_id = contacts.id')
-                          .where(sql, search: "%#{search_query}%")
+                          .where(sql, bindings)
 
     if current_account.feature_enabled?('advanced_search')
       conversations_query = apply_time_filter(conversations_query,
@@ -183,9 +185,11 @@ class SearchService
   end
 
   def filter_contacts
-    sql = Contacts::PiiRedactor.contact_search_sql(can_view_phone: Contacts::PiiVisibility.can_view_phone?(user: current_user,
-                                                                                                           account: current_account))
-    contacts_query = current_account.contacts.where(sql, search: "%#{search_query}%")
+    can_view_phone = Contacts::PiiVisibility.can_view_phone?(user: current_user, account: current_account)
+    bindings, digits_param = Contacts::PiiRedactor.search_bindings(search_query, can_view_phone: can_view_phone)
+    sql = Contacts::PiiRedactor.contact_search_sql(can_view_phone: can_view_phone, digits_param: digits_param)
+
+    contacts_query = current_account.contacts.where(sql, bindings)
     contacts_query = apply_time_filter(contacts_query, 'last_activity_at') if current_account.feature_enabled?('advanced_search')
 
     @contacts = contacts_query.resolved_contacts(

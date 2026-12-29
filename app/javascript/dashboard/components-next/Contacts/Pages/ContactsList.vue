@@ -4,6 +4,7 @@ import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
 import { useI18n } from 'vue-i18n';
 import { useRouter, useRoute } from 'vue-router';
+import { frontendURL } from 'dashboard/helper/URLHelper';
 import {
   DuplicateContactException,
   ExceptionWithMessage,
@@ -26,6 +27,10 @@ const router = useRouter();
 const route = useRoute();
 
 const uiFlags = useMapGetter('contacts/getUIFlags');
+const accountId = useMapGetter('getCurrentAccountId');
+const getContactConversations = useMapGetter(
+  'contactConversations/getContactConversation'
+);
 const isUpdating = computed(() => uiFlags.value.isUpdating);
 const expandedCardId = ref(null);
 const hoveredAvatarId = ref(null);
@@ -69,6 +74,22 @@ const onClickViewDetails = async id => {
   await router.push({ name, params, query: route.query });
 };
 
+const onClickOpenConversations = async id => {
+  await store.dispatch('contactConversations/get', id);
+  const [latestConversation] = getContactConversations.value(id) || [];
+  if (latestConversation?.id) {
+    await router.push(
+      frontendURL(
+        `accounts/${accountId.value}/conversations/${latestConversation.id}`
+      )
+    );
+    return;
+  }
+
+  useAlert(t('CONTACTS_LAYOUT.CARD.NO_CONVERSATIONS_FOUND'));
+  await onClickViewDetails(id);
+};
+
 const toggleExpanded = id => {
   expandedCardId.value = expandedCardId.value === id ? null : id;
 };
@@ -107,6 +128,7 @@ const handleAvatarHover = (id, isHovered) => {
         @toggle="toggleExpanded(contact.id)"
         @update-contact="updateContact"
         @show-contact="onClickViewDetails"
+        @open-conversations="onClickOpenConversations"
         @select="value => handleSelect(contact.id, value)"
         @avatar-hover="value => handleAvatarHover(contact.id, value)"
       />

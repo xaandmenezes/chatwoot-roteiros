@@ -12,7 +12,11 @@
     "MENTION_HEADING": "Menções",
     "UNATTENDED_HEADING": "Não Atendidas",
     "SEARCH": {
-      "INPUT": "Pesquisar pessoas, conversas, respostas salvas .."
+      "INPUT": "Pesquisar pessoas, conversas, respostas salvas ..",
+      "CONVERSATION_PLACEHOLDER": "Buscar contato",
+      "GLOBAL_RESULTS": "Busca geral ({count})",
+      "CLEAR": "Limpar",
+      "EMPTY_RESULTS": "Nenhuma conversa encontrada para essa pesquisa."
     },
     "FILTER_ALL": "Todos",
     "ASSIGNEE_TYPE_TABS": {

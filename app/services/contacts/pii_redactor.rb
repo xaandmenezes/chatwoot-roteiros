@@ -30,23 +30,32 @@ module Contacts::PiiRedactor
       "regexp_replace(COALESCE(#{table}.name, ''), '\\D', '', 'g') != regexp_replace(#{table}.phone_number, '\\D', '', 'g')))"
   end
 
-  def contact_search_sql(can_view_phone:, identifier_op: 'ILIKE', param_name: 'search')
-    if can_view_phone
-      "name ILIKE :#{param_name} OR email ILIKE :#{param_name} OR phone_number ILIKE :#{param_name} " \
-        "OR contacts.identifier #{identifier_op} :#{param_name}"
-    else
-      "#{safe_name_search_sql(param_name: param_name)} OR email ILIKE :#{param_name}"
-    end
+  def contact_search_sql(can_view_phone:, identifier_op: 'ILIKE', param_name: 'search', digits_param: nil)
+    return "#{safe_name_search_sql(param_name: param_name)} OR email ILIKE :#{param_name}" unless can_view_phone
+
+    base = "name ILIKE :#{param_name} OR email ILIKE :#{param_name} OR phone_number ILIKE :#{param_name} " \
+           "OR contacts.identifier #{identifier_op} :#{param_name}"
+    digits_param.present? ? "#{base} OR #{phone_digits_sql('phone_number', digits_param)}" : base
   end
 
-  def conversation_search_sql(can_view_phone:)
+  def conversation_search_sql(can_view_phone:, digits_param: nil)
     contact_clause = if can_view_phone
-                       'contacts.name ILIKE :search OR contacts.phone_number ILIKE :search OR contacts.identifier ILIKE :search'
+                       base = 'contacts.name ILIKE :search OR contacts.phone_number ILIKE :search OR contacts.identifier ILIKE :search'
+                       digits_param.present? ? "#{base} OR #{phone_digits_sql('contacts.phone_number', digits_param)}" : base
                      else
                        safe_name_search_sql
                      end
     "cast(conversations.display_id as text) ILIKE :search OR #{contact_clause} " \
       "OR contacts.email ILIKE :search OR conversations.additional_attributes->>'mail_subject' ILIKE :search"
+  end
+
+  def phone_digits_sql(column, digits_param) = "regexp_replace(COALESCE(#{column}, ''), '\\D', '', 'g') ILIKE :#{digits_param}"
+
+  def search_bindings(query, can_view_phone:)
+    digits = query.to_s.gsub(/\D/, '')
+    return [{ search: "%#{query}%" }, nil] unless can_view_phone && digits.length >= 3
+
+    [{ search: "%#{query}%", digits_search: "%#{digits}%" }, 'digits_search']
   end
 
   def redact_identifier(identifier)
