@@ -2,7 +2,6 @@
 import { frontendURL } from '../../../helper/URLHelper';
 import store from '../../../store';
 import ConversationView from './ConversationView.vue';
-import wootConstants from 'dashboard/constants/globals';
 
 const CONVERSATION_PERMISSIONS = [
   'administrator',
@@ -171,9 +170,9 @@ export default {
       meta: {
         permissions: CONVERSATION_PERMISSIONS,
       },
-      component: ConversationView,
-      props: () => ({
-        conversationType: wootConstants.CONVERSATION_TYPE.WHATSAPP_GROUPS,
+      redirect: to => ({
+        name: 'home',
+        params: { accountId: to.params.accountId },
       }),
     },
     {
@@ -184,10 +183,12 @@ export default {
       meta: {
         permissions: CONVERSATION_PERMISSIONS,
       },
-      component: ConversationView,
-      props: route => ({
-        conversationId: route.params.conversation_id,
-        conversationType: wootConstants.CONVERSATION_TYPE.WHATSAPP_GROUPS,
+      redirect: to => ({
+        name: 'inbox_conversation',
+        params: {
+          accountId: to.params.accountId,
+          conversation_id: to.params.conversation_id,
+        },
       }),
     },
     {

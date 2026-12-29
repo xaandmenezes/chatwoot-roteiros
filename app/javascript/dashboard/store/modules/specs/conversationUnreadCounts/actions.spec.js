@@ -30,7 +30,7 @@ describe('#actions', () => {
 
       expect(axios.get).toHaveBeenCalledWith(
         '/api/v1/conversations/unread_counts',
-        { params: { whatsapp_scope: 'inbox' } }
+        { params: {} }
       );
       expect(commit.mock.calls).toEqual([
         [types.SET_CONVERSATION_UNREAD_COUNTS, payload],
