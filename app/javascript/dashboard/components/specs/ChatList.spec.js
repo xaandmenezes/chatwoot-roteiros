@@ -6,10 +6,8 @@ import { CMD_SWITCH_TAB } from 'dashboard/helper/commandbar/events';
 import wootConstants from 'dashboard/constants/globals';
 import conversationGetters from 'dashboard/store/modules/conversations/getters';
 import ChatList from '../ChatList.vue';
-import ChatListHeader from '../ChatListHeader.vue';
 import ConversationList from '../ConversationList.vue';
 import ChatTypeTabs from '../widgets/ChatTypeTabs.vue';
-import WhatsappGroupsShortcut from '../widgets/conversation/WhatsappGroupsShortcut.vue';
 
 const GROUPS = wootConstants.CONVERSATION_TYPE.WHATSAPP_GROUPS;
 const user = {
@@ -167,7 +165,7 @@ describe('ChatList WhatsApp groups', () => {
     const { wrapper, router, dispatch } = mounted;
 
     expect(wrapper.getComponent(ChatTypeTabs).props('activeTab')).toBe('me');
-    expect(conversationIds(wrapper)).toEqual([4, 5]);
+    expect(conversationIds(wrapper)).toEqual([1, 2, 3, 4, 5]);
 
     wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'unassigned');
     await router.push('/1/groups');
@@ -186,7 +184,7 @@ describe('ChatList WhatsApp groups', () => {
       'updateChatListFilters',
       expect.objectContaining({
         assigneeType: 'unassigned',
-        whatsappScope: 'inbox',
+        whatsappScope: undefined,
       })
     );
   });
@@ -224,7 +222,7 @@ describe('ChatList WhatsApp groups', () => {
         .map(item => item.key)
     ).toEqual(['me', 'waiting', 'unassigned', 'all']);
 
-    expect(conversationIds(wrapper)).toEqual([4, 5]);
+    expect(conversationIds(wrapper)).toEqual([1, 2, 3, 4, 5]);
     dispatch.mockClear();
 
     wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'waiting');
@@ -241,60 +239,8 @@ describe('ChatList WhatsApp groups', () => {
       'updateChatListFilters',
       expect.objectContaining({
         assigneeType: 'waiting',
-        whatsappScope: 'inbox',
+        whatsappScope: undefined,
       })
-    );
-  });
-
-  it('shows the pinned WhatsApp groups shortcut across all tabs and navigates to and from groups', async () => {
-    mounted = await mountList('/1/conversations', '', user, {
-      inboxes: [{ id: 2, whatsapp_groups_enabled: true }],
-    });
-    const { wrapper, router } = mounted;
-
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
-    expect(wrapper.getComponent(ChatListHeader).props('showBackButton')).toBe(
-      false
-    );
-
-    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'waiting');
-    await flushPromises();
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
-
-    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'unassigned');
-    await flushPromises();
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
-
-    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'all');
-    await flushPromises();
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
-
-    wrapper.getComponent(ChatTypeTabs).vm.$emit('chatTabChange', 'me');
-    await flushPromises();
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(true);
-
-    wrapper.getComponent(WhatsappGroupsShortcut).vm.$emit('open');
-    await flushPromises();
-    expect(router.currentRoute.value.name).toBe('whatsapp_groups');
-
-    await wrapper.setProps({ conversationType: GROUPS });
-    expect(wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(false);
-    expect(wrapper.getComponent(ChatListHeader).props('showBackButton')).toBe(
-      true
-    );
-
-    wrapper.getComponent(ChatListHeader).vm.$emit('back');
-    await flushPromises();
-    expect(router.currentRoute.value.name).toBe('home');
-  });
-
-  it('hides the pinned WhatsApp groups shortcut when no inbox has groups enabled', async () => {
-    mounted = await mountList('/1/conversations', '', user, {
-      inboxes: [{ id: 2, whatsapp_groups_enabled: false }],
-    });
-
-    expect(mounted.wrapper.findComponent(WhatsappGroupsShortcut).exists()).toBe(
-      false
     );
   });
 });

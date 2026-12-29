@@ -36,22 +36,16 @@ class Conversations::SharedAccess
       scope.or(conversation.conversation_participants.where(user_id: conversation.assignee_id))
     end
 
-    def mine_scope(relation, user)
-      relation.where(Arel.sql(mine_filter_sql_for_user(user.id)))
+    def mine_scope(relation, user, account: nil)
+      relation.where(Arel.sql(mine_filter_sql_for_user(user.id, account: account)))
     end
 
-    def mine_filter_sql_for_user(user_id)
-      ActiveRecord::Base.sanitize_sql_array(
-        [
-          '(conversations.assignee_id = :user_id OR EXISTS (' \
-          'SELECT 1 FROM conversation_participants cp ' \
-          'WHERE cp.conversation_id = conversations.id ' \
-          'AND cp.account_id = conversations.account_id ' \
-          'AND cp.user_id = :user_id ' \
-          'AND cp.shared_access = TRUE))',
-          { user_id: user_id }
-        ]
-      )
+    def mine_filter_sql_for_user(user_id, account: nil)
+      base_sql = base_mine_filter_sql_for_user(user_id)
+      return base_sql if account.blank? || Ryze::GroupConversations.inbox(account).blank?
+
+      group_ids_sql = Ryze::GroupConversations.scope(account).select(:id).to_sql
+      "(#{base_sql} OR conversations.id IN (#{group_ids_sql}))"
     end
 
     def grant!(conversation, user_id)
@@ -137,6 +131,20 @@ class Conversations::SharedAccess
     end
 
     private
+
+    def base_mine_filter_sql_for_user(user_id)
+      ActiveRecord::Base.sanitize_sql_array(
+        [
+          '(conversations.assignee_id = :user_id OR EXISTS (' \
+          'SELECT 1 FROM conversation_participants cp ' \
+          'WHERE cp.conversation_id = conversations.id ' \
+          'AND cp.account_id = conversations.account_id ' \
+          'AND cp.user_id = :user_id ' \
+          'AND cp.shared_access = TRUE))',
+          { user_id: user_id }
+        ]
+      )
+    end
 
     def dashboard_tokens(conversation)
       agent_tokens = conversation.inbox.members.pluck(:pubsub_token)

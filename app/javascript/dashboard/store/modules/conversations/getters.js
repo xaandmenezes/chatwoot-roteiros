@@ -1,4 +1,3 @@
-import wootConstants from 'dashboard/constants/globals';
 import { MESSAGE_STATUS, MESSAGE_TYPE } from 'shared/constants/messages';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 import languages from 'dashboard/components/widgets/conversation/advancedFilterItems/languages';
@@ -162,8 +161,16 @@ const getters = {
       const isSharedWithMe = (
         conversation.shared_participant_ids || []
       ).includes(currentUserID);
+      const isAccessibleGroup =
+        conversation.whatsapp_group === true &&
+        canReadGroup(
+          conversation,
+          _state.authorizedWhatsAppGroups,
+          rootGetters
+        );
       const shouldFilter = applyPageFilters(conversation, activeFilters);
-      const isChatMine = (isAssignedToMe || isSharedWithMe) && shouldFilter;
+      const isChatMine =
+        (isAssignedToMe || isSharedWithMe || isAccessibleGroup) && shouldFilter;
 
       return isChatMine;
     });
@@ -229,8 +236,6 @@ const getters = {
 
     const permissions = getUserPermissions(currentUser, currentAccountId);
     const userRole = getUserRole(currentUser, currentAccountId);
-    const scopedToGroups =
-      activeFilters.whatsappScope === wootConstants.WHATSAPP_SCOPE.GROUPS;
 
     return _state.allConversations.filter(conversation => {
       const shouldFilter = applyPageFilters(conversation, activeFilters);
@@ -239,7 +244,8 @@ const getters = {
         userRole,
         permissions,
         currentUserId,
-        scopedToGroups && !!_state.authorizedWhatsAppGroups?.[conversation.id]
+        conversation.whatsapp_group === true &&
+          !!_state.authorizedWhatsAppGroups?.[conversation.id]
       );
 
       return shouldFilter && allowedForRole;

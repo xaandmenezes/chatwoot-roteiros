@@ -79,9 +79,7 @@ export const actions = {
     const request = latestRequest;
     const accountUrl = ConversationAPI.url;
     try {
-      const response = await ConversationAPI.getUnreadCounts({
-        whatsapp_scope: 'inbox',
-      });
+      const response = await ConversationAPI.getUnreadCounts();
       if (request === latestRequest && accountUrl === ConversationAPI.url) {
         commit(types.SET_CONVERSATION_UNREAD_COUNTS, response.data.payload);
       }

@@ -193,6 +193,29 @@ RSpec.describe 'WhatsApp group conversation lists', type: :request do
     end
   end
 
+  it 'includes accessible WhatsApp groups in the mine tab and mine_count even without an assignee' do
+    coworker = create(:user, account: account, role: :agent)
+    outsider = create(:user, account: account, role: :agent)
+    create(:inbox_member, inbox: inbox, user: coworker)
+
+    unassigned_group = create_conversation(group_id, whatsapp_jid: group_id)
+    coworker_group = create_conversation('120363000000000099@g.us', assignee: coworker, whatsapp_jid: '120363000000000099@g.us')
+    my_direct = create_conversation(direct_id, assignee: agent)
+    create_conversation('5511888888888@s.whatsapp.net')
+
+    mine = list(nil, assignee_type: 'me')
+    expect(mine.fetch('payload').pluck('id')).to contain_exactly(
+      unassigned_group.display_id, coworker_group.display_id, my_direct.display_id
+    )
+    expect(mine.fetch('meta')).to include('mine_count' => 3, 'all_count' => 4)
+
+    get path, headers: outsider.create_new_auth_token, params: { assignee_type: 'me' }, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('data')).to include(
+      'payload' => [], 'meta' => include('mine_count' => 0, 'all_count' => 0)
+    )
+  end
+
   it 'rejects unsupported scope values before querying conversations' do
     get path, headers: headers, params: { whatsapp_scope: 'unsupported' }
     expect(response).to have_http_status(:unprocessable_entity)

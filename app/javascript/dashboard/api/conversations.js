@@ -45,10 +45,6 @@ class ConversationApi extends ApiClient {
   getUnreadCounts(params = {}) {
     return axios.get(`${this.url}/unread_counts`, { params });
   }
-
-  getWhatsAppGroupsSummary() {
-    return axios.get(`${this.url}/whatsapp_groups_summary`);
-  }
 }
 
 export default new ConversationApi();
