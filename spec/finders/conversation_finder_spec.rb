@@ -367,5 +367,66 @@ describe ConversationFinder do
         expect(result[:count][:all_count]).to eq 1
       end
     end
+
+    context 'with query q' do
+      let!(:maria_contact) { create(:contact, account: account, name: 'Maria Silva', phone_number: '+5511998877665') }
+      let!(:maria_open) do
+        create(:conversation, account: account, inbox: inbox, contact: maria_contact, assignee: user_1,
+                              first_reply_created_at: nil)
+      end
+      let!(:maria_resolved) do
+        create(:conversation, account: account, inbox: inbox, contact: maria_contact, assignee: user_2, status: 'resolved',
+                              first_reply_created_at: nil)
+      end
+
+      it 'finds conversations by contact name across statuses when status is all' do
+        result = described_class.new(admin, { q: 'Maria Silva', status: 'all', assignee_type: 'all' }).perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(maria_open.id, maria_resolved.id)
+      end
+
+      it 'finds conversations by formatted phone number using normalized digits' do
+        result = described_class.new(admin, { q: '(11) 99887-7665', status: 'all', assignee_type: 'all' }).perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(maria_open.id, maria_resolved.id)
+      end
+
+      it 'scopes unattended search to unattended open conversations when conversation_type is unattended' do
+        attended_maria = create(:conversation, account: account, inbox: inbox, contact: maria_contact, assignee: user_1,
+                                               first_reply_created_at: Time.now.utc)
+        attended_maria.update!(waiting_since: nil)
+
+        result = described_class.new(
+          admin,
+          { q: 'Maria', status: 'open', assignee_type: 'all', conversation_type: 'unattended' }
+        ).perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(maria_open.id)
+        expect(result[:conversations].map(&:id)).not_to include(attended_maria.id, maria_resolved.id)
+      end
+
+      it 'restricts search to contact fields when search_scope is contact' do
+        other_conversation = create(:conversation, account: account, inbox: inbox, assignee: user_1)
+        create(:message, account: account, inbox: inbox, conversation: other_conversation, message_type: :incoming,
+                         content: 'Falando sobre Maria Silva')
+
+        result = described_class.new(
+          admin,
+          { q: 'Maria Silva', status: 'all', assignee_type: 'all', search_scope: 'contact' }
+        ).perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(maria_open.id, maria_resolved.id)
+        expect(result[:conversations].map(&:id)).not_to include(other_conversation.id)
+      end
+
+      it 'still finds conversations matching message content' do
+        create(:message, account: account, inbox: inbox, conversation: maria_open, message_type: :incoming,
+                         content: 'Quero reservar passeio para Praia do Espelho')
+
+        result = described_class.new(admin, { q: 'Praia do Espelho', status: 'all', assignee_type: 'all' }).perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(maria_open.id)
+      end
+    end
   end
 end

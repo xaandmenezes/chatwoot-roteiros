@@ -87,11 +87,21 @@ const tailwindConfig = {
         bubble: {
           css: {
             color: 'rgb(var(--slate-12))',
-            lineHeight: '1.6',
+            lineHeight: '1.45',
             fontSize: '0.875rem',
             '*': {
               '&:first-child': {
                 marginTop: '0',
+              },
+            },
+            p: {
+              marginTop: '0.35em',
+              marginBottom: '0.35em',
+              '&:first-child': {
+                marginTop: '0',
+              },
+              '&:last-child': {
+                marginBottom: '0',
               },
             },
             overflowWrap: 'anywhere',

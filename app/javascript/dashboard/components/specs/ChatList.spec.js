@@ -34,6 +34,10 @@ const conversations = [
 
 const routes = [
   { path: '/:accountId/conversations', name: 'home' },
+  {
+    path: '/:accountId/unattended/conversations',
+    name: 'conversation_unattended',
+  },
   { path: '/:accountId/groups', name: 'whatsapp_groups' },
   {
     path: '/:accountId/groups/:conversation_id',
@@ -240,6 +244,70 @@ describe('ChatList WhatsApp groups', () => {
       expect.objectContaining({
         assigneeType: 'waiting',
         whatsappScope: undefined,
+      })
+    );
+  });
+
+  it('searches across all statuses and assignees in conversations view and clears back cleanly', async () => {
+    mounted = await mountList('/1/conversations');
+    const { wrapper, dispatch } = mounted;
+    dispatch.mockClear();
+
+    const input = wrapper.find('input[type="text"]');
+    expect(input.exists()).toBe(true);
+
+    await input.setValue('Maria 1199999');
+    await input.trigger('keydown.enter');
+    await flushPromises();
+
+    expect(wrapper.findComponent(ChatTypeTabs).exists()).toBe(false);
+    expect(dispatch).toHaveBeenCalledWith(
+      'updateChatListFilters',
+      expect.objectContaining({
+        q: 'Maria 1199999',
+        status: 'all',
+        assigneeType: 'all',
+        searchScope: 'contact',
+      })
+    );
+
+    dispatch.mockClear();
+    await input.trigger('keydown.esc');
+    await flushPromises();
+
+    expect(wrapper.findComponent(ChatTypeTabs).exists()).toBe(true);
+    expect(dispatch).toHaveBeenCalledWith(
+      'updateChatListFilters',
+      expect.objectContaining({
+        q: undefined,
+        status: 'open',
+        assigneeType: 'me',
+      })
+    );
+  });
+
+  it('runs a system-wide contact search even when started from unattended conversations view', async () => {
+    mounted = await mountList(
+      '/1/unattended/conversations',
+      wootConstants.CONVERSATION_TYPE.UNATTENDED
+    );
+    const { wrapper, dispatch } = mounted;
+    dispatch.mockClear();
+
+    const input = wrapper.find('input[type="text"]');
+    await input.setValue('(11) 99887-7665');
+    await input.trigger('keydown.enter');
+    await flushPromises();
+
+    expect(wrapper.findComponent(ChatTypeTabs).exists()).toBe(false);
+    expect(dispatch).toHaveBeenCalledWith(
+      'updateChatListFilters',
+      expect.objectContaining({
+        q: '(11) 99887-7665',
+        status: 'all',
+        assigneeType: 'all',
+        conversationType: undefined,
+        searchScope: 'contact',
       })
     );
   });

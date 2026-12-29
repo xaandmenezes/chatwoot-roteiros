@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { useRoute, useRouter } from 'vue-router';
+import { frontendURL } from 'dashboard/helper/URLHelper';
 
 import ContactsDetailsLayout from 'dashboard/components-next/Contacts/ContactsDetailsLayout.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
@@ -21,8 +22,11 @@ const router = useRouter();
 
 const contact = useMapGetter('contacts/getContactById');
 const uiFlags = useMapGetter('contacts/getUIFlags');
+const contactConversationsGetter = useMapGetter(
+  'contactConversations/getContactConversation'
+);
 
-const activeTab = ref('attributes');
+const activeTab = ref('history');
 const contactMergeRef = ref(null);
 
 const isFetchingItem = computed(() => uiFlags.value.isFetchingItem);
@@ -31,6 +35,20 @@ const isUpdatingContact = computed(() => uiFlags.value.isUpdating);
 
 const contactId = computed(() => route.params.contactId);
 const selectedContact = computed(() => contact.value(contactId.value));
+const latestConversationId = computed(() => {
+  const [latestConversation] =
+    contactConversationsGetter.value(contactId.value) || [];
+  return latestConversation?.id || null;
+});
+
+const openLatestConversation = () => {
+  if (!latestConversationId.value) return;
+  router.push(
+    frontendURL(
+      `accounts/${route.params.accountId}/conversations/${latestConversationId.value}`
+    )
+  );
+};
 
 const showSpinner = computed(
   () => isFetchingItem.value || isMergingContact.value
@@ -143,11 +161,13 @@ watch(contactId, fetchContact);
     <ContactsDetailsLayout
       :button-label="$t('CONTACTS_LAYOUT.HEADER.SEND_MESSAGE')"
       :selected-contact="selectedContact"
+      :latest-conversation-id="latestConversationId"
       is-detail-view
       :show-pagination-footer="false"
       :is-updating="isUpdatingContact"
       @go-to-contacts-list="goToContactsList"
       @toggle-block="toggleContactBlock"
+      @open-conversation="openLatestConversation"
     >
       <div
         v-if="showSpinner"

@@ -66,7 +66,7 @@ class ConversationFinder
 
     find_all_conversations
     @conversations = Ryze::GroupConversations.filter(@conversations, account: current_account, scope: params[:whatsapp_scope])
-    filter_by_status unless params[:q]
+    filter_by_status unless params[:q].present? && params[:status].blank?
     filter_by_team
     filter_by_labels
     filter_by_query
@@ -138,13 +138,19 @@ class ConversationFinder
   end
 
   def filter_by_query
-    return unless params[:q]
+    query = params[:q].to_s.strip
+    return if query.blank?
 
-    allowed_message_types = [Message.message_types[:incoming], Message.message_types[:outgoing]]
-    @conversations = conversations.joins(:messages).where('messages.content ILIKE :search', search: "%#{params[:q]}%")
-                                  .where(messages: { message_type: allowed_message_types }).includes(:messages)
-                                  .where('messages.content ILIKE :search', search: "%#{params[:q]}%")
-                                  .where(messages: { message_type: allowed_message_types })
+    can_view_phone = Contacts::PiiVisibility.can_view_phone?(user: current_user, account: current_account)
+    bindings, digits_param = Contacts::PiiRedactor.search_bindings(query, can_view_phone: can_view_phone)
+    contact_sql = Contacts::PiiRedactor.conversation_search_sql(can_view_phone: can_view_phone, digits_param: digits_param)
+    return @conversations = @conversations.joins(:contact).where(contact_sql, bindings) if params[:search_scope] == 'contact'
+
+    message_exists_sql = 'EXISTS (SELECT 1 FROM messages WHERE messages.conversation_id = conversations.id ' \
+                         'AND messages.message_type IN (:message_types) AND messages.content ILIKE :search)'
+    bindings[:message_types] = [Message.message_types[:incoming], Message.message_types[:outgoing]]
+
+    @conversations = @conversations.joins(:contact).where("(#{contact_sql}) OR #{message_exists_sql}", bindings)
   end
 
   def filter_by_status
