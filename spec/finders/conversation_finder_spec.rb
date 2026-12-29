@@ -393,7 +393,8 @@ describe ConversationFinder do
 
       it 'scopes unattended search to unattended open conversations when conversation_type is unattended' do
         attended_maria = create(:conversation, account: account, inbox: inbox, contact: maria_contact, assignee: user_1,
-                                               first_reply_created_at: Time.now.utc, waiting_since: nil)
+                                               first_reply_created_at: Time.now.utc)
+        attended_maria.update!(waiting_since: nil)
 
         result = described_class.new(
           admin,
