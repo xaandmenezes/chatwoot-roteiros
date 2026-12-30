@@ -1093,9 +1093,9 @@ watch(appliedFilters, () => resetBulkActions());
       @close="onCloseDeleteFoldersModal"
     />
 
-    <div v-if="!hasAppliedFiltersOrActiveFolders" class="px-3 pb-1.5">
+    <div v-if="!hasAppliedFiltersOrActiveFolders" class="px-3 pb-2">
       <div
-        class="flex items-center gap-1.5 h-7 px-2 rounded-lg border border-n-weak bg-n-alpha-black2 focus-within:border-n-brand transition-colors"
+        class="flex items-center gap-2 h-8 px-2.5 rounded-lg outline outline-1 outline-n-weak focus-within:outline-n-brand bg-n-alpha-black2 transition-colors"
       >
         <span
           class="i-lucide-search size-3.5 text-n-slate-10 shrink-0"
@@ -1106,7 +1106,7 @@ watch(appliedFilters, () => resetBulkActions());
           type="text"
           :placeholder="$t('CHAT_LIST.SEARCH.CONVERSATION_PLACEHOLDER')"
           :aria-label="$t('CHAT_LIST.SEARCH.CONVERSATION_PLACEHOLDER')"
-          class="w-full bg-transparent border-0 p-0 text-xs text-n-slate-12 placeholder:text-n-slate-10 focus:outline-none focus:ring-0"
+          class="reset-base w-full h-full !m-0 !p-0 bg-transparent border-0 outline-none text-xs leading-none text-n-slate-12 placeholder:text-n-slate-10 focus:outline-none focus:ring-0"
           @input="onSearchInput"
           @keydown.enter.prevent="onSearchSubmit"
           @keydown.esc.prevent="clearSearchQuery"
@@ -1115,7 +1115,7 @@ watch(appliedFilters, () => resetBulkActions());
           v-if="searchQuery"
           type="button"
           :aria-label="$t('CHAT_LIST.SEARCH.CLEAR')"
-          class="flex items-center justify-center text-n-slate-10 hover:text-n-slate-12 transition-colors shrink-0"
+          class="flex items-center justify-center p-0 m-0 bg-transparent border-0 text-n-slate-10 hover:text-n-slate-12 transition-colors shrink-0"
           @click="clearSearchQuery"
         >
           <span class="i-lucide-x size-3.5" aria-hidden="true" />
