@@ -255,6 +255,7 @@ describe('ChatList WhatsApp groups', () => {
 
     const input = wrapper.find('input[type="text"]');
     expect(input.exists()).toBe(true);
+    expect(input.classes()).toContain('reset-base');
 
     await input.setValue('Maria 1199999');
     await input.trigger('keydown.enter');
