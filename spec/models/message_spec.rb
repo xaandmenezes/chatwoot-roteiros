@@ -288,6 +288,56 @@ RSpec.describe Message do
       expect(conversation.first_reply_created_at).to be_nil
       expect(conversation.waiting_since).to eq conversation.created_at
     end
+
+    it 'preserves unattended state on automated Ryze native bridge greeting until a human agent replies' do
+      admin_bridge = create(:user, account: conversation.account, role: :administrator)
+      agent = create(:user, account: conversation.account, role: :agent)
+      create(:message, account: conversation.account, inbox: conversation.inbox,
+                       conversation: conversation, message_type: :incoming, content: 'Oi')
+
+      create(:message, account: conversation.account, inbox: conversation.inbox, conversation: conversation,
+                       message_type: :outgoing, sender: admin_bridge, content: 'Olá! Bem-vindo!',
+                       additional_attributes: { Ryze::OutboundDelivery::MIRROR_KEY => true })
+
+      expect(conversation.reload.first_reply_created_at).to be_nil
+      expect(conversation.waiting_since).to be_present
+      expect(Conversation.unattended.where(id: conversation.id)).to exist
+
+      human_reply = create(:message, account: conversation.account, inbox: conversation.inbox, conversation: conversation,
+                                     message_type: :outgoing, sender: agent, content: 'Oi! Posso ajudar?')
+
+      expect(conversation.reload.first_reply_created_at).to eq(human_reply.created_at)
+      expect(conversation.waiting_since).to be_nil
+      expect(Conversation.unattended.where(id: conversation.id)).not_to exist
+    end
+
+    it 'preserves waiting_since when an automated Ryze native bridge away message follows a customer message' do
+      admin_bridge = create(:user, account: conversation.account, role: :administrator)
+      agent = create(:user, account: conversation.account, role: :agent)
+      create(:message, account: conversation.account, inbox: conversation.inbox,
+                       conversation: conversation, message_type: :incoming, content: 'Oi')
+      create(:message, account: conversation.account, inbox: conversation.inbox,
+                       conversation: conversation, message_type: :outgoing, sender: agent, content: 'Olá!')
+
+      follow_up_in = create(:message, account: conversation.account, inbox: conversation.inbox,
+                                      conversation: conversation, message_type: :incoming, content: 'Quero reservar!')
+      create(:message, account: conversation.account, inbox: conversation.inbox, conversation: conversation,
+                       message_type: :outgoing, sender: admin_bridge, content: 'Nosso horário é das 8h às 20h',
+                       additional_attributes: { Ryze::OutboundDelivery::MIRROR_KEY => true })
+
+      expect(conversation.reload.waiting_since).to be_within(1.second).of(follow_up_in.created_at)
+      expect(Conversation.unattended.where(id: conversation.id)).to exist
+    end
+
+    it 'clears waiting_since on outbound-only Ryze native bridge conversations without incoming messages' do
+      admin_bridge = create(:user, account: conversation.account, role: :administrator)
+      outbound_msg = create(:message, account: conversation.account, inbox: conversation.inbox, conversation: conversation,
+                                      message_type: :outgoing, sender: admin_bridge, content: 'Avalie no Google',
+                                      additional_attributes: { Ryze::OutboundDelivery::MIRROR_KEY => true })
+
+      expect(conversation.reload.first_reply_created_at).to eq(outbound_msg.created_at)
+      expect(conversation.waiting_since).to be_nil
+    end
   end
 
   describe '#reopen_conversation' do

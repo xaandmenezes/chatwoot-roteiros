@@ -107,6 +107,45 @@ RSpec.describe Conversations::WaitingInitialReply do
 
       expect(described_class.match?(conversation)).to be(false)
     end
+
+    it 'matches multi-message explicit bot or automation sequences before any human reply' do
+      conversation = create(:conversation, account: account, inbox: inbox, assignee: agent)
+      create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming, content: 'Oi')
+      create(:message, :bot_message, account: account, inbox: inbox, conversation: conversation,
+                                     content: 'Olá!', content_attributes: { automation_rule_id: 12 })
+      create(:message, account: account, inbox: inbox, conversation: conversation,
+                       message_type: :outgoing, sender: agent_bot, content: 'Qual passeio você procura?')
+
+      expect(described_class.match?(conversation)).to be(true)
+    end
+
+    it 'matches a reopened conversation when the customer returns and only receives an automated greeting' do
+      reopened = travel_to(3.days.ago) do
+        conv = create(:conversation, account: account, inbox: inbox, assignee: agent)
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :incoming, content: 'Oi antigo')
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :outgoing, sender: agent, content: 'Atendido antes')
+        conv.resolved!
+        conv
+      end
+
+      create(:message, account: account, inbox: inbox, conversation: reopened, message_type: :incoming, content: 'Voltei hoje')
+      create(:message, account: account, inbox: inbox, conversation: reopened,
+                       message_type: :outgoing, sender: admin_bridge, content: 'Olá! Bem-vindo!')
+
+      outbound_reopened = travel_to(3.days.ago) do
+        conv = create(:conversation, account: account, inbox: inbox, assignee: agent)
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :incoming, content: 'Oi antigo')
+        create(:message, account: account, inbox: inbox, conversation: conv, message_type: :outgoing, sender: agent, content: 'Atendido antes')
+        conv.resolved!
+        conv
+      end
+      outbound_reopened.open!
+      create(:message, account: account, inbox: inbox, conversation: outbound_reopened,
+                       message_type: :outgoing, sender: admin_bridge, content: 'Avalie no Google')
+
+      expect(described_class.match?(reopened.reload)).to be(true)
+      expect(described_class.match?(outbound_reopened.reload)).to be(false)
+    end
   end
 
   describe '.filter_sql_for_user' do

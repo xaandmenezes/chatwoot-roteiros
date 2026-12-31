@@ -96,7 +96,10 @@ class Conversation < ApplicationRecord
   scope :sort_on_unread, lambda { |_direction|
     order(unread_messages_count_arel.desc).sort_on_last_activity_at('desc')
   }
-  scope :unattended, -> { where(first_reply_created_at: nil).or(where.not(waiting_since: nil)) }
+  scope :unattended, lambda {
+    waiting_initial_reply = Arel::Nodes::Grouping.new(Arel.sql(Conversations::WaitingInitialReply.predicate_sql))
+    where(first_reply_created_at: nil).or(where.not(waiting_since: nil)).or(where(waiting_initial_reply))
+  }
   scope :resolvable_not_waiting, lambda { |auto_resolve_after|
     return none if auto_resolve_after.to_i.zero?
 

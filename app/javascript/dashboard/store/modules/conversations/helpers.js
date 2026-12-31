@@ -83,10 +83,12 @@ export const filterByUnattended = (
   shouldFilter,
   conversationType,
   firstReplyOn,
-  waitingSince
+  waitingSince,
+  waitingInitialReply = false
 ) => {
   return conversationType === 'unattended'
-    ? (!firstReplyOn || !!waitingSince) && shouldFilter
+    ? (!firstReplyOn || !!waitingSince || waitingInitialReply === true) &&
+        shouldFilter
     : shouldFilter;
 };
 
@@ -115,6 +117,7 @@ export const applyPageFilters = (conversation, filters) => {
     meta = {},
     first_reply_created_at: firstReplyOn,
     waiting_since: waitingSince,
+    waiting_initial_reply: waitingInitialReply,
   } = conversation;
   const team = meta.team || {};
   const { id: chatTeamId } = team;
@@ -127,7 +130,8 @@ export const applyPageFilters = (conversation, filters) => {
     shouldFilter,
     conversationType,
     firstReplyOn,
-    waitingSince
+    waitingSince,
+    waitingInitialReply
   );
 
   return shouldFilter;

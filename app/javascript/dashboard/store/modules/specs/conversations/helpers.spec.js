@@ -171,4 +171,27 @@ describe('#filterByUnattended', () => {
   it('returns true if conversation type is unattended and has first reply', () => {
     expect(filterByUnattended(true, 'mentions', 123)).toEqual(true);
   });
+  it('keeps conversations awaiting reply after automated greeting in unattended even when first_reply_created_at is set and waiting_since is 0', () => {
+    expect(filterByUnattended(true, 'unattended', 1767180000, 0, true)).toEqual(
+      true
+    );
+    expect(
+      filterByUnattended(true, 'unattended', 1767180000, 0, false)
+    ).toEqual(false);
+    expect(
+      applyPageFilters(
+        {
+          id: 99,
+          inbox_id: 2,
+          status: 'open',
+          meta: {},
+          labels: [],
+          first_reply_created_at: 1767180000,
+          waiting_since: 0,
+          waiting_initial_reply: true,
+        },
+        { status: 'open', conversationType: 'unattended' }
+      )
+    ).toEqual(true);
+  });
 });

@@ -399,7 +399,9 @@ class Message < ApplicationRecord
                                 .where.not(sender_type: BOT_SENDER_TYPES)
                                 .where.not(private: true)
                                 .not_forwarded
-                                .where("(additional_attributes->'campaign_id') is null").count > 1
+                                .where("(additional_attributes->'campaign_id') is null")
+                                .where("(additional_attributes->>'#{Ryze::OutboundDelivery::MIRROR_KEY}') IS DISTINCT FROM 'true'")
+                                .count > 1
 
     true
   end
@@ -565,7 +567,34 @@ class Message < ApplicationRecord
       !forwarded? &&
       content_attributes['automation_rule_id'].blank? &&
       additional_attributes['campaign_id'].blank? &&
+      !automated_native_mirror_reply? &&
       (sender.is_a?(User) || content_attributes['external_echo'].present?)
+  end
+
+  def automated_native_mirror_reply?
+    return @automated_native_mirror_reply if defined?(@automated_native_mirror_reply)
+
+    @automated_native_mirror_reply = compute_automated_native_mirror_reply
+  end
+
+  def compute_automated_native_mirror_reply
+    return false unless Ryze::OutboundDelivery.native_mirror?(self)
+
+    prior_public_messages = conversation.messages.reorder(created_at: :desc, id: :desc)
+                                        .where(private: false, message_type: %i[incoming outgoing])
+                                        .where.not(id: id)
+    return false unless prior_public_messages.first&.incoming?
+
+    prior_outgoing = prior_public_messages_in_current_episode(prior_public_messages).where(message_type: :outgoing).first
+    prior_outgoing.nil? || !Ryze::OutboundDelivery.native_mirror?(prior_outgoing)
+  end
+
+  def prior_public_messages_in_current_episode(relation)
+    reopened_at = conversation.status_changed_at
+    return relation unless reopened_at.present? && reopened_at > conversation.created_at + 1.second
+
+    episode_start = reopened_at.change(usec: 0)
+    created_at >= episode_start ? relation.where(created_at: episode_start..) : relation
   end
 
   def bot_response?
@@ -581,7 +610,14 @@ class Message < ApplicationRecord
       conversation.update(first_reply_created_at: created_at, waiting_since: nil)
     else
       update_waiting_since
+      notify_waiting_initial_reply_change
     end
+  end
+
+  def notify_waiting_initial_reply_change
+    return unless outgoing? && !private? && automated_native_mirror_reply?
+
+    conversation.dispatch_conversation_updated_event if Conversations::WaitingInitialReply.match?(conversation)
   end
 
   def dispatch_update_event
