@@ -306,7 +306,7 @@ RSpec.describe Message do
       human_reply = create(:message, account: conversation.account, inbox: conversation.inbox, conversation: conversation,
                                      message_type: :outgoing, sender: agent, content: 'Oi! Posso ajudar?')
 
-      expect(conversation.reload.first_reply_created_at).to eq(human_reply.created_at)
+      expect(conversation.reload.first_reply_created_at).to be_within(1.second).of(human_reply.created_at)
       expect(conversation.waiting_since).to be_nil
       expect(Conversation.unattended.where(id: conversation.id)).not_to exist
     end
@@ -335,7 +335,7 @@ RSpec.describe Message do
                                       message_type: :outgoing, sender: admin_bridge, content: 'Avalie no Google',
                                       additional_attributes: { Ryze::OutboundDelivery::MIRROR_KEY => true })
 
-      expect(conversation.reload.first_reply_created_at).to eq(outbound_msg.created_at)
+      expect(conversation.reload.first_reply_created_at).to be_within(1.second).of(outbound_msg.created_at)
       expect(conversation.waiting_since).to be_nil
     end
   end

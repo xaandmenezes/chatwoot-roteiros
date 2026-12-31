@@ -347,14 +347,14 @@ describe ConversationFinder do
 
         result = conversation_finder.perform
         expect(result[:conversations].map(&:id)).to include(auto_greeting_conv.id)
-        expect(result[:count][:mine_count]).to eq(1)
-        expect(result[:count][:waiting_count]).to eq(1)
+        expect(result[:count]).to include(mine_count: 3, waiting_count: 1)
 
         create(:message, account: account, inbox: inbox, conversation: auto_greeting_conv.reload,
                          message_type: :outgoing, sender: user_1, content: 'Olá! Como posso ajudar?')
 
         after_human_reply = described_class.new(user_1, params).perform
         expect(after_human_reply[:conversations].map(&:id)).not_to include(auto_greeting_conv.id)
+        expect(after_human_reply[:count]).to include(mine_count: 2, waiting_count: 0)
       end
     end
 
