@@ -336,6 +336,26 @@ describe ConversationFinder do
         result = conversation_finder.perform
         expect(result[:conversations].length).to be 2
       end
+
+      it 'keeps conversations in unattended when customer did not reply to the automated company message' do
+        auto_greeting_conv = create(:conversation, account: account, inbox: inbox, assignee: user_1)
+        create(:message, account: account, inbox: inbox, conversation: auto_greeting_conv,
+                         message_type: :incoming, content: 'Oi, quero informações')
+        create(:message, account: account, inbox: inbox, conversation: auto_greeting_conv,
+                         message_type: :outgoing, sender: admin, content: 'Olá! Bem-vindo!')
+        auto_greeting_conv.update!(first_reply_created_at: Time.current, waiting_since: nil)
+
+        result = conversation_finder.perform
+        expect(result[:conversations].map(&:id)).to include(auto_greeting_conv.id)
+        expect(result[:count]).to include(mine_count: 3, waiting_count: 1)
+
+        create(:message, account: account, inbox: inbox, conversation: auto_greeting_conv.reload,
+                         message_type: :outgoing, sender: user_1, content: 'Olá! Como posso ajudar?')
+
+        after_human_reply = described_class.new(user_1, params).perform
+        expect(after_human_reply[:conversations].map(&:id)).not_to include(auto_greeting_conv.id)
+        expect(after_human_reply[:count]).to include(mine_count: 2, waiting_count: 0)
+      end
     end
 
     context 'with participating' do

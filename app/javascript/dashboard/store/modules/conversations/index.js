@@ -428,6 +428,14 @@ export const mutations = {
       const { conversation: { unread_count: unreadCount = 0 } = {} } = message;
       chat.unread_count = unreadCount;
       if (
+        message.message_type === MESSAGE_TYPE.INCOMING &&
+        !message.private &&
+        !chat.waiting_since &&
+        isSettledPublicChatMessage(message)
+      ) {
+        chat.waiting_since = message.created_at;
+      }
+      if (
         chat.waiting_initial_reply === true &&
         isSettledPublicChatMessage(message)
       ) {

@@ -47,6 +47,7 @@ class AutomationRules::ActionService < ActionService
 
     params = { content: nil, private: false, attachments: blobs, content_attributes: { automation_rule_id: @rule.id } }
     Messages::MessageBuilder.new(nil, @conversation, params).perform
+    @conversation.dispatch_conversation_updated_event if Conversations::WaitingInitialReply.match?(@conversation)
   end
 
   def send_webhook_event(webhook_url)

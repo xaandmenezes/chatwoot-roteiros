@@ -47,7 +47,7 @@ class Conversations::WaitingInitialReply
     end
 
     def latest_public_message_sql
-      'SELECT m.id, m.message_type, m.sender_type, m.sender_id, m.additional_attributes, m.content_attributes ' \
+      'SELECT m.id, m.message_type, m.sender_type, m.sender_id, m.created_at, m.additional_attributes, m.content_attributes ' \
         'FROM messages m ' \
         'WHERE m.conversation_id = conversations.id AND m.account_id = conversations.account_id ' \
         "AND m.message_type IN (#{INCOMING_TYPE}, #{OUTGOING_TYPE}) AND m.private = FALSE " \
@@ -61,17 +61,33 @@ class Conversations::WaitingInitialReply
         "AND au.user_id = latest_msg.sender_id AND au.role = #{AGENT_ROLE})"
     end
 
+    def reopened_episode_sql
+      'conversations.status_changed_at IS NOT NULL ' \
+        "AND conversations.status_changed_at > conversations.created_at + INTERVAL '1 second' " \
+        "AND latest_msg.created_at >= date_trunc('second', conversations.status_changed_at)"
+    end
+
+    def explicit_automated_outgoing_sql(alias_name)
+      "COALESCE(#{alias_name}.sender_type, '') IN ('AgentBot', 'Captain::Assistant') " \
+        "OR (COALESCE(NULLIF(#{alias_name}.content_attributes #>> '{}', ''), '{}')::jsonb ->> 'automation_rule_id') IS NOT NULL"
+    end
+
     def other_outgoing_message_sql
       'SELECT 1 FROM messages m_other_out ' \
         'WHERE m_other_out.conversation_id = conversations.id AND m_other_out.account_id = conversations.account_id ' \
         "AND m_other_out.message_type = #{OUTGOING_TYPE} AND m_other_out.private = FALSE " \
-        'AND m_other_out.id <> latest_msg.id'
+        'AND m_other_out.id <> latest_msg.id ' \
+        "AND NOT (#{explicit_automated_outgoing_sql('m_other_out')}) " \
+        "AND (COALESCE(NULLIF(m_other_out.content_attributes #>> '{}', ''), '{}')::jsonb ->> 'forwarded_message_id') IS NULL " \
+        "AND (NOT (#{reopened_episode_sql}) OR m_other_out.created_at >= date_trunc('second', conversations.status_changed_at))"
     end
 
     def incoming_message_sql
       'SELECT 1 FROM messages m_in ' \
         'WHERE m_in.conversation_id = conversations.id AND m_in.account_id = conversations.account_id ' \
-        "AND m_in.message_type = #{INCOMING_TYPE} AND m_in.private = FALSE"
+        "AND m_in.message_type = #{INCOMING_TYPE} AND m_in.private = FALSE " \
+        'AND (m_in.created_at < latest_msg.created_at OR (m_in.created_at = latest_msg.created_at AND m_in.id < latest_msg.id)) ' \
+        "AND (NOT (#{reopened_episode_sql}) OR m_in.created_at >= date_trunc('second', conversations.status_changed_at) - INTERVAL '5 seconds')"
     end
   end
 end
