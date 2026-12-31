@@ -127,17 +127,20 @@ describe('#mutations', () => {
     });
     expect(chat.waiting_initial_reply).toBe(false);
 
-    // Incoming customer reply clears waiting state
+    // Incoming customer reply clears waiting state and sets waiting_since if empty
     chat.waiting_initial_reply = true;
+    chat.waiting_since = 0;
     mutations[types.ADD_MESSAGE](state, {
       id: 204,
       conversation_id: 88,
       message_type: 0,
       private: false,
       status: 'sent',
+      created_at: 1767180500,
       content: 'Quero agendar',
     });
     expect(chat.waiting_initial_reply).toBe(false);
+    expect(chat.waiting_since).toBe(1767180500);
   });
 
   describe('#UPDATE_MESSAGE_CALL_STATUS', () => {
